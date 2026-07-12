@@ -347,7 +347,7 @@ export default function Tab3Leading() {
   const [activeSigungu, setActiveSigungu] = useState<string>("전체");
   const [tierFilter, setTierFilter]       = useState<TierFilter>("all");
 
-  const apiFilter = tierFilter === "all" ? "all" : tierFilter;
+  const apiFilter = tierFilter === "leading" ? "leading" : "all";
   const state        = useLeadingDanji(activeSido, apiFilter, 300);
   const sigunguState = useSigunguList(activeSido);
 

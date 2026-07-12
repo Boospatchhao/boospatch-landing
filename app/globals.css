@@ -152,3 +152,68 @@ body {
 .hide-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* ============================================================
+   Landing v2 (리디자인) — 온도 시맨틱 · 리포트 CTA · 유틸
+   기획서 v2.0 §2 공통 원칙 / §3.1.4 온도 매핑 반영
+   ============================================================ */
+:root {
+  /* 시장 온도 (지도/히트맵 전용) — 뜨거움=레드, 차가움=블루 */
+  --bp-hot:      #ec432c;   /* 뜨거움 */
+  --bp-hot-soft: #fdecea;
+  --bp-cold:     #2f6fe0;   /* 차가움 */
+  --bp-cold-soft:#e7f0fc;
+  --bp-neutral:  #eef1f5;   /* 온도 0 (발산 스케일 중앙) */
+  /* 증감 (수치 전용) — 상승=그린, 하락=레드 (온도색과 혼용 금지) */
+  --bp-up:   #06b281;
+  --bp-down: #ec432c;
+  /* 리포트 CTA 퍼플 */
+  --bp-purple:      #8024ff;
+  --bp-purple-600:  #7a51d6;
+  --bp-purple-text: #7c3aed;
+  /* 보조 */
+  --bp-amber: #f2b01e;
+  --bp-orange:#f08a3c;
+  --bp-beta-bg: #fff4e5;
+  --bp-beta-fg: #b65a05;
+}
+
+/* 숫자 정렬 */
+.num { font-variant-numeric: tabular-nums; }
+
+/* 가로 스크롤 (모바일 탭바·칩바 공용) */
+.hscroll { overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; }
+.hscroll::-webkit-scrollbar { display: none; height: 0; }
+
+/* 스켈레톤 시머 */
+@keyframes bpshim { 0% { background-position: -360px 0; } 100% { background-position: 360px 0; } }
+.skel {
+  background: #eef1f5;
+  background-image: linear-gradient(90deg, #eef1f5 0px, #f6f8fb 180px, #eef1f5 360px);
+  background-size: 720px 100%;
+  border-radius: 8px;
+  animation: bpshim 3s linear infinite;
+}
+@keyframes bpblink { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+
+/* 반응형 그리드 유틸 (mockup 대응) */
+.bp-2col    { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+.bp-mapgrid { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(0,1fr); gap: 18px; align-items: start; }
+.bp-cardrow { display: flex; gap: 12px; }
+.bp-tiles   { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px,1fr)); gap: 10px; }
+.bp-champ   { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px,1fr)); gap: 14px; }
+.bp-only-m  { display: none; }
+
+@media (max-width: 860px) {
+  .bp-mapgrid { grid-template-columns: 1fr; }
+}
+@media (max-width: 768px) {
+  .bp-2col    { grid-template-columns: 1fr; }
+  .bp-cardrow { overflow-x: auto; scrollbar-width: none; }
+  .bp-cardrow::-webkit-scrollbar { display: none; }
+  .bp-cardrow > * { min-width: 158px; }
+  .bp-hide-m  { display: none !important; }
+  .bp-only-m  { display: block; }
+  .bp-secpad  { padding: 22px 16px 96px !important; }
+  .bp-verdict { flex-direction: column; align-items: flex-start !important; gap: 10px !important; }
+}

@@ -1,12 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import Header from "@/components/Header";
-import FloatingCTA from "@/components/FloatingCTA";
-import MobileBottomTabBar from "@/components/MobileBottomTabBar";
 
 export const metadata: Metadata = {
-  title: "부스패치 — 무료 랜딩페이지로 매물 노출을 높이세요",
-  description: "부스패치는 부동산 중개사무소를 위한 무료 랜딩페이지 서비스입니다. 지금 바로 시작하세요.",
+  title: "부스패치 — 지금 시장, 어디가 뜨겁고 왜 뜨거운가",
+  description: "전국 부동산 온도를 지도 한 장으로. 시황·리딩단지·급지표·평형갭·거래량·실거래·청약·단지비교 무료 시장 데이터.",
 };
 
 // Next.js 15+ — viewport는 별도 export
@@ -21,17 +18,10 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // 랜딩 v2: 각 페이지(LandingApp 등)가 자체 헤더/네비를 렌더 → 전역 크롬 제거
   return (
     <html lang="ko" className="h-full scroll-smooth">
-      <body className="min-h-full flex flex-col">
-        <Header />
-        <main style={{ paddingTop: "var(--header-height)", flex: 1 }}>
-          {children}
-        </main>
-        {/* 데스크탑: 플로팅 CTA / 모바일: 하단 탭바 (내부에서 isMobile로 분기) */}
-        <FloatingCTA />
-        <MobileBottomTabBar />
-      </body>
+      <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );
 }

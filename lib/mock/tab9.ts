@@ -13,13 +13,13 @@ import type {
 } from "@/lib/types/dailyTrades";
 
 const newHighTrades: NewHighTrade[] = [
-  { rank: 1, sigungu: "서초구",      aptName: "반포자이",              area: "48평", floor: "23층", price: "62억",   prevHigh: "+2억",   gapMonths: 24 },
-  { rank: 2, sigungu: "강남구",      aptName: "래미안 대치팰리스",     area: "34평", floor: "11층", price: "38억",   prevHigh: "+1.5억", gapMonths: 14 },
-  { rank: 3, sigungu: "마포구",      aptName: "마포래미안푸르지오",    area: "25평", floor: "7층",  price: "18.5억", prevHigh: "+0.5억", gapMonths: 8  },
-  { rank: 4, sigungu: "용산구",      aptName: "한강자이",              area: "38평", floor: "15층", price: "31억",   prevHigh: "+3억",   gapMonths: 31 },
-  { rank: 5, sigungu: "성동구",      aptName: "왕십리센트라스",        area: "33평", floor: "9층",  price: "17억",   prevHigh: "+0.8억", gapMonths: 6  },
-  { rank: 6, sigungu: "수원 영통구", aptName: "광교아이파크",          area: "34평", floor: "12층", price: "11.5억", prevHigh: "+1.2억", gapMonths: 18 },
-  { rank: 7, sigungu: "분당구",      aptName: "파크뷰",                area: "42평", floor: "18층", price: "19.8억", prevHigh: "+2.3억", gapMonths: 22 },
+  { rank: 1, sido: "서울", sigungu: "서초구",      aptName: "반포자이",              area: "48평", floor: "23층", price: "62억",   prevHigh: "+2억",   gapMonths: 24, dealDate: "2026-04-11", danjiId: null },
+  { rank: 2, sido: "서울", sigungu: "강남구",      aptName: "래미안 대치팰리스",     area: "34평", floor: "11층", price: "38억",   prevHigh: "+1.5억", gapMonths: 14, dealDate: "2026-04-11", danjiId: null },
+  { rank: 3, sido: "서울", sigungu: "마포구",      aptName: "마포래미안푸르지오",    area: "25평", floor: "7층",  price: "18.5억", prevHigh: "+0.5억", gapMonths: 8,  dealDate: "2026-04-10", danjiId: null },
+  { rank: 4, sido: "서울", sigungu: "용산구",      aptName: "한강자이",              area: "38평", floor: "15층", price: "31억",   prevHigh: "+3억",   gapMonths: 31, dealDate: "2026-04-10", danjiId: null },
+  { rank: 5, sido: "서울", sigungu: "성동구",      aptName: "왕십리센트라스",        area: "33평", floor: "9층",  price: "17억",   prevHigh: "+0.8억", gapMonths: 6,  dealDate: "2026-04-10", danjiId: null },
+  { rank: 6, sido: "경기", sigungu: "수원 영통구", aptName: "광교아이파크",          area: "34평", floor: "12층", price: "11.5억", prevHigh: "+1.2억", gapMonths: 18, dealDate: "2026-04-09", danjiId: null },
+  { rank: 7, sido: "경기", sigungu: "분당구",      aptName: "파크뷰",                area: "42평", floor: "18층", price: "19.8억", prevHigh: "+2.3억", gapMonths: 22, dealDate: "2026-04-09", danjiId: null },
 ];
 
 const regionalSummary: RegionSummary[] = [

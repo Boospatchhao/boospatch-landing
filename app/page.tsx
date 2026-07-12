@@ -1,5 +1,5 @@
-import ContentTabs from "@/components/ContentTabs";
+import LandingApp from "@/components/landing/LandingApp";
 
 export default function Home() {
-  return <ContentTabs />;
+  return <LandingApp />;
 }
