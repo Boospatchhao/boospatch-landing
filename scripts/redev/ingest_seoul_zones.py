@@ -206,6 +206,10 @@ SINTONG = "https://cleanup.seoul.go.kr/cleanup/view/publicIntgrPlanSttn"
 SINTONG_STAGE = {
     "추진위구성": "추진위승인",
     "구역지정": "정비구역지정",
+    "추진위승인": "추진위승인",
+    "정비계획고시": "정비구역지정",
+    "사업인가": "사업시행인가",
+    "구의회의견청취": "정비구역지정",
     "시행자지정(조합)": "사업시행자지정",
     "시행자지정(신탁)": "사업시행자지정",
     "신탁시행자지정(신탁)": "사업시행자지정",
@@ -226,15 +230,21 @@ def crawl_sintong() -> list[dict]:
             continue
         for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S):
             tds = [strip_tags(td) for td in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", tr, re.S)]
-            if len(tds) < 7 or not tds[0].isdigit() or tds[1] not in SGG_BY_NAME:
+            if len(tds) < 7 or not tds[0].isdigit():
                 continue
+            # 재개발 표는 [연번,자치구,구역명,...], 재건축 표는 [연번,구분,자치구,구역명,...].
+            # 자리를 고정하면 재건축이 통째로 버려진다 — 자치구 칸을 찾아 기준으로 삼는다.
+            gi = next((i for i, t in enumerate(tds[:4]) if t in SGG_BY_NAME), None)
+            if gi is None or gi + 1 >= len(tds):
+                continue
+            gu_nm, nm = tds[gi], tds[gi + 1]
             # 단계 칸이 열마다 밀리는 행이 있다 — 아는 어휘가 있는 칸을 집는다
-            stage = next((t for t in tds[5:] if t in SINTONG_STAGE), "")
+            stage = next((t for t in tds[gi + 3:] if t in SINTONG_STAGE), "")
             rows.append({
-                "sgg_code": SGG_BY_NAME[tds[1]],
-                "sgg": tds[1],
+                "sgg_code": SGG_BY_NAME[gu_nm],
+                "sgg": gu_nm,
                 "biz_raw": biz_raw,
-                "name": tds[2],
+                "name": nm,
                 "jibun": tds[2] if JIBUN.search(tds[2]) else "",
                 # 단계가 비면 '대상지선정' — 신통 목록에 올랐다는 것 자체가 그 단계다
                 "stage_raw": SINTONG_STAGE.get(stage, "대상지선정"),
