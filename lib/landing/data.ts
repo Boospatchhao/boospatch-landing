@@ -243,6 +243,19 @@ export function regionField(name: string): number {
 }
 
 export interface LevelItem { key: string; name: string; val: number; sido?: SidoDef; col?: number; row?: number; parentSido?: string; }
+
+/** 시군구 단위 결정론적 지표값 — 지도·랭킹이 동일 값을 공유하도록 단일 소스로 사용 */
+export function sigunguValue(sidoKeyCode: string, name: string, metric: MetricKey): number {
+  const sido = SIDO.find((s) => s.key === sidoKeyCode);
+  if (!sido) return 0;
+  const r = rng(seedOf(sido.key + name + metric));
+  const jitter = r() - 0.45; // 첫 번째 난수 (비-field 지표에서 사용)
+  const base = sido[metric];
+  return metric === "field"
+    ? Math.max(8, Math.min(96, base + (r() - 0.4) * 40)) // 두 번째 난수
+    : base * (1 + jitter * 1.6) + jitter * (metric === "price" ? 0.15 : metric === "urgent" ? 0.3 : 6);
+}
+
 /** 현재 드릴 레벨(path)에 해당하는 지역 아이템 + 지표값 */
 export function currentItems(path: string[], metric: MetricKey): LevelItem[] {
   if (path.length === 0) {
@@ -251,16 +264,12 @@ export function currentItems(path: string[], metric: MetricKey): LevelItem[] {
   if (path.length === 1) {
     const sido = SIDO.find((s) => s.name === path[0] || s.key === path[0])!;
     const names = SIGUNGU_NAMES[sido.key] || [1, 2, 3, 4, 5].map((i) => sido.name + " " + i + "구");
-    return names.map((nm) => {
-      const r = rng(seedOf(sido.key + nm + metric));
-      const jitter = r() - 0.45;
-      const base = sido[metric];
-      const val =
-        metric === "field"
-          ? Math.max(8, Math.min(96, base + (r() - 0.4) * 40))
-          : base * (1 + jitter * 1.6) + jitter * (metric === "price" ? 0.15 : metric === "urgent" ? 0.3 : 6);
-      return { key: sido.key + ":" + nm, name: nm, val, parentSido: sido.name };
-    });
+    return names.map((nm) => ({
+      key: sido.key + ":" + nm,
+      name: nm,
+      val: sigunguValue(sido.key, nm, metric),
+      parentSido: sido.name,
+    }));
   }
   // 읍면동
   const sidoNm = path[0], sgNm = path[1];

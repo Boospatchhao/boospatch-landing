@@ -86,7 +86,7 @@ export default function CTABanner({ variant = "1a" }: { variant?: "1a" | "1c" })
       <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap", padding: "22px 28px" }}>
         <div style={{ flex: 1, minWidth: 260 }}>
           <div style={{ fontSize: 19, fontWeight: 800, color: "#1a1e23", letterSpacing: "-.02em", lineHeight: 1.35 }}>
-            커피 한 잔 값 <span style={{ color: "#7c3aed" }}>3만원</span>으로, <span style={{ color: "#7c3aed" }}>1억 더</span> 오르는 단지 찾기
+            <span style={{ color: "#7c3aed" }}>3만원</span>으로 <span style={{ color: "#7c3aed" }}>1억 더</span> 오르는 단지 찾기
           </div>
           <div style={{ fontSize: 13, color: "#63666c", marginTop: 3 }}>내 자산·소득 기반 1:1 맞춤 내집마련 리포트</div>
         </div>

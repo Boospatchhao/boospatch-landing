@@ -4,10 +4,12 @@
 import { useLanding } from "../LandingContext";
 import {
   SIDO, SIGUNGU_NAMES, METRICS, SUB_ORDER, BUILDER, DONG_POOL,
-  currentItems, heat, heatColor, fmtMetric, deltaColor, seedOf, rng, type MetricKey,
+  currentItems, sigunguValue, heat, heatColor, fmtMetric, deltaColor, seedOf, rng, type MetricKey, type LevelItem,
 } from "@/lib/landing/data";
+import { useSigunguGeo } from "@/lib/landing/useSigunguGeo";
 import { SECPAD, Seg, InfoDot } from "../ui";
 import TempMap from "../TempMap";
+import SigunguMap from "../SigunguMap";
 import { TrendChart } from "../charts";
 import CTABanner from "../CTABanner";
 
@@ -17,6 +19,12 @@ export default function MarketTab() {
   const M = METRICS[metric];
   const path = state.path;
   const isNation = path.length === 0;
+
+  /* 시군구 레벨(path=[시도])에서만 실제 시군구 지도 로드 */
+  const sidoLevel = path.length === 1;
+  const sidoDef = sidoLevel ? SIDO.find((s) => s.name === path[0]) ?? null : null;
+  const sigunguGeo = useSigunguGeo(sidoLevel ? path[0] : null);
+  const showSigunguMap = sidoLevel && !!sidoDef && !!sigunguGeo;
 
   /* 판정 한 줄 */
   const hottest = [...SIDO].sort((a, b) => heat("field", b.field) - heat("field", a.field))[0];
@@ -43,8 +51,13 @@ export default function MarketTab() {
   /* 브레드크럼 */
   const crumbLabels = ["전국", ...path];
 
-  /* 지도/타일 아이템 + 랭킹 */
-  const items = currentItems(path, metric);
+  /* 지도/타일 아이템 + 랭킹 — 시군구 지도 로드 시 지도와 동일한 전체 시군구 집합 사용 */
+  const items: LevelItem[] = showSigunguMap
+    ? sigunguGeo!.features.map((f) => {
+        const nm = (f.properties?.name as string) || "";
+        return { key: sidoDef!.key + ":" + nm, name: nm, val: sigunguValue(sidoDef!.key, nm, metric), parentSido: sidoDef!.name };
+      })
+    : currentItems(path, metric);
   const tiles = isNation ? [] : items.map((it) => {
     const h = heat(metric, it.val);
     const fill = heatColor(h);
@@ -183,6 +196,13 @@ export default function MarketTab() {
               <div style={{ background: "#f8f9fc", border: "1px solid #f0f2f6", borderRadius: 12, padding: 8 }}>
                 <TempMap metric={metric} onDrill={(name) => drill(name)} />
               </div>
+            ) : showSigunguMap ? (
+              <div style={{ background: "#f8f9fc", border: "1px solid #f0f2f6", borderRadius: 12, padding: 8 }}>
+                <SigunguMap fc={sigunguGeo!} sidoKey={sidoDef!.key} metric={metric} onDrill={(name) => drill(name)} />
+              </div>
+            ) : sidoLevel ? (
+              // 시군구 지도 로딩 중 — 지도 높이만큼 스켈레톤으로 예약(레이아웃 점프 방지)
+              <div className="skel" style={{ width: "100%", aspectRatio: "400 / 460", borderRadius: 12 }} />
             ) : (
               <div className="bp-tiles">
                 {tiles.map((t) => (
@@ -202,21 +222,25 @@ export default function MarketTab() {
             </div>
           </div>
 
-          {/* ranking */}
-          <div style={{ background: "#fff", border: "1px solid #e4e6ea", borderRadius: 12, overflow: "hidden" }}>
-            <div style={{ padding: "12px 15px", borderBottom: "1px solid #f0f2f6", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <span style={{ fontSize: 13, fontWeight: 700 }}>{rankTitle}</span>
-              <span style={{ fontSize: 10, color: "#9a9da2" }}>{M.unit}</span>
-            </div>
-            <div style={{ maxHeight: 352, overflowY: "auto" }}>
-              {ranking.map((r) => (
-                <button key={r.key} onClick={r.onSelect} style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, padding: "9px 15px", border: "none", background: "none", borderBottom: "1px solid #f6f7f9", textAlign: "left", cursor: r.rank ? "pointer" : "default" }}>
-                  <span className="num" style={r.rankStyle}>{r.rank}</span>
-                  <span style={{ width: 8, height: 8, borderRadius: 2, background: r.dot, flexShrink: 0 }} />
-                  <span style={{ flex: 1, fontSize: 13, fontWeight: r.weight, color: "#31353a", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.name}</span>
-                  <span className="num" style={{ fontSize: 12.5, fontWeight: 700, color: r.deltaColor, whiteSpace: "nowrap" }}>{r.delta}</span>
-                </button>
-              ))}
+          {/* ranking — 좌측 지도 영역과 높이 정렬:
+              래퍼는 절대배치 자식만 담아 고유 높이가 0 → 지도(좌측)가 그리드 행 높이를 결정,
+              래퍼는 stretch로 지도 높이만큼 늘어나고 내부가 그 높이를 채우며 넘치면 스크롤 */}
+          <div style={{ position: "relative", minHeight: 320 }}>
+            <div style={{ position: "absolute", inset: 0, background: "#fff", border: "1px solid #e4e6ea", borderRadius: 12, overflow: "hidden", display: "flex", flexDirection: "column" }}>
+              <div style={{ padding: "12px 15px", borderBottom: "1px solid #f0f2f6", display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0 }}>
+                <span style={{ fontSize: 13, fontWeight: 700 }}>{rankTitle}</span>
+                <span style={{ fontSize: 10, color: "#9a9da2" }}>{M.unit}</span>
+              </div>
+              <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
+                {ranking.map((r) => (
+                  <button key={r.key} onClick={r.onSelect} style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, padding: "9px 15px", border: "none", background: "none", borderBottom: "1px solid #f6f7f9", textAlign: "left", cursor: r.rank ? "pointer" : "default" }}>
+                    <span className="num" style={r.rankStyle}>{r.rank}</span>
+                    <span style={{ width: 8, height: 8, borderRadius: 2, background: r.dot, flexShrink: 0 }} />
+                    <span style={{ flex: 1, fontSize: 13, fontWeight: r.weight, color: "#31353a", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.name}</span>
+                    <span className="num" style={{ fontSize: 12.5, fontWeight: 700, color: r.deltaColor, whiteSpace: "nowrap" }}>{r.delta}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>

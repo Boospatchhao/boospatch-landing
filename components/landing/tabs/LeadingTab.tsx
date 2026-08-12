@@ -5,7 +5,9 @@ import type { CSSProperties } from "react";
 import { useLanding } from "../LandingContext";
 import { SECPAD, InfoDot } from "../ui";
 import CTABanner from "../CTABanner";
-import { SIDO, SIGUNGU_NAMES, BUILDER, seedOf, rng, deltaColor } from "@/lib/landing/data";
+import DanjiFinderTable from "../DanjiFinderTable";
+import { SIDO, SIGUNGU_NAMES, BUILDER, DONG_POOL, seedOf, rng, deltaColor } from "@/lib/landing/data";
+import { buildFinderRow } from "@/lib/landing/finder";
 
 /* ── 인라인 지역 picker 스타일 헬퍼 (전체필터 지역 탭 스타일) ── */
 const rgRow = (on: boolean): CSSProperties => ({
@@ -120,6 +122,17 @@ export default function LeadingTab() {
     };
   });
 
+  /* ── 내집파인더 스타일 단지 행 (대표단지) ── */
+  const finderRows = leadReps.map((rep, i) =>
+    buildFinderRow(lseed + "|lead|" + rep.name + i, {
+      sido: state.leadSido,
+      sigungu: state.leadSigungu,
+      dong: DONG_POOL[i % DONG_POOL.length],
+      name: rep.name,
+      highlight: { label: "리딩", value: String(rep.score), color: "#06b281" },
+    })
+  );
+
   return (
     <div className="bp-secpad" style={SECPAD}>
       {/* 헤더 */}
@@ -198,44 +211,12 @@ export default function LeadingTab() {
 
       <CTABanner variant="1a" />
 
-      {/* 대표단지 리스트 */}
-      <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 12 }}>대표단지</div>
-      <div style={{ border: "1px solid #e4e6ea", borderRadius: 12, overflow: "hidden", background: "#fff" }}>
-        <div style={{ display: "flex", padding: "11px 16px", background: "#f8f9fc", borderBottom: "1px solid #e4e6ea", fontSize: 12, fontWeight: 700, color: "#63666c" }}>
-          <span style={{ flex: 1 }}>단지명</span>
-          <span className="num" style={{ width: 88, textAlign: "right" }}>리딩점수</span>
-          <span className="num" style={{ width: 96, textAlign: "right" }}>평단가</span>
-          <span className="num" style={{ width: 88, textAlign: "right" }}>증감</span>
-          <span style={{ width: 26 }} />
-        </div>
-        {leadReps.map((r, i) => (
-          <div key={i}>
-            <button
-              onClick={r.onToggle}
-              style={{ width: "100%", display: "flex", alignItems: "center", padding: "13px 16px", border: "none", background: "none", borderBottom: "1px solid #f0f2f6", textAlign: "left", cursor: "pointer" }}
-            >
-              <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ fontSize: 13.5, fontWeight: 700, color: "#1a1e23" }}>{r.name}</span>
-                <span style={{ fontSize: 11, color: "#b7babe", marginLeft: 8 }}>{r.addr}</span>
-              </span>
-              <span className="num" style={{ width: 88, textAlign: "right", fontSize: 13.5, fontWeight: 800, color: "#06b281" }}>{r.score}</span>
-              <span className="num" style={{ width: 96, textAlign: "right", fontSize: 13, fontWeight: 700 }}>{r.ppa}</span>
-              <span className="num" style={{ width: 88, textAlign: "right", fontSize: 13, fontWeight: 700, color: r.deltaColor }}>{r.delta}</span>
-              <span style={{ width: 26, textAlign: "right", color: "#b7babe", fontSize: 13 }}>{r.caret}</span>
-            </button>
-            {r.open && (
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "16px 26px", padding: "14px 16px 16px", background: "#fcfdfe", borderBottom: "1px solid #f0f2f6" }}>
-                {r.detail.map((d, di) => (
-                  <div key={di}>
-                    <div style={{ fontSize: 10, color: "#9a9da2" }}>{d.k}</div>
-                    <div className="num" style={{ fontSize: 14, fontWeight: 700, color: d.c, marginTop: 2 }}>{d.v}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        ))}
+      {/* 대표단지 — 내집파인더 상세 */}
+      <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 12 }}>
+        <span style={{ fontSize: 15, fontWeight: 800 }}>대표단지</span>
+        <span style={{ fontSize: 12, color: "#9a9da2" }}>실거래·호가·투자금(갭)·거래량 — 내집파인더 상세</span>
       </div>
+      <DanjiFinderTable rows={finderRows} />
 
       <CTABanner variant="1c" />
     </div>

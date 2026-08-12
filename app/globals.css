@@ -198,7 +198,7 @@ body {
 
 /* 반응형 그리드 유틸 (mockup 대응) */
 .bp-2col    { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
-.bp-mapgrid { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(0,1fr); gap: 18px; align-items: start; }
+.bp-mapgrid { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(0,1fr); gap: 18px; align-items: stretch; }
 .bp-cardrow { display: flex; gap: 12px; }
 .bp-tiles   { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px,1fr)); gap: 10px; }
 .bp-champ   { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px,1fr)); gap: 14px; }
