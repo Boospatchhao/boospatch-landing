@@ -62,10 +62,33 @@ LAYER_ZONE, LAYER_CURRENT, LAYER_HISTORY = 12, 64, 163
 # SCLAS_CL — 개별 사업장이 아닌 상위 도형. 붙이면 지구 전체가 한 구역으로 그려진다.
 SKIP_SCLAS = {"BZ401", "BZ404"}  # 재정비촉진지구 / 존치관리구역
 
-# 같은 구역이 '노량진3'(정비구역·44,201㎡) 과 '노량진3구역'(재정비촉진구역·72,799㎡)
-# 으로 둘 다 있다. 촉진구역이 기반시설을 포함한 사업 실제 범위이고, UQ181 이 주던
-# 도형과 같은 것이라 기존 화면과 연속된다.
-SCLAS_PREFER = "BZ402"
+# 같은 구역이 여러 계열로 중복해 들어 있다 — '노량진1'(정비구역·106,152㎡) 과
+# '노량진1구역'(재정비촉진구역·132,187㎡). 정비구역계를 쓴다. 촉진구역은 기반시설까지
+# 물고 있어 실제 사업 범위보다 넓게 그려진다.
+SCLAS_RANK = [
+    "BZ101", "BZ102", "BZ103", "BZ104", "BZ107",   # 정비구역 (재개발·재건축)
+    "BZ201", "BZ202", "BZ203", "BZ204", "BZ205",   # 모아타운·가로주택·소규모
+    "BZ301", "BZ302",                              # 지역주택조합·역세권활성화
+    "BZ402",                                       # 재정비촉진구역 — 마지막
+]
+
+# BZ 코드 → 사업유형. 정비몽땅에 없는 사업(모아타운·역세권활성화)은 도형의 코드가
+# 유일한 유형 근거다.
+SCLAS_BIZ = {
+    "BZ101": "jaegaebal", "BZ102": "jaegaebal", "BZ103": "jaegaebal",
+    "BZ107": "jaegaebal", "BZ205": "jaegaebal",
+    "BZ104": "jaegeonchuk", "BZ204": "jaegeonchuk",
+    "BZ201": "moa", "BZ202": "garojutaek",
+    "BZ301": "jijutaek", "BZ302": "yeoksegwon",
+}
+
+# 도형만 있고 사업 목록에 없는 유형 중 지도에 세울 것.
+# 청년주택(BZ303)·공급(BZ306)은 정비사업이 아니라 제외한다.
+SHAPE_ONLY_SCLAS = {
+    "BZ201": "관리계획고시",  # 관리지역으로 고시된 상태 — 도형이 있다는 게 곧 이 단계다
+    "BZ301": "미상",
+    "BZ302": "미상",
+}
 
 DISTRICTS = {
     "11110": "종로구", "11140": "중구", "11170": "용산구", "11200": "성동구",
@@ -171,6 +194,53 @@ def crawl_cleanup(sgg: str) -> list[dict]:
             "wtnnc_sn": m.group(1) if m else None,
             "paused": "일시중단" in strip_tags(tds[-1]),
         })
+    return rows
+
+
+# ── A-2. 신속통합기획 ──────────────────────────────────────────────────
+# 정비몽땅 사업장 목록의 사업구분에는 신통이 없다(재개발/재건축/지역주택/가로주택/
+# 소규모재건축 뿐). 신통 구역은 이 별도 페이지에만 있고, 안 긁으면 통째로 빠진다.
+SINTONG = "https://cleanup.seoul.go.kr/cleanup/view/publicIntgrPlanSttn"
+
+# 신통 표의 추진단계 어휘 → STAGE_TRACK.sintong / OFF_TRACK_STATUS
+SINTONG_STAGE = {
+    "추진위구성": "추진위승인",
+    "구역지정": "정비구역지정",
+    "시행자지정(조합)": "사업시행자지정",
+    "시행자지정(신탁)": "사업시행자지정",
+    "신탁시행자지정(신탁)": "사업시행자지정",
+    "통심완료": "통합심의",
+    "심의": "통합심의",
+}
+SGG_BY_NAME = {v: k for k, v in DISTRICTS.items()}
+
+
+def crawl_sintong() -> list[dict]:
+    """재개발(.do) + 재건축(2.do) 추진현황 → 정비몽땅 row 와 같은 모양으로"""
+    rows = []
+    for suffix, biz_raw in ((".do", "신속통합기획"), ("2.do", "신속통합기획 재건축")):
+        try:
+            html = http(SINTONG + suffix, "https://cleanup.seoul.go.kr/").decode("utf-8", "replace")
+        except Exception as e:
+            print(f"[신통] {suffix} 실패: {type(e).__name__}: {e}", flush=True)
+            continue
+        for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S):
+            tds = [strip_tags(td) for td in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", tr, re.S)]
+            if len(tds) < 7 or not tds[0].isdigit() or tds[1] not in SGG_BY_NAME:
+                continue
+            # 단계 칸이 열마다 밀리는 행이 있다 — 아는 어휘가 있는 칸을 집는다
+            stage = next((t for t in tds[5:] if t in SINTONG_STAGE), "")
+            rows.append({
+                "sgg_code": SGG_BY_NAME[tds[1]],
+                "sgg": tds[1],
+                "biz_raw": biz_raw,
+                "name": tds[2],
+                "jibun": tds[2] if JIBUN.search(tds[2]) else "",
+                # 단계가 비면 '대상지선정' — 신통 목록에 올랐다는 것 자체가 그 단계다
+                "stage_raw": SINTONG_STAGE.get(stage, "대상지선정"),
+                "wtnnc_sn": None,
+                "paused": False,
+            })
     return rows
 
 
@@ -444,6 +514,9 @@ def run(sgg_list: list[str], report_only: bool) -> None:
         print("VWORLD_API_KEY 없음 — 지번 공간매칭을 건너뛴다 (지역주택조합이 대량 누락된다)")
     method_n: Counter = Counter()
 
+    sintong_rows = crawl_sintong()
+    print(f"신속통합기획 {len(sintong_rows)}건")
+
     for sgg in sgg_list:
         gu = DISTRICTS[sgg]
         try:
@@ -451,6 +524,9 @@ def run(sgg_list: list[str], report_only: bool) -> None:
         except Exception as e:
             print(f"[{gu}] 정보몽땅 실패: {type(e).__name__}: {e}", flush=True)
             continue
+        # 신통은 정비몽땅에 없다. 같은 구역이 양쪽에 있으면 신통이 이겨야 유형이 맞는다.
+        sin = [r for r in sintong_rows if r["sgg_code"] == sgg]
+        biz_rows = sin + biz_rows
 
         polys = []
         for layer in (LAYER_ZONE, LAYER_CURRENT):
@@ -466,8 +542,12 @@ def run(sgg_list: list[str], report_only: bool) -> None:
 
         district_n = sum(1 for p in polys if _district(p))
         polys = [p for p in polys if not _district(p)]
-        # 같은 구역의 정비구역/촉진구역 중복 — 촉진구역을 먼저 보게 해 동점에서 이기게 한다
-        polys.sort(key=lambda p: p["props"].get("SCLAS_CL") != SCLAS_PREFER)
+        # 같은 구역이 정비구역/촉진구역으로 중복 — 정비구역계를 먼저 보게 해 동점에서 이기게 한다
+        def _rank(p: dict) -> int:
+            c = p["props"].get("SCLAS_CL")
+            return SCLAS_RANK.index(c) if c in SCLAS_RANK else len(SCLAS_RANK)
+
+        polys.sort(key=_rank)
 
         by_code: dict[str, list[dict]] = {}
         for p in polys:
@@ -485,24 +565,27 @@ def run(sgg_list: list[str], report_only: bool) -> None:
                 report["skipped"]["종료·중단: " + (label or "단계없음")] += 1
                 continue
 
-            # 1순위 — 코드 일치 + 이름 유사도 통과
-            best, score, method = None, 0.0, "code"
-            for p in by_code.get(row["wtnnc_sn"] or "", []):
+            # 1순위 — 이름 매칭. polys 가 SCLAS_RANK 로 정렬돼 있어 동점이면
+            #          정비구역계가 이긴다. 코드 매칭을 먼저 돌리면 UQ181 의
+            #          촉진구역 도형이 선점해 구역마다 경계 계열이 뒤섞인다.
+            best, score, method = None, 0.0, "name"
+            for p in polys:
                 s = sim(row["name"], p["props"].get("DGM_NM", ""))
                 if s > score:
                     best, score = p, s
-            if best is not None and score < 0.55:
+            if score < 0.72:
                 best, score = None, 0.0
-            # 2순위 — 이름 매칭
+
+            # 2순위 — 고시번호(WTNNC_SN) 일치. 이름이 달라도 같은 고시면 같은 구역이다.
             if best is None:
-                for p in polys:
+                for p in by_code.get(row["wtnnc_sn"] or "", []):
                     s = sim(row["name"], p["props"].get("DGM_NM", ""))
                     if s > score:
                         best, score = p, s
-                if score < 0.72:
-                    best = None
-                else:
-                    method = "name"
+                if best is not None and score < 0.55:
+                    best, score = None, 0.0
+                elif best is not None:
+                    method = "code"
 
             # 3순위 — 지번. UQ120 도형 이름은 '사당동 155-4' 처럼 지번 그 자체인 경우가 많다.
             if best is None:
@@ -579,10 +662,59 @@ def run(sgg_list: list[str], report_only: bool) -> None:
                 },
             })
 
-        report["districts"][gu] = {"정비몽땅": len(biz_rows), "UPIS폴리곤": len(polys),
-                                   "지구제외": district_n, "구역생성": matched}
-        print(f"[{gu}] 정비몽땅 {len(biz_rows):>3} · UPIS {len(polys):>3}"
-              f"(지구 {district_n} 제외) → 구역 {matched:>3}", flush=True)
+        # ── 도형만 있는 사업 ────────────────────────────────────────────
+        # 모아타운·역세권활성화는 정비몽땅 사업구분에 아예 없어서, 위 루프로는
+        # 도형이 있어도 영영 안 올라간다. 남은 도형을 코드로 판정해 직접 세운다.
+        shape_only = 0
+        for p in polys:
+            code = p["props"].get("SCLAS_CL")
+            if code not in SHAPE_ONLY_SCLAS:
+                continue
+            zone_id = f"seoul-{sgg}-{p['layer']}-{p['props'].get('OBJECTID')}"
+            if zone_id in seen_ids:
+                continue
+            biz = SCLAS_BIZ.get(code)
+            ring = simplify(ring_of(p["geom"]))
+            if not biz or len(ring) < 4:
+                continue
+            seen_ids.add(zone_id)
+            shape_only += 1
+            matched += 1
+            method_n["shape"] += 1
+            label = SHAPE_ONLY_SCLAS[code]
+            zones.append({
+                "zone_id": zone_id,
+                "name": short_name(p["props"].get("DGM_NM") or ""),
+                "biz_type": biz,
+                "boundary_kind": "official",
+                "geom_geojson": {"type": "Polygon", "coordinates": [ring]},
+                "centroid": centroid_of(ring),
+                "progress": build_progress(label, label in STAGE_TRACK[biz], biz),
+                "summary": {
+                    "area_m2": round(p["props"].get("DGM_AR") or 0) or None,
+                    "owners": None, "supply": None,
+                    "general_sale": None, "rights_base_date": None,
+                },
+                "list_meta": {
+                    "last_trade_price_100m": None, "last_trade_date": None,
+                    "land_ppy_10k": None, "listing_count": 0,
+                },
+                "_source": {
+                    "cleanup_name": None, "cleanup_jibun": None,
+                    "cleanup_biz": None, "cleanup_stage": None,
+                    "upis_name": p["props"].get("DGM_NM"),
+                    "upis_wtnnc_sn": p["props"].get("WTNNC_SN"),
+                    "upis_sclas": code,
+                    "match_score": None,
+                    "match_method": "shape",
+                },
+            })
+
+        report["districts"][gu] = {"사업목록": len(biz_rows), "UPIS폴리곤": len(polys),
+                                   "지구제외": district_n, "도형기반": shape_only,
+                                   "구역생성": matched}
+        print(f"[{gu}] 사업목록 {len(biz_rows):>3} · UPIS {len(polys):>3}"
+              f"(지구 {district_n} 제외) → 구역 {matched:>3} (도형기반 {shape_only})", flush=True)
         time.sleep(DELAY)
 
     print("\n" + "=" * 62)
