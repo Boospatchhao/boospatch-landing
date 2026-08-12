@@ -107,6 +107,15 @@ export const COPY = {
     + `조합원분양가는 인근 신축 시세의 ${Math.round(v.member_sale_ratio * 100)}% 로 가정`,
   valuationInsufficient: '표본이 부족해 산출하지 않았습니다.',
   landSharePending: '대지지분 확인 중',
+  regLandPermit: '토지거래허가구역',
+  regSpeculation: '투기과열지구',
+  /** 겹침 판정이 근사라 '일부 포함' 을 배제하지 않는다 */
+  regLandPermitNote: '이 구역을 대상으로 한 지정입니다. 구역의 전부 또는 일부가 포함되며, 계약 전 관할 구청에서 필지 단위로 확인하세요.',
+  /** 서울 전역에 깔린 지정 — 구역의 특성이 아니라 어디나 해당하는 배경 조건이다 */
+  regLandPermitDistrict: '자치구 전역 지정에 포함됩니다. 이 구역만의 지정은 아닙니다.',
+  regSpeculationNote: '재건축 조합원 지위 양도와 대출 한도에 제한이 있을 수 있습니다.',
+  regSource: '근거 확인',
+  regNone: '확인된 규제지역 지정이 없습니다.',
   tradeMore: (n: number) => `실거래 ${n}건 더보기`,
   tradeLess: '접기',
   landShareRegistryNote: '전유면적 비율 기준 산정',

@@ -1,0 +1,12 @@
+{
+  "_": [
+    "투기과열지구는 국토교통부가 시군구 단위로 지정하고 공간 도형이 없다.",
+    "공개 API 도 없어 고시를 보고 수기로 관리한다.",
+    "speculation_zone_sgg 에 자치구 코드를 넣으면 그 구의 모든 구역에 붙는다.",
+    "as_of 는 지정 고시일. 비워 두면 화면이 날짜 없이 표기한다.",
+    "확인처: https://www.molit.go.kr 정책자료 > 주택 > 규제지역 지정 현황"
+  ],
+  "speculation_zone_sgg": [],
+  "as_of": null,
+  "source_url": "https://www.molit.go.kr"
+}

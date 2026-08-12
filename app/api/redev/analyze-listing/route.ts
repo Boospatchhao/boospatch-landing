@@ -74,7 +74,10 @@ export async function POST(req: NextRequest) {
         }))
         .sort((a, b) => a.d - b.d)
         .slice(0, 3)
-        .map(({ z }) => ({ zone_id: z.zone_id, name: z.name, biz_type: z.biz_type }))
+        .map(({ z }) => ({
+          zone_id: z.zone_id, name: z.name, biz_type: z.biz_type,
+          exclusive_ppy_10k: z.list_meta.exclusive_ppy_10k,
+        }))
     : [];
 
   /* ── 대지지분 우선순위 ───────────────────────────────────────────────

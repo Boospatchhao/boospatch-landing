@@ -33,8 +33,8 @@ export const ZONES: Zone[] = [
       ],
       current_status: { label: '사업시행인가', date: '25.11.20' },
     },
-    summary: { area_m2: 41000, owners: 412, supply: 1240, general_sale: null, rights_base_date: null },
-    list_meta: { last_trade_price_100m: 7.9, last_trade_date: '26.07.28', land_ppy_10k: 13600, listing_count: 0 },
+    summary: { area_m2: 41000, owners: 412, supply: 1240, general_sale: null, rights_base_date: null , construction_cost_py: null},
+    list_meta: { last_trade_price_100m: 7.9, last_trade_date: '26.07.28', land_ppy_10k: 13600, listing_count: 0, exclusive_ppy_10k: null },
   },
   {
     zone_id: 'seoul-dongjak-sangdo15',
@@ -58,8 +58,8 @@ export const ZONES: Zone[] = [
       // 트랙 밖 상태 — 다이아몬드 보조 마커 테스트 케이스
       current_status: { label: '시공사선정', date: '26.03.14' },
     },
-    summary: { area_m2: 68000, owners: 688, supply: 1980, general_sale: null, rights_base_date: null },
-    list_meta: { last_trade_price_100m: 8.9, last_trade_date: '26.08.02', land_ppy_10k: 14400, listing_count: 0 },
+    summary: { area_m2: 68000, owners: 688, supply: 1980, general_sale: null, rights_base_date: null , construction_cost_py: null},
+    list_meta: { last_trade_price_100m: 8.9, last_trade_date: '26.08.02', land_ppy_10k: 14400, listing_count: 0, exclusive_ppy_10k: null },
   },
   {
     zone_id: 'seoul-dongjak-sangdo23',
@@ -75,8 +75,8 @@ export const ZONES: Zone[] = [
       completed: [{ stage: '대상지선정', date: '26.01.09' }],
       current_status: { label: '대상지선정', date: '26.01.09' },
     },
-    summary: { area_m2: 52000, owners: 540, supply: null, general_sale: null, rights_base_date: '26.01.09' },
-    list_meta: { last_trade_price_100m: 7.2, last_trade_date: '26.07.25', land_ppy_10k: 9700, listing_count: 0 },
+    summary: { area_m2: 52000, owners: 540, supply: null, general_sale: null, rights_base_date: '26.01.09' , construction_cost_py: null},
+    list_meta: { last_trade_price_100m: 7.2, last_trade_date: '26.07.25', land_ppy_10k: 9700, listing_count: 0, exclusive_ppy_10k: null },
   },
   {
     zone_id: 'seoul-dongjak-sangdo24',
@@ -93,8 +93,8 @@ export const ZONES: Zone[] = [
       // 트랙 진입 전 상태 — 첫 노드 왼쪽 보조 마커 테스트 케이스
       current_status: { label: '연번부여', date: '26.05.02' },
     },
-    summary: { area_m2: 34000, owners: null, supply: null, general_sale: null, rights_base_date: null },
-    list_meta: { last_trade_price_100m: null, last_trade_date: null, land_ppy_10k: null, listing_count: 0 },
+    summary: { area_m2: 34000, owners: null, supply: null, general_sale: null, rights_base_date: null , construction_cost_py: null},
+    list_meta: { last_trade_price_100m: null, last_trade_date: null, land_ppy_10k: null, listing_count: 0, exclusive_ppy_10k: null },
   },
   {
     zone_id: 'seoul-dongjak-sangdo21',
@@ -114,8 +114,8 @@ export const ZONES: Zone[] = [
       ],
       current_status: { label: '관리계획고시', date: '25.06.19' },
     },
-    summary: { area_m2: 69000, owners: 754, supply: 1498, general_sale: null, rights_base_date: '23.09.27' },
-    list_meta: { last_trade_price_100m: 9.55, last_trade_date: '26.07.10', land_ppy_10k: 9500, listing_count: 5 },
+    summary: { area_m2: 69000, owners: 754, supply: 1498, general_sale: null, rights_base_date: '23.09.27' , construction_cost_py: null},
+    list_meta: { last_trade_price_100m: 9.55, last_trade_date: '26.07.10', land_ppy_10k: 9500, listing_count: 5, exclusive_ppy_10k: null },
   },
   {
     zone_id: 'seoul-dongjak-sangdo15-1',
@@ -131,8 +131,8 @@ export const ZONES: Zone[] = [
       completed: [],
       current_status: { label: '추진준비', date: null },
     },
-    summary: { area_m2: 18000, owners: null, supply: null, general_sale: null, rights_base_date: null },
-    list_meta: { last_trade_price_100m: null, last_trade_date: null, land_ppy_10k: null, listing_count: 0 },
+    summary: { area_m2: 18000, owners: null, supply: null, general_sale: null, rights_base_date: null , construction_cost_py: null},
+    list_meta: { last_trade_price_100m: null, last_trade_date: null, land_ppy_10k: null, listing_count: 0, exclusive_ppy_10k: null },
   },
   {
     zone_id: 'seoul-dongjak-sangdo22',
@@ -148,8 +148,8 @@ export const ZONES: Zone[] = [
       completed: [{ stage: '대상지선정', date: '25.12.19' }],
       current_status: { label: '대상지선정', date: '25.12.19' },
     },
-    summary: { area_m2: 31000, owners: 344, supply: null, general_sale: null, rights_base_date: '25.12.19' },
-    list_meta: { last_trade_price_100m: 5.7, last_trade_date: '26.06.27', land_ppy_10k: 9000, listing_count: 0 },
+    summary: { area_m2: 31000, owners: 344, supply: null, general_sale: null, rights_base_date: '25.12.19' , construction_cost_py: null},
+    list_meta: { last_trade_price_100m: 5.7, last_trade_date: '26.06.27', land_ppy_10k: 9000, listing_count: 0, exclusive_ppy_10k: null },
   },
   {
     zone_id: 'seoul-dongjak-sangdo3',
@@ -170,8 +170,8 @@ export const ZONES: Zone[] = [
       ],
       current_status: { label: '구역지정', date: '25.08.14' },
     },
-    summary: { area_m2: 25000, owners: 230, supply: 551, general_sale: null, rights_base_date: null },
-    list_meta: { last_trade_price_100m: 13.9, last_trade_date: '26.06.17', land_ppy_10k: 3800, listing_count: 0 },
+    summary: { area_m2: 25000, owners: 230, supply: 551, general_sale: null, rights_base_date: null , construction_cost_py: null},
+    list_meta: { last_trade_price_100m: 13.9, last_trade_date: '26.06.17', land_ppy_10k: 3800, listing_count: 0, exclusive_ppy_10k: null },
   },
   {
     zone_id: 'seoul-dongjak-noryangjin7',
@@ -193,8 +193,8 @@ export const ZONES: Zone[] = [
       ],
       current_status: { label: '관리처분인가', date: '25.09.18' },
     },
-    summary: { area_m2: 34000, owners: 412, supply: 576, general_sale: null, rights_base_date: null },
-    list_meta: { last_trade_price_100m: 9.8, last_trade_date: '26.05.14', land_ppy_10k: 19200, listing_count: 0 },
+    summary: { area_m2: 34000, owners: 412, supply: 576, general_sale: null, rights_base_date: null , construction_cost_py: null},
+    list_meta: { last_trade_price_100m: 9.8, last_trade_date: '26.05.14', land_ppy_10k: 19200, listing_count: 0, exclusive_ppy_10k: null },
   },
   {
     zone_id: 'seoul-dongjak-sindaebang-b',
@@ -213,8 +213,8 @@ export const ZONES: Zone[] = [
       ],
       current_status: { label: '위원회심의', date: '24.12.26' },
     },
-    summary: { area_m2: 5000, owners: 5, supply: null, general_sale: null, rights_base_date: null },
-    list_meta: { last_trade_price_100m: null, last_trade_date: null, land_ppy_10k: null, listing_count: 0 },
+    summary: { area_m2: 5000, owners: 5, supply: null, general_sale: null, rights_base_date: null , construction_cost_py: null},
+    list_meta: { last_trade_price_100m: null, last_trade_date: null, land_ppy_10k: null, listing_count: 0, exclusive_ppy_10k: null },
   },
 ];
 

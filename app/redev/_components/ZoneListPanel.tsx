@@ -135,6 +135,7 @@ export default function ZoneListPanel({
               <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 8 }}>
                 <span className="num" style={{ fontSize: 15, color: 'var(--fg-1)' }}>
                   최근 <b>{eok(z.list_meta.last_trade_price_100m, 1)}</b>
+                  {' · 전용평당 '}<b>{ppyShort(z.list_meta.exclusive_ppy_10k)}</b>
                   {' · 대지평당 '}<b>{ppyShort(z.list_meta.land_ppy_10k)}</b>
                 </span>
                 <span className="num" style={{ fontSize: 14, color: 'var(--fg-3)' }}>

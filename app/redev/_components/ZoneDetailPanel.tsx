@@ -4,6 +4,7 @@ import { BIZ_TYPE, BIZ_TYPE_SHORT, COPY } from '../_lib/constants';
 import { areaM2, households, persons } from '../_lib/format';
 import BizBrief from './BizBrief';
 import ListingsTab from './ListingsTab';
+import RegulationBlock from './RegulationBlock';
 import StageTimeline from './StageTimeline';
 import TradeTable from './TradeTable';
 import { CloseIcon } from './icons';
@@ -87,6 +88,8 @@ export default function ZoneDetailPanel({
           rightsBaseDate={zone.summary.rights_base_date}
           transferRestricted={brief?.mode === 'C' && brief.confirmed?.transfer_restricted}
         />
+
+        <RegulationBlock regulations={zone.regulations} />
 
         <TradeTable trades={trades ?? []} loading={loadingTrades} onAlert={onOpenAlert} />
 

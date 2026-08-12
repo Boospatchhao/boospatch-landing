@@ -5,7 +5,7 @@ import { analyzeListing } from '../_lib/api';
 import {
   ANALYZER_FREE_QUOTA, ANALYZER_METRICS, BIZ_TYPE, BIZ_TYPE_SHORT, COPY,
 } from '../_lib/constants';
-import { eokBand } from '../_lib/format';
+import { eokBand, ppyShort } from '../_lib/format';
 import { CloseIcon, ChevronDownMuted, ExternalIcon } from './icons';
 import type { AnalyzeResult } from '../_lib/types';
 
@@ -240,6 +240,9 @@ export default function ListingAnalyzer({ isMember, onClose, onOpenZone, onAlert
                       >
                         <span style={{ width: 8, height: 8, borderRadius: '50%', background: BIZ_TYPE[z.biz_type].color }} />
                         {z.name}
+                        <span className="num" style={{ color: 'var(--fg-3)' }}>
+                          전용평당 {ppyShort(z.exclusive_ppy_10k)}
+                        </span>
                       </button>
                     ))}
                   </div>

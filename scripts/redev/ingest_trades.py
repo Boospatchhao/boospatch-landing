@@ -393,8 +393,18 @@ def run(months: int, only_sgg: list[str] | None) -> None:
           f"(복수구역 중복 {dropped}건 제외) · 법정동 불일치 제외 {stat['동불일치']}")
     print(f"매칭 실거래 {total}건 (구역 내 추정 {est}건) · 거래 있는 구역 {len(out)}/{len(zones)}")
     print("유형별:", ", ".join(f"{k} {v}건(추정 {kinds_est.get(k, 0)})" for k, v in kinds.most_common()))
+    # 일부 자치구만 돌렸으면 나머지는 기존 파일에서 살린다.
+    # 그냥 덮어쓰면 --sgg 한 번에 서울 나머지 실거래가 통째로 사라진다.
+    if only_sgg:
+        touched = tuple(f"seoul-{s}-" for s in only_sgg)
+        if OUT.exists():
+            kept = {k: v for k, v in json.loads(OUT.read_text(encoding="utf-8")).items()
+                    if not k.startswith(touched)}
+            print(f"부분 실행 — 기존 구역 {len(kept)}개 유지 + 신규 {len(out)}개")
+            out = {**kept, **out}
+
     OUT.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"trades.json → {OUT} ({OUT.stat().st_size/1024:.0f} KB)")
+    print(f"trades.json → {OUT} ({OUT.stat().st_size/1024:.0f} KB · 구역 {len(out)}개)")
 
 
 if __name__ == "__main__":

@@ -26,6 +26,36 @@ export interface ZoneSummary {
   supply: number | null;
   general_sale: string | null;
   rights_base_date: string | null;
+  /**
+   * 평당 공사비(만원/평) — 수기. 조합 총회자료·시공사 계약 공시에만 나오고
+   * 공개 API 가 없어 scripts/redev/construction_cost_manual.json 으로 받는다.
+   */
+  construction_cost_py: number | null;
+}
+
+/** 규제 한 건 — 적용 여부와 근거를 함께 들고 다닌다. 근거 없이 규제를 말하지 않는다. */
+export interface RegulationFlag {
+  applies: boolean;
+  /** 고시일 'YY.MM.DD' — 도형 갱신일에서 온다 */
+  as_of: string | null;
+  /** 근거 안내 페이지 */
+  source_url: string | null;
+  /**
+   * 지정 범위. 'zone' = 이 구역만 콕 집은 지정, 'district' = 자치구 전역 지정.
+   * 서울은 전역 지정이 깔려 있어 이걸 안 가르면 모든 구역이 '해당' 이 되어
+   * 아무것도 구분하지 못한다.
+   */
+  scope?: 'zone' | 'district' | null;
+}
+
+export interface ZoneRegulations {
+  /** 토지거래계약 허가구역 — UPIS 현행 도형과 구역이 겹치는지로 판정 */
+  land_permit: RegulationFlag;
+  /**
+   * 투기과열지구 — 국토부가 시군구 단위로 지정하고 공간 도형이 없다.
+   * scripts/redev/regulation_manual.json 의 자치구 목록에서 온다.
+   */
+  speculation_zone: RegulationFlag;
 }
 
 export interface Zone {
@@ -33,6 +63,8 @@ export interface Zone {
   name: string;
   biz_type: BizType;
   boundary_kind: BoundaryKind;
+  /** 수집 전 구역은 없을 수 있다 — 화면은 없으면 블록을 숨긴다 */
+  regulations?: ZoneRegulations;
   geom_geojson: PolygonGeoJSON;
   /** [lat, lng] 라벨 칩 고정 좌표 */
   centroid: [number, number];
@@ -43,6 +75,12 @@ export interface Zone {
     last_trade_price_100m: number | null;
     last_trade_date: string | null;
     land_ppy_10k: number | null;
+    /**
+     * 전용평당가(만원/평) — 거래금액 / 전용면적.
+     * 대지평당가는 대지지분이 큰 저층 물건을 싸 보이게 만들어 구역끼리 비교가 안 된다.
+     * 전용 기준이라야 '같은 크기 집을 얼마에 사는가' 로 견줄 수 있다.
+     */
+    exclusive_ppy_10k: number | null;
     listing_count: number;
   };
 }
@@ -164,8 +202,12 @@ export interface AnalyzeResult {
     /** 고시 전 추정 경계면 소속이 달라질 수 있다 */
     boundary_kind: BoundaryKind;
   } | null;
-  /** 구역 미매칭 시 인근 구역 링크 */
-  nearby_zones: { zone_id: string; name: string; biz_type: BizType }[];
+  /** 구역 미매칭 시 인근 구역 링크 — 전용평당가를 실어 그 자리에서 견줄 수 있게 한다 */
+  nearby_zones: {
+    zone_id: string; name: string; biz_type: BizType;
+    /** 만원/평 */
+    exclusive_ppy_10k: number | null;
+  }[];
   metrics: {
     cho_tu: [number, number];
     est_premium: [number, number];

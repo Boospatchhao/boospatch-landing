@@ -4,6 +4,7 @@
    ========================================================================== */
 import rawZones from './zones.json';
 import rawTrades from './trades.json';
+import rawCostPy from '../../../scripts/redev/construction_cost_manual.json';
 import { ZONES as MOCK_ZONES } from '../_mock/zones';
 import { BRIEFS as MOCK_BRIEFS } from '../_mock/briefs';
 import { TRADES as MOCK_TRADES } from '../_mock/trades';
@@ -28,6 +29,12 @@ export const ZONE_SOURCE: 'real' | 'mock' = isReal ? 'real' : 'mock';
 /** 단계 전환 소요기간은 클라이언트도 읽으므로 잎 모듈에 있다 */
 export { STAGE_DURATIONS, todayYYMMDD } from './durations';
 
+/** 평당 공사비 수기값 — '_' 로 시작하는 키는 파일 안 주석이라 뺀다 */
+const COST_PY: Record<string, number> = Object.fromEntries(
+  Object.entries(rawCostPy as Record<string, unknown>)
+    .filter(([k, v]) => !k.startsWith('_') && typeof v === 'number'),
+) as Record<string, number>;
+
 /** list_meta(최근 실거래·대지평당가)는 trades.json 에서 파생한다 — 수집 시점에 따라 달라지므로 런타임 계산 */
 let enriched: Zone[] | null = null;
 
@@ -39,11 +46,13 @@ export function getZones(): Zone[] {
     const latest = ts[0] ?? null;   // 수집 스크립트가 계약일 내림차순으로 정렬해 둔다
     return {
       ...z,
+      summary: { ...z.summary, construction_cost_py: COST_PY[z.zone_id] ?? null },
       list_meta: {
         ...z.list_meta,
         last_trade_price_100m: latest?.price_100m ?? null,
         last_trade_date: latest?.d ?? null,
         land_ppy_10k: recentLandPpy(ts),
+        exclusive_ppy_10k: recentExclusivePpy(ts),
       },
     };
   });
@@ -144,6 +153,24 @@ function recentLandPpy(trades: ZoneTrade[]): number | null {
   if (!vals.length) return null;
   const mid = Math.floor(vals.length / 2);
   return vals.length % 2 ? vals[mid] : Math.round((vals[mid - 1] + vals[mid]) / 2);
+}
+
+/**
+ * 구역 최근 실거래 전용평당가 — 최근 6건 중앙값(만원/평)
+ * 토지는 전용면적이라는 게 없고, 구역 매핑도 근사라 뺀다.
+ * 아파트는 정비 대상 물건과 성격이 달라(이미 신축이거나 재건축 본체) 섞으면 단가가 튄다.
+ */
+function recentExclusivePpy(trades: ZoneTrade[]): number | null {
+  const vals = trades
+    .filter((t) => t.exclusive_py !== null && (t.exclusive_py as number) > 0
+      && !t.is_zone_estimated && t.t !== '토지' && t.t !== '아파트')
+    .slice(0, 6)
+    .map((t) => (t.price_100m * 10000) / (t.exclusive_py as number))   // 억 → 만원 → 만원/평
+    .sort((a, b) => a - b);
+  if (!vals.length) return null;
+  const mid = Math.floor(vals.length / 2);
+  const v = vals.length % 2 ? vals[mid] : (vals[mid - 1] + vals[mid]) / 2;
+  return Math.round(v);
 }
 
 /** 최근 5년 내 사용승인 물건이 거래에서 차지하는 비율(%) */
