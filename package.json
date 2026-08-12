@@ -6,7 +6,10 @@
     "dev": "next dev --webpack",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test:redev": "node --test app/redev/_lib/*.test.mjs",
+    "check:redev": "node scripts/redev/check_copy.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.91.0",

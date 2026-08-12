@@ -1,0 +1,147 @@
+/* ==========================================================================
+   재개발·재건축 지도 — 클로드 디자인 산출물 토큰
+   출처: _ds/boospatch-design-system/colors_and_type.css (값 1:1 이관)
+   전역 globals.css 를 건드리지 않도록 .redev-root 스코프에만 정의한다.
+   ========================================================================== */
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
+
+.redev-root {
+  /* Primary */
+  --color-primary-100: #e7f8f4;
+  --color-primary-200: #ade2d5;
+  --color-primary-300: #6fcbb3;
+  --color-primary-400: #06b281;
+  --color-primary-500: #18997d;
+
+  /* Gray ramp */
+  --color-gray-50:  #f8f9fc;
+  --color-gray-100: #f0f2f6;
+  --color-gray-200: #e4e6ea;
+  --color-gray-300: #b7babe;
+  --color-gray-400: #9a9da2;
+  --color-gray-500: #7e8186;
+  --color-gray-550: #808181;
+  --color-gray-600: #63666c;
+  --color-gray-700: #494d52;
+  --color-gray-800: #31353a;
+  --color-gray-900: #1a1e23;
+
+  --color-white: #ffffff;
+  --color-black: #000000;
+
+  /* Semantic */
+  --color-error: #ec432c;
+  --color-info:  #0b66e4;
+  --color-warning: #b65a05;
+  --color-success: var(--color-primary-400);
+
+  --tint-primary: #e7f8f4;
+  --tint-error:   #fdecea;
+  --tint-info:    #e7f0fc;
+  --tint-warning: #fff4e5;
+  --tint-purple:  #efe9fc;
+
+  /* fg / bg / border */
+  --fg-1: var(--color-gray-900);
+  --fg-2: var(--color-gray-700);
+  --fg-3: var(--color-gray-500);
+  --fg-4: var(--color-gray-400);
+
+  --border-1: var(--color-gray-200);
+  --border-2: var(--color-gray-300);
+
+  /* Type */
+  --font-sans: 'Pretendard Variable', Pretendard, -apple-system,
+               BlinkMacSystemFont, system-ui, Roboto, 'Helvetica Neue',
+               'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR',
+               'Malgun Gothic', sans-serif;
+
+  /* Elevation */
+  --shadow-xs: 0 1px 2px rgba(26, 30, 35, 0.04);
+  --shadow-sm: 0 1px 3px rgba(26, 30, 35, 0.06),
+               0 1px 2px rgba(26, 30, 35, 0.04);
+  --shadow-md: 0 4px 10px rgba(26, 30, 35, 0.06),
+               0 2px 4px rgba(26, 30, 35, 0.04);
+  --shadow-lg: 0 10px 24px rgba(26, 30, 35, 0.08),
+               0 4px 10px rgba(26, 30, 35, 0.04);
+  --shadow-modal: 0 24px 48px rgba(26, 30, 35, 0.16);
+
+  font-family: var(--font-sans);
+  color: var(--fg-1);
+  letter-spacing: -0.01em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.redev-root .num { font-feature-settings: 'tnum' 1; font-variant-numeric: tabular-nums; }
+
+/* 시안 helmet 블록 이관 ---------------------------------------------------- */
+@keyframes redevPanelIn { from { transform: translateX(420px); } to { transform: translateX(0); } }
+@keyframes redevShimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .redev-root * { animation: none !important; } }
+
+.redev-root input { font-family: var(--font-sans); }
+.redev-root input::placeholder { color: var(--color-gray-400); }
+.redev-root a { color: var(--color-primary-400); text-decoration: none; }
+.redev-root a:hover { color: var(--color-primary-500); }
+
+/* 시안의 style-hover= 속성을 CSS 클래스로 이관 ------------------------------ */
+.rv-hover-gray50:hover  { background: var(--color-gray-50) !important; }
+.rv-hover-gray100:hover { background: var(--color-gray-100) !important; }
+.rv-hover-gray800:hover { background: var(--color-gray-800) !important; }
+.rv-hover-primary:hover { color: var(--color-primary-500) !important; }
+.rv-hover-primary-bg:hover { background: var(--color-primary-500) !important; }
+.rv-dot:hover { transform: scale(1.35); }
+
+/* 스크롤 영역 */
+.rv-scroll { flex: 1; overflow-y: auto; min-height: 0; }
+
+/* 스켈레톤 */
+.rv-skel {
+  background: linear-gradient(90deg, #f0f2f6 25%, #f8f9fc 37%, #f0f2f6 63%);
+  background-size: 400% 100%;
+  animation: redevShimmer 3s linear infinite;
+  border-radius: 4px;
+}
+.rv-skel-map {
+  background: linear-gradient(90deg, #e4e6ea 25%, #f0f2f6 37%, #e4e6ea 63%);
+  background-size: 400% 100%;
+  animation: redevShimmer 3s linear infinite;
+  border-radius: 6px;
+}
+
+/* 카카오 지도 커스텀 오버레이 (시안 라벨/도트/배지 1:1) --------------------- */
+.rv-zone-label {
+  display: inline-flex; flex-direction: column; align-items: stretch;
+  border-radius: 6px; box-shadow: var(--shadow-md); overflow: hidden;
+  cursor: pointer; font-family: var(--font-sans); letter-spacing: -0.01em;
+}
+.rv-zone-label .rv-zl-head {
+  color: #ffffff; font-size: 14px; font-weight: 700;
+  padding: 4px 10px; text-align: center; white-space: nowrap;
+}
+.rv-zone-label .rv-zl-sub {
+  background: #ffffff; font-size: 13px; color: var(--color-gray-700);
+  padding: 3px 8px; text-align: center; white-space: nowrap;
+}
+.rv-trade-dot {
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--color-info); border: 2px solid #ffffff;
+  box-shadow: var(--shadow-sm); cursor: pointer; transition: transform 120ms;
+}
+.rv-apt-badge {
+  background: var(--color-info); color: #ffffff; border-radius: 6px;
+  padding: 3px 8px; font-size: 14px; font-weight: 700;
+  box-shadow: var(--shadow-sm); white-space: nowrap;
+  font-family: var(--font-sans); letter-spacing: -0.01em;
+  font-feature-settings: 'tnum' 1; font-variant-numeric: tabular-nums;
+}
+.rv-apt-badge span { font-weight: 500; opacity: 0.85; }
+.rv-dot-tip {
+  background: #ffffff; border-radius: 6px; box-shadow: var(--shadow-lg);
+  padding: 6px 10px; font-size: 14px; white-space: nowrap;
+  pointer-events: none; font-family: var(--font-sans); letter-spacing: -0.01em;
+  color: var(--color-gray-900);
+}
+.rv-dot-tip b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.rv-dot-tip i { font-style: normal; color: var(--color-gray-500); }
