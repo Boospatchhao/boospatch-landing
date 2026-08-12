@@ -49,3 +49,10 @@ data/kb/kb_index.db
 data/danji/danji.db
 # KB 원본 Excel (재다운로드 가능)
 data/kb/raw/
+
+# Python 캐시
+__pycache__/
+*.pyc
+
+# 외부 API 응답 로컬 캐시 (재수집 가능)
+/.cache/
