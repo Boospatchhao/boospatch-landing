@@ -2,10 +2,16 @@
 
 import { useState } from 'react';
 import { COPY, TRADE_PAGE } from '../_lib/constants';
-import { ppyShort, tradeSpec } from '../_lib/format';
+import { eok, ppyShort, tradeSpec } from '../_lib/format';
 import type { ZoneTrade } from '../_lib/types';
 
-const GRID = '56px 1fr 88px';
+const GRID = '52px 1fr 76px 84px';
+
+/** 실거래 ÷ 대지공시가 — 재개발에서 감정평가를 가늠할 때 실제로 보는 배율 */
+function multiple(price: number, official: number | null): string {
+  if (!official) return '';
+  return `×${(price / official).toFixed(1)}`;
+}
 
 export default function TradeTable({
   trades, loading, onAlert,
@@ -31,6 +37,7 @@ export default function TradeTable({
           <div className="rv-skel" style={{ height: 14 }} />
           <div className="rv-skel" style={{ height: 14 }} />
           <div className="rv-skel" style={{ height: 14 }} />
+          <div className="rv-skel" style={{ height: 14 }} />
         </div>
       ))}
 
@@ -40,7 +47,9 @@ export default function TradeTable({
             display: 'grid', gridTemplateColumns: GRID, gap: 8, padding: '6px 0',
             borderBottom: '1px solid var(--border-1)', fontSize: 13, color: 'var(--fg-3)',
           }}>
-            <span>계약일</span><span>물건</span><span style={{ textAlign: 'right' }}>가격</span>
+            <span>계약일</span><span>물건</span>
+            <span style={{ textAlign: 'right' }}>대지공시</span>
+            <span style={{ textAlign: 'right' }}>가격</span>
           </div>
           {shown.map((r, i) => (
             <div key={`${r.d}-${i}`} style={{
@@ -63,6 +72,14 @@ export default function TradeTable({
                 </span>
                 <span className="num" style={{ display: 'block', fontSize: 13, color: 'var(--fg-3)', marginTop: 2 }}>
                   {tradeSpec(r.exclusive_py, r.land_share_py)}
+                </span>
+              </span>
+              <span style={{ textAlign: 'right' }}>
+                <span className="num" style={{ display: 'block', fontSize: 14, color: 'var(--fg-2)' }}>
+                  {eok(r.official_price_100m, 2)}
+                </span>
+                <span className="num" style={{ display: 'block', fontSize: 13, color: 'var(--fg-4)', marginTop: 2 }}>
+                  {multiple(r.price_100m, r.official_price_100m)}
                 </span>
               </span>
               <span style={{ textAlign: 'right' }}>

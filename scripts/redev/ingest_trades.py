@@ -364,7 +364,16 @@ def run(months: int, only_sgg: list[str] | None) -> None:
             excl_py = round(t["exclusive_m2"] * PY_PER_M2, 1) if t["exclusive_m2"] else None
             # 연립다세대는 응답의 대지권면적, 단독·토지는 대지면적을 대지지분으로 쓴다
             land_py = round(t["land_share_m2"] * PY_PER_M2, 1) if t["land_share_m2"] else None
-            # 공시지가(원/㎡) × 필지면적 → 억
+            # 공시지가(원/㎡) × 필지면적 → 억. 단독·토지만.
+            #
+            # 연립·다세대는 비워 둔다. 지분면적을 곱하면 '대지 공시가액'(토지분)이 나오는데,
+            # 그건 공동주택 공시가격이 아니다 — 공동주택은 토지+건물 통합가격이고 호별로
+            # 매겨진다. 토지분만 공시가격인 척 채우면 사용자가 잘못된 배율을 보게 된다.
+            #
+            # 채우는 경로는 정해져 있고 활용신청만 남았다:
+            #   NSDI 공동주택가격정보 (1611000/nsdi/ApartHousingPriceService)
+            #   PNU + 전용면적(±0.1㎡) + 층 으로 호를 특정해 붙인다.
+            #   현재 키는 이 서비스에 미승인 상태다 (NO_OPENAPI_SERVICE_ERROR).
             official = (round(p["jiga"] * (p["area_m2"] or 0) / 1e8, 2)
                         if p.get("jiga") and t["kind"] in ("단독", "토지") else None)
             hits.append({

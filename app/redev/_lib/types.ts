@@ -93,6 +93,11 @@ export interface ZoneTrade {
   exclusive_py: number | null;
   /** 억 단위 */
   price_100m: number;
+  /**
+   * 대지 공시가액(억) = 개별공시지가 × 그 물건이 가진 땅의 면적.
+   * 공동주택 공시가격이 아니다 — 그건 토지+건물 통합가격이고 공개 API 가 없다.
+   * 연립·다세대는 대지권면적, 단독은 대지면적, 토지는 필지면적을 쓴다.
+   */
   official_price_100m: number | null;
   land_share_py: number | null;
   /** 만원/평 */
