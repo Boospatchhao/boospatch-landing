@@ -1,0 +1,1340 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet data-dc-atomics>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#f8f9fc;font-family:'Pretendard Variable',Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;color:#1a1e23;letter-spacing:-0.01em}
+  a{color:#18997d;text-decoration:none}
+  a:hover{color:#0d7a63}
+  button{font-family:inherit;cursor:pointer}
+  .num{font-variant-numeric:tabular-nums}
+  .hscroll{overflow-x:auto;scrollbar-width:none;-ms-overflow-style:none}
+  .hscroll::-webkit-scrollbar{display:none;height:0}
+  @keyframes bpshim{0%{background-position:-360px 0}100%{background-position:360px 0}}
+  .skel{background:#eef1f5;background-image:linear-gradient(90deg,#eef1f5 0px,#f6f8fb 180px,#eef1f5 360px);background-size:720px 100%;border-radius:8px;animation:bpshim 3s linear infinite}
+  .bp-2col{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+  .bp-mapgrid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px;align-items:start}
+  .bp-cardrow{display:flex;gap:12px}
+  .bp-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px}
+  .bp-champ{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+  .bp-only-m{display:none}
+  @media(max-width:860px){
+    .bp-mapgrid{grid-template-columns:1fr}
+  }
+  @media(max-width:768px){
+    .bp-2col{grid-template-columns:1fr}
+    .bp-cardrow{overflow-x:auto;scrollbar-width:none}
+    .bp-cardrow::-webkit-scrollbar{display:none}
+    .bp-cardrow>*{min-width:158px}
+    .bp-hide-m{display:none !important}
+    .bp-only-m{display:block}
+    .bp-secpad{padding:22px 16px 96px !important}
+    .bp-verdict{flex-direction:column;align-items:flex-start !important;gap:10px !important}
+  }
+</style>
+</helmet>
+
+<div style="min-height:100vh;display:flex;flex-direction:column">
+
+  <!-- ===== HEADER ===== -->
+  <div style="position:sticky;top:0;z-index:100;background:rgba(255,255,255,0.94);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid #e4e6ea">
+    <div style="max-width:1200px;margin:0 auto;padding:0 16px;height:56px;display:flex;align-items:center;justify-content:space-between;gap:16px">
+      <a href="#" onClick="{{ goHome }}" style="display:flex;align-items:center;gap:10px;flex-shrink:0"><img src="assets/logo-default.svg" alt="boospatch" style="height:22px;display:block"/></a>
+      <div class="bp-hide-m" style="display:flex;align-items:center;gap:12px;color:#7e8186;font-size:12px;font-weight:500">
+        <span style="display:inline-flex;align-items:center;gap:6px"><span style="width:6px;height:6px;border-radius:999px;background:#06b281"></span>무료 시장 데이터</span>
+        <span style="color:#e4e6ea">|</span><span class="num">업데이트 07.12 09시</span>
+      </div>
+    </div>
+    <!-- 8 tabs in 4 chapters -->
+    <div class="hscroll" style="max-width:1200px;margin:0 auto;padding:0 12px">
+      <div style="display:flex;align-items:stretch;gap:0;padding:0 0 8px;width:max-content">
+        <sc-for list="{{ navGroups }}" as="g" hint-placeholder-count="4">
+          <div style="display:flex;align-items:center;padding:6px 10px 0;border-left:{{ g.divider }}">
+            <div style="display:flex;gap:2px">
+              <sc-for list="{{ g.tabs }}" as="t" hint-placeholder-count="2">
+                <button onClick="{{ t.onSelect }}" style="{{ t.style }}" style-hover="{{ t.hover }}">{{ t.label }}<span style="{{ t.starStyle }}">{{ t.star }}</span></button>
+              </sc-for>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+    </div>
+  </div>
+
+  <main style="flex:1;width:100%">
+
+    <!-- ================= #market 시황 허브 ================= -->
+    <sc-if value="{{ isMarket }}" hint-placeholder-val="{{ true }}">
+    <div class="bp-secpad" style="max-width:1200px;margin:0 auto;padding:22px 16px 96px">
+
+      <!-- 판정 한 줄 (black) -->
+      <div class="bp-verdict" style="display:flex;align-items:center;gap:16px;background:#1a1e23;border-radius:14px;padding:16px 22px;color:#fff">
+        <div style="display:flex;align-items:center;gap:11px;flex:1;min-width:0">
+          <span style="font-size:24px;line-height:1">{{ verdict.icon }}</span>
+          <div style="min-width:0">
+            <div style="font-size:17px;font-weight:800;letter-spacing:-.02em">{{ verdict.head }}</div>
+            <div style="font-size:12.5px;color:rgba(255,255,255,.6);margin-top:2px">{{ verdict.sub }}</div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
+          <span style="font-size:11px;color:rgba(255,255,255,.5)">가장 뜨거운 곳</span>
+          <span style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0;white-space:nowrap;background:rgba(236,67,44,.18);border:1px solid rgba(236,67,44,.4);color:#ff8f7d;font-size:13px;font-weight:800;padding:5px 12px;border-radius:999px"><span style="width:7px;height:7px;border-radius:999px;background:#ec432c;flex-shrink:0"></span>{{ verdict.hottest }}</span>
+        </div>
+      </div>
+
+      <!-- 핵심 질문 -->
+      <div style="margin:22px 0 14px">
+        <div style="font-size:22px;font-weight:800;letter-spacing:-.03em">시황</div>
+        <div style="font-size:14px;color:#63666c;margin-top:3px">지금 시장, 어디가 뜨겁고 왜 뜨거운가?</div>
+      </div>
+
+      <!-- 지표 카드 5개 = 하위탭 스위처 -->
+      <div class="bp-cardrow" style="margin-bottom:20px">
+        <sc-for list="{{ subCards }}" as="c" hint-placeholder-count="5">
+          <button onClick="{{ c.onSelect }}" style="{{ c.style }}" style-hover="{{ c.hover }}">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:9px">
+              <span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:{{ c.labelColor }}"><span style="{{ c.starStyle }}">{{ c.star }}</span>{{ c.label }}</span>
+              <span style="{{ c.newBadge }}">NEW</span>
+            </div>
+            <div class="num" style="font-size:21px;font-weight:800;letter-spacing:-.02em;color:#1a1e23">{{ c.value }}</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:5px">
+              <span class="num" style="font-size:11.5px;font-weight:700;color:{{ c.deltaColor }}">{{ c.delta }}</span>
+              <svg viewBox="0 0 56 20" style="width:56px;height:18px;flex-shrink:0"><polyline points="{{ c.spark }}" fill="none" stroke="{{ c.sparkColor }}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+          </button>
+        </sc-for>
+      </div>
+
+      <!-- MapDrillDown block -->
+      <div style="background:#fff;border:1px solid #e4e6ea;border-radius:16px;overflow:hidden">
+        <!-- head: breadcrumb + toggles + freshness -->
+        <div style="padding:16px 20px;border-bottom:1px solid #f0f2f6;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <sc-for list="{{ crumbs }}" as="b" hint-placeholder-count="1">
+              <button onClick="{{ b.onSelect }}" style="{{ b.style }}">{{ b.label }}</button>
+              <span style="{{ b.sepStyle }}">›</span>
+            </sc-for>
+            <span style="display:inline-flex;align-items:center;gap:5px;margin-left:6px;font-size:11px;color:#9a9da2"><span title="{{ metricInfo }}" style="width:15px;height:15px;border-radius:999px;background:#f0f2f6;color:#63666c;font-size:10px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;cursor:help">i</span>{{ metricName }}</span>
+          </div>
+          <div class="hscroll" style="display:flex;align-items:center;gap:8px">
+            <sc-if value="{{ showSource }}" hint-placeholder-val="{{ true }}">
+              <div style="display:inline-flex;background:#f0f2f6;padding:3px;border-radius:8px;gap:2px;flex-shrink:0">
+                <sc-for list="{{ sourceToggle }}" as="s" hint-placeholder-count="2"><button onClick="{{ s.onSelect }}" style="{{ s.style }}">{{ s.label }}</button></sc-for>
+              </div>
+            </sc-if>
+            <sc-if value="{{ showListType }}" hint-placeholder-val="{{ false }}">
+              <div style="display:inline-flex;background:#f0f2f6;padding:3px;border-radius:8px;gap:2px;flex-shrink:0">
+                <sc-for list="{{ listTypeToggle }}" as="s" hint-placeholder-count="3"><button onClick="{{ s.onSelect }}" style="{{ s.style }}">{{ s.label }}</button></sc-for>
+              </div>
+            </sc-if>
+          </div>
+        </div>
+
+        <div class="bp-mapgrid" style="padding:18px 20px">
+          <!-- map area -->
+          <div style="min-width:0">
+            <sc-if value="{{ isNation }}" hint-placeholder-val="{{ true }}">
+              <div style="background:#f8f9fc;border:1px solid #f0f2f6;border-radius:12px;padding:8px"><div ref="{{ mapRef }}" style="width:100%;position:relative"></div></div>
+            </sc-if>
+            <sc-if value="{{ isNation }}" hint-placeholder-val="{{ false }}">
+            </sc-if>
+            <sc-if value="{{ showTiles }}" hint-placeholder-val="{{ false }}">
+              <div class="bp-tiles">
+                <sc-for list="{{ tiles }}" as="t" hint-placeholder-count="8">
+                  <button onClick="{{ t.onSelect }}" style="{{ t.style }}" style-hover="filter:brightness(0.97);border-color:#1a1e23">
+                    <div style="font-size:13px;font-weight:700;color:{{ t.fg }};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ t.name }}</div>
+                    <div class="num" style="font-size:14px;font-weight:800;color:{{ t.valFg }};margin-top:6px">{{ t.val }}</div>
+                  </button>
+                </sc-for>
+              </div>
+            </sc-if>
+            <!-- temperature legend -->
+            <div style="display:flex;align-items:center;gap:8px;margin-top:12px;padding:0 2px">
+              <span style="font-size:10px;color:#9a9da2">차가움</span>
+              <div style="flex:1;height:7px;border-radius:999px;background:linear-gradient(90deg,#2f6fe0,#eef1f5,#ec432c)"></div>
+              <span style="font-size:10px;color:#9a9da2">뜨거움</span>
+              <span style="font-size:10px;color:#c3c6cb;margin-left:4px">{{ hotHint }}</span>
+            </div>
+          </div>
+
+          <!-- ranking synced -->
+          <div style="background:#fff;border:1px solid #e4e6ea;border-radius:12px;overflow:hidden">
+            <div style="padding:12px 15px;border-bottom:1px solid #f0f2f6;display:flex;align-items:center;justify-content:space-between">
+              <span style="font-size:13px;font-weight:700">{{ rankTitle }}</span>
+              <span style="font-size:10px;color:#9a9da2">{{ rankUnit }}</span>
+            </div>
+            <div style="max-height:352px;overflow-y:auto">
+              <sc-for list="{{ ranking }}" as="r" hint-placeholder-count="9">
+                <button onClick="{{ r.onSelect }}" style="width:100%;display:flex;align-items:center;gap:10px;padding:9px 15px;border:none;background:none;border-bottom:1px solid #f6f7f9;text-align:left" style-hover="background:#f8f9fc">
+                  <span class="num" style="{{ r.rankStyle }}">{{ r.rank }}</span>
+                  <span style="width:8px;height:8px;border-radius:2px;background:{{ r.dot }};flex-shrink:0"></span>
+                  <span style="flex:1;font-size:13px;font-weight:{{ r.weight }};color:#31353a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.name }}</span>
+                  <span class="num" style="font-size:12.5px;font-weight:700;color:{{ r.deltaColor }};white-space:nowrap">{{ r.delta }}</span>
+                </button>
+              </sc-for>
+            </div>
+          </div>
+        </div>
+
+        <dc-import name="CTABanner" variant="1a" hint-size="100%,120px"></dc-import>
+      <!-- trend chart -->
+        <div style="border-top:1px solid #f0f2f6;padding:18px 20px">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:6px">
+            <div>
+              <div style="font-size:14px;font-weight:700">{{ trendTitle }}</div>
+              <div style="font-size:11.5px;color:#9a9da2;margin-top:2px">{{ trendSub }}</div>
+            </div>
+            <div class="hscroll" style="display:flex;gap:12px">
+              <sc-for list="{{ trendLegend }}" as="l" hint-placeholder-count="1">
+                <span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#63666c;white-space:nowrap"><span style="width:14px;height:2px;background:{{ l.color }};display:inline-block;border-radius:2px"></span>{{ l.label }}</span>
+              </sc-for>
+            </div>
+          </div>
+          <div ref="{{ trendRef }}" style="width:100%;position:relative;margin-top:6px"></div>
+        </div>
+
+        <!-- 단지 리스트 (deepest / 현장지수 근거) -->
+        <sc-if value="{{ complexPanel }}" hint-placeholder-val="{{ false }}">
+        <div style="border-top:1px solid #f0f2f6;padding:18px 20px;background:#fcfdfe">
+          <div style="font-size:14px;font-weight:700;margin-bottom:4px">{{ complexPanel.title }}</div>
+          <div style="font-size:11.5px;color:#9a9da2;margin-bottom:14px">{{ complexPanel.sub }}</div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <sc-for list="{{ complexPanel.rows }}" as="c" hint-placeholder-count="4">
+              <div style="display:flex;align-items:center;gap:14px;background:#fff;border:1px solid #eef1f5;border-radius:10px;padding:12px 14px;flex-wrap:wrap">
+                <div style="min-width:150px;flex:1"><div style="font-size:13px;font-weight:700;color:#1a1e23">{{ c.name }}</div><div style="font-size:11px;color:#b7babe;margin-top:2px">{{ c.addr }}</div></div>
+                <sc-for list="{{ c.signals }}" as="s" hint-placeholder-count="3">
+                  <div style="text-align:right;min-width:74px"><div style="font-size:10px;color:#9a9da2">{{ s.k }}</div><div class="num" style="font-size:13px;font-weight:800;color:{{ s.c }}">{{ s.v }}</div></div>
+                </sc-for>
+                <div style="width:64px;flex-shrink:0"><div style="height:6px;background:#f0f2f6;border-radius:999px;overflow:hidden"><div style="width:{{ c.gaugePct }};height:100%;background:{{ c.gaugeColor }};border-radius:999px"></div></div><div class="num" style="font-size:10px;color:#9a9da2;text-align:right;margin-top:3px">{{ c.gaugeLabel }}</div></div>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+        </sc-if>
+      </div>
+      <dc-import name="CTABanner" variant="1c" hint-size="100%,320px"></dc-import>
+    </div>
+    </sc-if>
+
+    <!-- ================= #leading 리딩단지 ================= -->
+    <sc-if value="{{ isLeading }}" hint-placeholder-val="{{ false }}">
+    <div class="bp-secpad" style="max-width:1200px;margin:0 auto;padding:22px 16px 96px">
+      <div style="margin-bottom:14px"><div style="font-size:22px;font-weight:800;letter-spacing:-.03em">리딩단지</div><div style="font-size:14px;color:#63666c;margin-top:3px">지역을 끌고 가는 단지는 어디인가?</div></div>
+      <div style="background:#fff;border:1px solid #e4e6ea;border-radius:12px;overflow:hidden;margin-bottom:20px">
+        <div style="display:flex;align-items:baseline;gap:10px;padding:15px 18px 8px;flex-wrap:wrap">
+          <span style="font-size:15px;font-weight:800;color:#1a1e23">지역</span>
+          <span style="font-size:12px;color:#9a9da2">선택한 지역의 리딩단지가 표시됩니다.</span>
+          <span style="flex:1"></span>
+          <span style="font-size:12px;font-weight:700;color:#18997d;background:#e7f8f4;padding:2px 10px;border-radius:999px">{{ leadRegionLabel }}</span>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #f0f2f6">
+          <sc-for list="{{ leadRegionCols }}" as="col" hint-placeholder-count="2">
+            <div style="{{ col.colStyle }}">
+              <div style="font-size:11px;font-weight:700;color:#9a9da2;padding:6px 12px 8px">{{ col.title }}</div>
+              <div style="max-height:230px;overflow-y:auto">
+                <sc-for list="{{ col.items }}" as="it" hint-placeholder-count="5">
+                  <button onClick="{{ it.onSelect }}" style="{{ it.rowStyle }}">
+                    <span style="{{ it.boxStyle }}"><span style="{{ it.markStyle }}">{{ it.mark }}</span></span>
+                    <span style="{{ it.labelStyle }}">{{ it.label }}</span>
+                  </button>
+                </sc-for>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+
+      <!-- 대장단지 -->
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
+        <span style="font-size:15px;font-weight:800">대장단지</span>
+        <span style="font-size:11px;font-weight:700;color:#18997d;background:#e7f8f4;padding:2px 9px;border-radius:999px">{{ leadRegionLabel }}</span>
+        <span title="리딩점수 = 시세·평단가·시총·환금성·거래 활성도 가중합 (0~100)" style="width:15px;height:15px;border-radius:999px;background:#f0f2f6;color:#63666c;font-size:10px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;cursor:help">i</span>
+      </div>
+      <div class="bp-champ" style="margin-bottom:26px">
+        <sc-for list="{{ champions }}" as="c" hint-placeholder-count="3">
+          <div style="background:#fff;border:1px solid #e4e6ea;border-radius:12px;padding:18px 20px">
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
+              <div style="display:flex;align-items:flex-start;gap:10px"><span class="num" style="{{ c.rankStyle }}">{{ c.rank }}</span><div><div style="font-size:16px;font-weight:800;color:#1a1e23">{{ c.name }}</div><div style="font-size:11px;color:#9a9da2;margin-top:3px">{{ c.addr }}</div></div></div>
+              <div style="text-align:right;flex-shrink:0"><div class="num" style="font-size:24px;font-weight:800;color:#1a1e23;line-height:1">{{ c.score }}</div><div style="font-size:10px;color:#9a9da2;margin-top:2px">리딩점수</div></div>
+            </div>
+            <div style="display:flex;gap:16px;margin-top:14px">
+              <div><div style="font-size:10px;color:#9a9da2">평단가</div><div class="num" style="font-size:14px;font-weight:700">{{ c.ppa }}</div></div>
+              <div><div style="font-size:10px;color:#9a9da2">시총</div><div class="num" style="font-size:14px;font-weight:700">{{ c.cap }}</div></div>
+              <div style="flex:1"><div style="font-size:10px;color:#9a9da2">3개월</div><svg viewBox="0 0 90 26" style="width:100%;max-width:90px;height:22px"><polyline points="{{ c.spark }}" fill="none" stroke="#06b281" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            </div>
+            <div style="margin-top:13px;padding-top:12px;border-top:1px solid #f0f2f6;font-size:11.5px;color:#63666c;line-height:1.5">{{ c.reason }}</div>
+          </div>
+        </sc-for>
+      </div>
+
+      <dc-import name="CTABanner" variant="1a" hint-size="100%,120px"></dc-import>
+      <!-- 대표단지 리스트 -->
+      <div style="font-size:15px;font-weight:800;margin-bottom:12px">대표단지</div>
+      <div style="border:1px solid #e4e6ea;border-radius:12px;overflow:hidden;background:#fff">
+        <div style="display:flex;padding:11px 16px;background:#f8f9fc;border-bottom:1px solid #e4e6ea;font-size:12px;font-weight:700;color:#63666c">
+          <span style="flex:1">단지명</span><span class="num" style="width:88px;text-align:right">리딩점수</span><span class="num" style="width:96px;text-align:right">평단가</span><span class="num" style="width:88px;text-align:right">증감</span><span style="width:26px"></span>
+        </div>
+        <sc-for list="{{ leadReps }}" as="r" hint-placeholder-count="6">
+          <div>
+            <button onClick="{{ r.onToggle }}" style="width:100%;display:flex;align-items:center;padding:13px 16px;border:none;background:none;border-bottom:1px solid #f0f2f6;text-align:left" style-hover="background:#f8f9fc">
+              <span style="flex:1;min-width:0"><span style="font-size:13.5px;font-weight:700;color:#1a1e23">{{ r.name }}</span><span style="font-size:11px;color:#b7babe;margin-left:8px">{{ r.addr }}</span></span>
+              <span class="num" style="width:88px;text-align:right;font-size:13.5px;font-weight:800;color:#06b281">{{ r.score }}</span>
+              <span class="num" style="width:96px;text-align:right;font-size:13px;font-weight:700">{{ r.ppa }}</span>
+              <span class="num" style="width:88px;text-align:right;font-size:13px;font-weight:700;color:{{ r.deltaColor }}">{{ r.delta }}</span>
+              <span style="width:26px;text-align:right;color:#b7babe;font-size:13px">{{ r.caret }}</span>
+            </button>
+            <sc-if value="{{ r.open }}" hint-placeholder-val="{{ false }}">
+              <div style="display:flex;flex-wrap:wrap;gap:16px 26px;padding:14px 16px 16px;background:#fcfdfe;border-bottom:1px solid #f0f2f6">
+                <sc-for list="{{ r.detail }}" as="d" hint-placeholder-count="4"><div><div style="font-size:10px;color:#9a9da2">{{ d.k }}</div><div class="num" style="font-size:14px;font-weight:700;color:{{ d.c }};margin-top:2px">{{ d.v }}</div></div></sc-for>
+              </div>
+            </sc-if>
+          </div>
+        </sc-for>
+      </div>
+      <dc-import name="CTABanner" variant="1c" hint-size="100%,320px"></dc-import>
+    </div>
+    </sc-if>
+
+    <!-- ================= #grade 급지표 ================= -->
+    <sc-if value="{{ isGrade }}" hint-placeholder-val="{{ false }}">
+    <div class="bp-secpad" style="max-width:1200px;margin:0 auto;padding:22px 16px 96px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:2px"><span style="font-size:22px;font-weight:800;letter-spacing:-.03em">전국 급지표</span><span style="font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;background:#fff4e5;color:#b65a05">베타</span></div>
+      <div style="font-size:14px;color:#63666c;margin-bottom:16px">이 동네는 전국에서 몇 급지인가?</div>
+      <div style="margin-bottom:16px"><button onClick="{{ gradeRegion.onOpen }}" style="display:inline-flex;align-items:center;gap:7px;background:#fff;border:1px solid #e4e6ea;border-radius:8px;padding:8px 13px;font-size:13px;font-weight:700;color:#1a1e23;cursor:pointer;white-space:nowrap" style-hover="background:#f0f2f6"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#18997d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0Z"/><circle cx="12" cy="10" r="3"/></svg>{{ gradeRegion.label }}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#9a9da2" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button></div>
+
+      <!-- scope breadcrumb -->
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:18px;padding:11px 15px;background:#fff;border:1px solid #e4e6ea;border-radius:10px">
+        <span style="font-size:11px;font-weight:700;color:#9a9da2;margin-right:2px">단위</span>
+        <sc-for list="{{ gradeCrumbs }}" as="b" hint-placeholder-count="1">
+          <button onClick="{{ b.onSelect }}" style="{{ b.style }}">{{ b.label }}</button>
+          <span style="{{ b.sepStyle }}">›</span>
+        </sc-for>
+      </div>
+
+      <!-- leaf: 평단가 매트릭스 -->
+      <sc-if value="{{ gradeLeaf }}" hint-placeholder-val="{{ false }}">
+      <div>
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#fff;border:1px solid #e4e6ea;border-radius:12px;padding:18px 20px;margin-bottom:16px">
+          <span style="width:8px;height:36px;border-radius:4px;background:{{ gradeMatrix.gradeColor }};flex-shrink:0"></span>
+          <div style="flex:1;min-width:120px"><div style="font-size:18px;font-weight:800">{{ gradeMatrix.title }}</div><div style="font-size:12px;color:#9a9da2;margin-top:2px;white-space:nowrap">{{ gradeMatrix.grade }}급지 · {{ gradeMatrix.gradeName }}</div></div>
+          <div style="text-align:right;flex-shrink:0"><div style="font-size:10px;color:#9a9da2;white-space:nowrap">평균 평단가</div><div class="num" style="font-size:18px;font-weight:800">{{ gradeMatrix.ppa }}</div></div>
+          <div style="text-align:right;flex-shrink:0"><div style="font-size:10px;color:#9a9da2;white-space:nowrap">100세대↑ 단지</div><div class="num" style="font-size:18px;font-weight:800;white-space:nowrap">{{ gradeMatrix.complexes }}개</div></div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><span style="font-size:14px;font-weight:700">평단가 매트릭스</span><span style="font-size:11px;color:#9a9da2">읍면동 × 평단가 밴드 · 단지 서열 지형도</span></div>
+        <div class="hscroll" style="border:1px solid #e4e6ea;border-radius:12px;background:#fff">
+          <table style="border-collapse:separate;border-spacing:0;min-width:560px;width:100%">
+            <thead><tr>
+              <th style="position:sticky;left:0;background:#f8f9fc;padding:11px 14px;text-align:left;font-size:11px;font-weight:700;color:#63666c;border-bottom:1px solid #e4e6ea;z-index:1">평단가 밴드</th>
+              <sc-for list="{{ gradeMatrix.dongs }}" as="d" hint-placeholder-count="4"><th style="padding:11px 12px;text-align:center;font-size:11px;font-weight:700;color:#63666c;border-bottom:1px solid #e4e6ea;white-space:nowrap">{{ d }}</th></sc-for>
+            </tr></thead>
+            <tbody>
+              <sc-for list="{{ gradeMatrix.bands }}" as="b" hint-placeholder-count="5">
+                <tr>
+                  <td class="num" style="position:sticky;left:0;background:#fff;padding:10px 14px;font-size:11.5px;font-weight:700;color:#31353a;border-bottom:1px solid #f0f2f6;white-space:nowrap">{{ b.label }}</td>
+                  <sc-for list="{{ b.cells }}" as="c" hint-placeholder-count="4"><td style="{{ c.style }}">{{ c.text }}</td></sc-for>
+                </tr>
+              </sc-for>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      </sc-if>
+
+      <dc-import name="CTABanner" variant="1a" hint-size="100%,120px"></dc-import>
+      <!-- pyramid + tier panel -->
+      <sc-if value="{{ gradeLeaf }}" hint-placeholder-val="{{ true }}">
+      </sc-if>
+      <sc-if value="{{ pyramid }}" hint-placeholder-val="{{ true }}">
+      <div class="bp-2col" style="grid-template-columns:minmax(0,420px) minmax(0,1fr);align-items:start;gap:26px">
+        <!-- real pyramid -->
+        <div style="background:#fff;border:1px solid #e4e6ea;border-radius:12px;padding:20px 22px">
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px"><span style="font-size:13px;font-weight:700">{{ gradeScopeStats.scope }} 급지 분포</span><span title="급지 = 시군구 평단가 분위수 + 입지점수 가중 (1급지 최고 ~ 5급지 외곽)" style="width:15px;height:15px;border-radius:999px;background:#f0f2f6;color:#63666c;font-size:10px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;cursor:help">i</span></div>
+          <div style="font-size:11.5px;color:#9a9da2;margin-bottom:14px">총 <b class="num" style="color:#63666c">{{ gradeScopeStats.total }}</b>개 시군구 · 평균 평단가 <b class="num" style="color:#63666c">{{ gradeScopeStats.avgPpa }}</b></div>
+          <div style="display:flex;flex-direction:column;gap:3px">
+            <sc-for list="{{ pyramid }}" as="p" hint-placeholder-count="5">
+              <button onClick="{{ p.onSelect }}" style="display:flex;align-items:center;gap:10px;background:none;border:none;padding:2px 0;text-align:left" style-hover="opacity:0.88">
+                <span style="width:58px;flex-shrink:0;text-align:right;font-size:12px;font-weight:{{ p.labelWeight }};color:{{ p.labelColor }}">{{ p.grade }}급지</span>
+                <svg viewBox="0 0 {{ p.vw }} 46" style="flex:1;height:44px;display:block"><polygon points="{{ p.poly }}" fill="{{ p.fill }}" stroke="{{ p.stroke }}" stroke-width="{{ p.strokeW }}"></polygon></svg>
+                <span style="width:78px;flex-shrink:0;text-align:left"><span class="num" style="font-size:14px;font-weight:800;color:{{ p.countColor }}">{{ p.count }}</span><span class="num" style="font-size:10.5px;color:#9a9da2;margin-left:4px">{{ p.share }}</span></span>
+              </button>
+            </sc-for>
+          </div>
+        </div>
+        <!-- tier panel -->
+        <div>
+          <div style="display:flex;align-items:center;gap:9px;margin-bottom:14px">
+            <span style="width:14px;height:14px;border-radius:4px;background:{{ tierPanel.color }};display:inline-block"></span>
+            <span style="font-size:15px;font-weight:800">{{ tierPanel.grade }}급지 · {{ tierPanel.name }}</span>
+            <span class="num" style="font-size:12px;font-weight:600;color:#9a9da2">{{ tierPanel.count }}개 시군구</span>
+          </div>
+          <div style="font-size:11.5px;color:#9a9da2;margin-bottom:12px">{{ tierPanel.childLabel }} · {{ tierPanel.hint }}</div>
+          <sc-if value="{{ tierPanel.empty }}" hint-placeholder-val="{{ false }}">
+            <div style="padding:28px;text-align:center;color:#b7babe;font-size:13px;background:#fff;border:1px dashed #e4e6ea;border-radius:12px">이 단위에 해당 급지가 없습니다.</div>
+          </sc-if>
+          <div style="display:flex;flex-wrap:wrap;gap:9px">
+            <sc-for list="{{ tierPanel.members }}" as="m" hint-placeholder-count="6">
+              <button onClick="{{ m.onSelect }}" style="{{ m.style }}" style-hover="{{ m.hover }}">{{ m.name }}<sc-if value="{{ m.showCount }}" hint-placeholder-val="{{ true }}"><span class="num" style="font-size:11px;font-weight:600;color:#9a9da2">{{ m.count }}</span></sc-if></button>
+            </sc-for>
+          </div>
+        </div>
+      </div>
+      </sc-if>
+      <dc-import name="CTABanner" variant="1c" hint-size="100%,320px"></dc-import>
+    </div>
+    </sc-if>
+
+    <!-- ================= #gap 평형갭 ================= -->
+    <sc-if value="{{ isGap }}" hint-placeholder-val="{{ false }}">
+    <div class="bp-secpad" style="max-width:1200px;margin:0 auto;padding:22px 16px 96px">
+      <div style="margin-bottom:14px"><div style="font-size:22px;font-weight:800;letter-spacing:-.03em">평형갭</div><div style="font-size:14px;color:#63666c;margin-top:3px">같은 단지에서 저평가된 평형은?</div></div>
+      <div class="hscroll" style="margin-bottom:18px"><div style="display:flex;align-items:center;gap:10px;width:max-content">
+        <span style="font-size:11px;font-weight:700;color:#9a9da2">평형</span>
+        <div style="display:inline-flex;background:#f0f2f6;padding:3px;border-radius:8px;gap:2px"><sc-for list="{{ gapPairs }}" as="p" hint-placeholder-count="3"><button onClick="{{ p.onSelect }}" style="{{ p.style }}">{{ p.label }}</button></sc-for></div>
+        <span style="width:1px;height:16px;background:#e4e6ea"></span>
+        <button onClick="{{ gapRegion.onOpen }}" style="display:inline-flex;align-items:center;gap:7px;background:#fff;border:1px solid #e4e6ea;border-radius:8px;padding:8px 13px;font-size:13px;font-weight:700;color:#1a1e23;cursor:pointer;white-space:nowrap" style-hover="background:#f0f2f6"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#18997d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0Z"/><circle cx="12" cy="10" r="3"/></svg>{{ gapRegion.label }}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#9a9da2" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div></div>
+      <dc-import name="CTABanner" variant="1a" hint-size="100%,120px"></dc-import>
+      <div class="bp-hide-m" style="border:1px solid #e4e6ea;border-radius:12px;overflow:hidden;background:#fff">
+        <div class="hscroll"><table style="border-collapse:separate;border-spacing:0;width:100%;min-width:840px;font-size:13px">
+          <thead><tr style="background:#f8f9fc">
+            <th style="padding:11px 16px;text-align:left;font-size:12px;font-weight:700;color:#63666c;border-bottom:1px solid #e4e6ea">단지명 · 위치</th>
+            <th style="padding:11px 14px;text-align:right;font-size:12px;font-weight:700;color:#63666c;border-bottom:1px solid #e4e6ea">소형</th>
+            <th style="padding:11px 14px;text-align:right;font-size:12px;font-weight:700;color:#63666c;border-bottom:1px solid #e4e6ea">대형</th>
+            <th style="padding:11px 14px;text-align:right;font-size:12px;font-weight:700;color:#63666c;border-bottom:1px solid #e4e6ea">갭금액</th>
+            <th style="padding:11px 14px;text-align:right;font-size:12px;font-weight:700;color:#63666c;border-bottom:1px solid #e4e6ea">갭% <span style="font-weight:500;color:#b7babe">(평단대비)</span></th>
+            <th style="padding:11px 16px;text-align:center;font-size:12px;font-weight:700;color:#63666c;border-bottom:1px solid #e4e6ea">4주 추이</th>
+          </tr></thead>
+          <tbody>
+            <sc-for list="{{ gapRows }}" as="r" hint-placeholder-count="8">
+              <tr style-hover="background:#f8f9fc">
+                <td style="padding:12px 16px;border-bottom:1px solid #f0f2f6;white-space:nowrap"><span style="font-size:13px;font-weight:700;color:#1a1e23">{{ r.name }}</span><div style="font-size:11px;color:#b7babe;margin-top:2px">{{ r.addr }}</div></td>
+                <td class="num" style="padding:12px 14px;border-bottom:1px solid #f0f2f6;text-align:right;font-weight:700">{{ r.small }}<div style="font-size:10px;color:#b7babe;font-weight:500;margin-top:2px">{{ r.smallPy }}</div></td>
+                <td class="num" style="padding:12px 14px;border-bottom:1px solid #f0f2f6;text-align:right;font-weight:700">{{ r.large }}<div style="font-size:10px;color:#b7babe;font-weight:500;margin-top:2px">{{ r.largePy }}</div></td>
+                <td class="num" style="padding:12px 14px;border-bottom:1px solid #f0f2f6;text-align:right;font-weight:700;color:#31353a">{{ r.gapAmt }}</td>
+                <td class="num" style="padding:12px 14px;border-bottom:1px solid #f0f2f6;text-align:right;font-weight:800;color:{{ r.gapColor }}">{{ r.gapPct }}<div style="font-size:10px;color:#9a9da2;font-weight:600;margin-top:2px">{{ r.gapPpa }}</div></td>
+                <td style="padding:8px 16px;border-bottom:1px solid #f0f2f6"><svg viewBox="0 0 120 40" style="width:120px;height:38px;display:block;margin:0 auto"><polyline points="{{ r.smallPath }}" fill="none" stroke="#06b281" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><polyline points="{{ r.largePath }}" fill="none" stroke="#f08a3c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="{{ r.sDotX }}" cy="{{ r.sDotY }}" r="2.6" fill="#06b281"/><circle cx="{{ r.lDotX }}" cy="{{ r.lDotY }}" r="2.6" fill="#f08a3c"/></svg></td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table></div>
+        <div style="display:flex;gap:16px;padding:10px 16px;border-top:1px solid #f0f2f6;background:#fcfdfe;font-size:11px;color:#9a9da2">
+          <span style="display:inline-flex;align-items:center;gap:5px"><span style="width:14px;height:2px;background:#06b281;display:inline-block"></span>소형</span>
+          <span style="display:inline-flex;align-items:center;gap:5px"><span style="width:14px;height:2px;background:#f08a3c;display:inline-block"></span>대형</span>
+        </div>
+      </div>
+      <div class="bp-only-m" style="display:none;flex-direction:column;gap:10px">
+        <sc-for list="{{ gapRows }}" as="r" hint-placeholder-count="6">
+          <div style="background:#fff;border:1px solid #e4e6ea;border-radius:12px;padding:14px 16px">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px"><div><div style="font-size:14px;font-weight:700">{{ r.name }}</div><div style="font-size:11px;color:#b7babe;margin-top:2px">{{ r.addr }}</div></div><span class="num" style="font-size:16px;font-weight:800;color:{{ r.gapColor }}">{{ r.gapPct }}</span></div>
+            <div style="display:flex;flex-wrap:wrap;gap:10px 18px"><div><div style="font-size:10px;color:#9a9da2">소형 {{ r.smallPy }}</div><div class="num" style="font-size:14px;font-weight:700">{{ r.small }}</div></div><div><div style="font-size:10px;color:#9a9da2">대형 {{ r.largePy }}</div><div class="num" style="font-size:14px;font-weight:700">{{ r.large }}</div></div><div><div style="font-size:10px;color:#9a9da2">갭금액</div><div class="num" style="font-size:14px;font-weight:700">{{ r.gapAmt }}</div></div></div>
+          </div>
+        </sc-for>
+      </div>
+      <dc-import name="CTABanner" variant="1c" hint-size="100%,320px"></dc-import>
+    </div>
+    </sc-if>
+
+    <!-- ================= #volume 거래량 ================= -->
+    <sc-if value="{{ isVolume }}" hint-placeholder-val="{{ false }}">
+    <div class="bp-secpad" style="max-width:1200px;margin:0 auto;padding:22px 16px 96px">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px">
+        <div><div style="font-size:22px;font-weight:800;letter-spacing:-.03em">거래량</div><div style="font-size:14px;color:#63666c;margin-top:3px">이번 주 거래가 터진 단지는 어디인가?</div></div>
+        <button onClick="{{ toggleShareCard }}" style="display:inline-flex;align-items:center;gap:7px;background:#1a1e23;color:#fff;border:none;border-radius:8px;padding:10px 16px;font-size:13px;font-weight:700">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>이미지 저장
+        </button>
+      </div>
+      <div class="hscroll" style="margin-bottom:18px"><div style="display:flex;align-items:center;gap:10px;width:max-content">
+        <div style="display:inline-flex;background:#f0f2f6;padding:3px;border-radius:8px;gap:2px"><sc-for list="{{ volPeriods }}" as="p" hint-placeholder-count="3"><button onClick="{{ p.onSelect }}" style="{{ p.style }}">{{ p.label }}</button></sc-for></div>
+        <span style="width:1px;height:16px;background:#e4e6ea"></span>
+        <button onClick="{{ volRegion.onOpen }}" style="display:inline-flex;align-items:center;gap:7px;background:#fff;border:1px solid #e4e6ea;border-radius:8px;padding:8px 13px;font-size:13px;font-weight:700;color:#1a1e23;cursor:pointer;white-space:nowrap" style-hover="background:#f0f2f6"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#18997d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0Z"/><circle cx="12" cy="10" r="3"/></svg>{{ volRegion.label }}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#9a9da2" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div></div>
+
+      <!-- 전국 흐름 차트 -->
+      <div style="background:#fff;border:1px solid #e4e6ea;border-radius:12px;padding:18px 20px;margin-bottom:16px">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:4px">
+          <span style="font-size:14px;font-weight:700">전국 거래 흐름</span>
+          <div style="display:flex;gap:12px"><span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#63666c"><span style="width:14px;height:2px;background:#06b281;display:inline-block"></span>거래량</span><span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#63666c"><span style="width:14px;height:0;border-top:2px dashed #9a9da2;display:inline-block"></span>역사적 평균</span></div>
+        </div>
+        <div ref="{{ volTrendRef }}" style="width:100%;position:relative;margin-top:6px"></div>
+      </div>
+
+      <dc-import name="CTABanner" variant="1a" hint-size="100%,120px"></dc-import>
+      <!-- 급증 / 급감 발산 -->
+      <div style="background:#fff;border:1px solid #e4e6ea;border-radius:12px;overflow:hidden">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid #f0f2f6;flex-wrap:wrap;gap:10px">
+          <span style="font-size:14px;font-weight:700">급증 · 급감 {{ surgeLevelLabel }}</span>
+          <div style="display:inline-flex;background:#f0f2f6;padding:3px;border-radius:8px;gap:2px"><sc-for list="{{ surgeLevels }}" as="l" hint-placeholder-count="3"><button onClick="{{ l.onSelect }}" style="{{ l.style }}">{{ l.label }}</button></sc-for></div>
+        </div>
+        <div class="bp-2col" style="gap:0">
+          <div style="padding:16px 18px;border-right:1px solid #f0f2f6">
+            <div style="font-size:12px;font-weight:700;color:#ec432c;margin-bottom:12px">급증 TOP</div>
+            <div style="display:flex;flex-direction:column;gap:9px">
+              <sc-for list="{{ surgeUp }}" as="s" hint-placeholder-count="5">
+                <div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><div style="font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ s.name }}</div><div class="num" style="font-size:10.5px;color:#9a9da2">{{ s.detail }}</div></div><div style="width:96px;display:flex;align-items:center;gap:6px;justify-content:flex-end"><div style="flex:1;height:8px;background:#fdecea;border-radius:999px;overflow:hidden"><div style="width:{{ s.pct }};height:100%;background:#ec432c;border-radius:999px;float:right"></div></div><span class="num" style="font-size:12px;font-weight:800;color:#ec432c;width:44px;text-align:right">{{ s.change }}</span></div></div>
+              </sc-for>
+            </div>
+          </div>
+          <div style="padding:16px 18px">
+            <div style="font-size:12px;font-weight:700;color:#2f6fe0;margin-bottom:12px">급감 TOP</div>
+            <div style="display:flex;flex-direction:column;gap:9px">
+              <sc-for list="{{ surgeDown }}" as="s" hint-placeholder-count="5">
+                <div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><div style="font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ s.name }}</div><div class="num" style="font-size:10.5px;color:#9a9da2">{{ s.detail }}</div></div><div style="width:96px;display:flex;align-items:center;gap:6px;justify-content:flex-end"><div style="flex:1;height:8px;background:#e7f0fc;border-radius:999px;overflow:hidden"><div style="width:{{ s.pct }};height:100%;background:#2f6fe0;border-radius:999px;float:right"></div></div><span class="num" style="font-size:12px;font-weight:800;color:#2f6fe0;width:44px;text-align:right">{{ s.change }}</span></div></div>
+              </sc-for>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 공유 카드 미리보기 -->
+      <sc-if value="{{ shareOpen }}" hint-placeholder-val="{{ false }}">
+      <div onClick="{{ toggleShareCard }}" style="position:fixed;inset:0;z-index:200;background:rgba(26,30,35,.4);display:flex;align-items:center;justify-content:center;padding:20px">
+        <div style="width:280px;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 24px 48px rgba(26,30,35,.24)">
+          <div style="background:#1a1e23;color:#fff;padding:20px 20px 16px">
+            <div style="display:flex;align-items:center;justify-content:space-between"><span style="font-size:12px;font-weight:700;color:#06b281">boospatch</span><span style="font-size:11px;color:rgba(255,255,255,.5)">매주 토요일 업데이트</span></div>
+            <div style="font-size:20px;font-weight:800;margin-top:12px;letter-spacing:-.02em">이번 주 거래량<br>급증 TOP</div>
+            <div style="font-size:12px;color:rgba(255,255,255,.55);margin-top:4px">2026년 7월 2주차 · {{ surgeLevelLabel }}</div>
+          </div>
+          <div style="padding:8px 16px 12px">
+            <sc-for list="{{ shareRows }}" as="s" hint-placeholder-count="5">
+              <div style="display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid #f0f2f6"><span class="num" style="width:18px;font-size:13px;font-weight:800;color:#06b281">{{ s.rank }}</span><span style="flex:1;font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ s.name }}</span><span class="num" style="font-size:12.5px;font-weight:800;color:#ec432c">{{ s.change }}</span></div>
+            </sc-for>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#f8f9fc;border-top:1px solid #f0f2f6">
+            <span style="font-size:10px;color:#9a9da2">boospatch.com</span>
+            <div style="width:38px;height:38px;background:#fff;border:1px solid #e4e6ea;border-radius:6px;display:flex;align-items:center;justify-content:center"><svg width="26" height="26" viewBox="0 0 26 26"><rect width="26" height="26" fill="#fff"/><g fill="#1a1e23"><rect x="1" y="1" width="8" height="8"/><rect x="3" y="3" width="4" height="4" fill="#fff"/><rect x="17" y="1" width="8" height="8"/><rect x="19" y="3" width="4" height="4" fill="#fff"/><rect x="1" y="17" width="8" height="8"/><rect x="3" y="19" width="4" height="4" fill="#fff"/><rect x="12" y="2" width="2" height="2"/><rect x="14" y="5" width="2" height="2"/><rect x="11" y="8" width="2" height="2"/><rect x="17" y="12" width="2" height="2"/><rect x="21" y="14" width="2" height="2"/><rect x="12" y="17" width="2" height="2"/><rect x="15" y="20" width="2" height="2"/><rect x="19" y="19" width="2" height="2"/><rect x="22" y="22" width="2" height="2"/></g></svg></div>
+          </div>
+        </div>
+      </div>
+      </sc-if>
+      <dc-import name="CTABanner" variant="1c" hint-size="100%,320px"></dc-import>
+    </div>
+    </sc-if>
+
+    <!-- ================= #daily 실거래 분석 ================= -->
+    <sc-if value="{{ isDaily }}" hint-placeholder-val="{{ false }}">
+    <div class="bp-secpad" style="max-width:1200px;margin:0 auto;padding:22px 16px 96px">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px">
+        <div><div style="font-size:22px;font-weight:800;letter-spacing:-.03em">실거래 분석</div><div style="font-size:14px;color:#63666c;margin-top:3px">오늘 어디서 신고가·반등이 나왔나?</div></div>
+        <span style="font-size:11px;color:#9a9da2;white-space:nowrap">업데이트 07.12 09시</span>
+      </div>
+      <!-- verdict -->
+      <div class="bp-verdict" style="display:flex;align-items:center;gap:14px;background:#1a1e23;border-radius:14px;padding:15px 20px;color:#fff;margin-bottom:18px">
+        <span style="font-size:20px">🔥</span><div><div style="font-size:15px;font-weight:800">오늘 신고가 128건 · 반등거래 41건</div><div style="font-size:12px;color:rgba(255,255,255,.55);margin-top:2px">최고 갱신폭 서울 성동구 +6.8% · 매매 기준</div></div>
+      </div>
+      <div class="hscroll" style="margin-bottom:16px"><div style="display:flex;align-items:center;gap:12px;width:max-content">
+        <div style="display:inline-flex;background:#f0f2f6;padding:3px;border-radius:8px;gap:2px"><sc-for list="{{ dailySubs }}" as="s" hint-placeholder-count="3"><button onClick="{{ s.onSelect }}" style="{{ s.style }}">{{ s.label }}</button></sc-for></div>
+        <span style="width:1px;height:16px;background:#e4e6ea"></span>
+        <div style="display:inline-flex;background:#f0f2f6;padding:3px;border-radius:8px;gap:2px"><sc-for list="{{ dailyTradeType }}" as="s" hint-placeholder-count="2"><button onClick="{{ s.onSelect }}" style="{{ s.style }}">{{ s.label }}</button></sc-for></div>
+        <span style="width:1px;height:16px;background:#e4e6ea"></span>
+        <button onClick="{{ dailyRegion.onOpen }}" style="display:inline-flex;align-items:center;gap:7px;background:#fff;border:1px solid #e4e6ea;border-radius:8px;padding:8px 13px;font-size:13px;font-weight:700;color:#1a1e23;cursor:pointer;white-space:nowrap" style-hover="background:#f0f2f6"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#18997d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0Z"/><circle cx="12" cy="10" r="3"/></svg>{{ dailyRegion.label }}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#9a9da2" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div></div>
+      <dc-import name="CTABanner" variant="1a" hint-size="100%,120px"></dc-import>
+      <div style="border:1px solid #e4e6ea;border-radius:12px;overflow:hidden;background:#fff">
+        <div class="bp-hide-m hscroll"><table style="border-collapse:separate;border-spacing:0;width:100%;min-width:820px;font-size:13px">
+          <thead><tr style="background:#f8f9fc">
+            <th style="padding:11px 16px;text-align:left;font-size:12px;font-weight:700;color:#63666c;border-bottom:1px solid #e4e6ea">단지명 · 위치</th>
+            <th style="padding:11px 14px;text-align:right;font-size:12px;font-weight:700;color:#63666c;border-bottom:1px solid #e4e6ea">거래가</th>
+            <th style="padding:11px 14px;text-align:center;font-size:12px;font-weight:700;color:#63666c;border-bottom:1px solid #e4e6ea">{{ dailyMetricHead }}</th>
+            <th style="padding:11px 14px;text-align:right;font-size:12px;font-weight:700;color:#63666c;border-bottom:1px solid #e4e6ea">전용 · 층</th>
+            <th style="padding:11px 16px;text-align:center;font-size:12px;font-weight:700;color:#63666c;border-bottom:1px solid #e4e6ea">18개월 추이</th>
+          </tr></thead>
+          <tbody>
+            <sc-for list="{{ dailyRows }}" as="r" hint-placeholder-count="8">
+              <tr style-hover="background:#f8f9fc">
+                <td style="padding:12px 16px;border-bottom:1px solid #f0f2f6;white-space:nowrap"><span style="font-size:13px;font-weight:700;color:#1a1e23">{{ r.name }}</span><div style="font-size:11px;color:#b7babe;margin-top:2px">{{ r.addr }}</div></td>
+                <td class="num" style="padding:12px 14px;border-bottom:1px solid #f0f2f6;text-align:right;font-weight:700">{{ r.price }}</td>
+                <td style="padding:12px 14px;border-bottom:1px solid #f0f2f6;text-align:center"><span style="{{ r.badgeStyle }}">{{ r.badge }}</span></td>
+                <td class="num" style="padding:12px 14px;border-bottom:1px solid #f0f2f6;text-align:right;color:#63666c;white-space:nowrap">{{ r.spec }}</td>
+                <td style="padding:8px 16px;border-bottom:1px solid #f0f2f6"><svg viewBox="0 0 130 40" style="width:130px;height:36px;display:block;margin:0 auto"><polyline points="{{ r.avgPath }}" fill="none" stroke="#c3c6cb" stroke-width="1.4" stroke-dasharray="3 3"/><polyline points="{{ r.path }}" fill="none" stroke="#06b281" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="{{ r.dotX }}" cy="{{ r.dotY }}" r="2.8" fill="{{ r.dotColor }}"/></svg></td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table></div>
+        <div class="bp-only-m" style="display:none;flex-direction:column">
+          <sc-for list="{{ dailyRows }}" as="r" hint-placeholder-count="6">
+            <div style="padding:14px 16px;border-bottom:1px solid #f0f2f6">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><div><div style="font-size:14px;font-weight:700">{{ r.name }}</div><div style="font-size:11px;color:#b7babe;margin-top:2px">{{ r.addr }}</div></div><span style="{{ r.badgeStyle }}">{{ r.badge }}</span></div>
+              <div style="display:flex;gap:18px;margin-top:10px"><div><div style="font-size:10px;color:#9a9da2">거래가</div><div class="num" style="font-size:14px;font-weight:700">{{ r.price }}</div></div><div><div style="font-size:10px;color:#9a9da2">전용·층</div><div class="num" style="font-size:14px;font-weight:700">{{ r.spec }}</div></div></div>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+      <dc-import name="CTABanner" variant="1c" hint-size="100%,320px"></dc-import>
+    </div>
+    </sc-if>
+
+    <!-- ================= #subscription 청약 분석 ================= -->
+    <sc-if value="{{ isSub }}" hint-placeholder-val="{{ false }}">
+    <div class="bp-secpad" style="max-width:1200px;margin:0 auto;padding:22px 16px 96px">
+      <div style="margin-bottom:16px"><div style="font-size:22px;font-weight:800;letter-spacing:-.03em">청약 분석</div><div style="font-size:14px;color:#63666c;margin-top:3px">이 청약, 들어갈 만한가?</div></div>
+      <div class="hscroll" style="margin-bottom:16px"><div style="display:flex;gap:6px;width:max-content"><sc-for list="{{ subProjects }}" as="p" hint-placeholder-count="3"><button onClick="{{ p.onSelect }}" style="{{ p.style }}">{{ p.label }}</button></sc-for></div></div>
+      <dc-import name="CTABanner" variant="1a" hint-size="100%,120px"></dc-import>
+      <div style="background:#fff;border:1px solid #e4e6ea;border-radius:14px;overflow:hidden">
+        <!-- header w/ verdict -->
+        <div style="padding:20px 24px;border-bottom:1px solid #f0f2f6;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px">
+          <div><div style="font-size:18px;font-weight:800">{{ subDetail.name }}</div><div style="font-size:12px;color:#9a9da2;margin-top:3px">{{ subDetail.addr }} · {{ subDetail.schedule }}</div></div>
+          <div style="text-align:right"><div style="font-size:11px;color:#9a9da2;margin-bottom:2px">안전마진 판정</div><div class="num" style="font-size:24px;font-weight:800;color:{{ subDetail.marginColor }}">{{ subDetail.margin }}</div></div>
+        </div>
+        <!-- 평형별 테이블 -->
+        <div class="hscroll"><table style="border-collapse:separate;border-spacing:0;width:100%;min-width:640px;font-size:13px">
+          <thead><tr style="background:#f8f9fc">
+            <th style="padding:11px 16px;text-align:left;font-size:12px;font-weight:700;color:#63666c;border-bottom:1px solid #e4e6ea">평형</th>
+            <th style="padding:11px 14px;text-align:right;font-size:12px;font-weight:700;color:#63666c;border-bottom:1px solid #e4e6ea">분양가</th>
+            <th style="padding:11px 14px;text-align:right;font-size:12px;font-weight:700;color:#63666c;border-bottom:1px solid #e4e6ea">분양 평단가</th>
+            <th style="padding:11px 14px;text-align:right;font-size:12px;font-weight:700;color:#63666c;border-bottom:1px solid #e4e6ea">인근 평단가</th>
+            <th style="padding:11px 16px;text-align:right;font-size:12px;font-weight:700;color:#63666c;border-bottom:1px solid #e4e6ea">안전마진</th>
+          </tr></thead>
+          <tbody>
+            <sc-for list="{{ subTypes }}" as="t" hint-placeholder-count="4">
+              <tr style-hover="background:#f8f9fc">
+                <td style="padding:12px 16px;border-bottom:1px solid #f0f2f6;font-weight:700">{{ t.py }}</td>
+                <td class="num" style="padding:12px 14px;border-bottom:1px solid #f0f2f6;text-align:right;font-weight:700">{{ t.price }}</td>
+                <td class="num" style="padding:12px 14px;border-bottom:1px solid #f0f2f6;text-align:right">{{ t.ppa }}</td>
+                <td class="num" style="padding:12px 14px;border-bottom:1px solid #f0f2f6;text-align:right;color:#63666c">{{ t.nearPpa }}</td>
+                <td class="num" style="padding:12px 16px;border-bottom:1px solid #f0f2f6;text-align:right;font-weight:800;color:{{ t.marginColor }}">{{ t.margin }}</td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table></div>
+        <!-- 분양일정 타임라인 -->
+        <div style="padding:20px 24px">
+          <div style="font-size:13px;font-weight:700;margin-bottom:16px">분양 일정</div>
+          <div class="hscroll"><div style="display:flex;gap:0;width:max-content;min-width:100%">
+            <sc-for list="{{ subTimeline }}" as="t" hint-placeholder-count="5">
+              <div style="flex:1;min-width:96px;display:flex;flex-direction:column;align-items:center;position:relative">
+                <div style="width:100%;height:2px;background:{{ t.lineColor }};position:absolute;top:6px;left:50%"></div>
+                <span style="width:14px;height:14px;border-radius:999px;background:{{ t.dotColor }};border:3px solid #fff;box-shadow:0 0 0 1px {{ t.dotColor }};z-index:1"></span>
+                <span style="font-size:11px;font-weight:700;margin-top:8px;color:{{ t.textColor }}">{{ t.label }}</span>
+                <span class="num" style="font-size:10px;color:#9a9da2;margin-top:2px">{{ t.date }}</span>
+              </div>
+            </sc-for>
+          </div></div>
+        </div>
+      </div>
+      <dc-import name="CTABanner" variant="1c" hint-size="100%,320px"></dc-import>
+    </div>
+    </sc-if>
+
+    <!-- ================= #compare 단지 비교 ================= -->
+    <sc-if value="{{ isCompare }}" hint-placeholder-val="{{ false }}">
+    <div class="bp-secpad" style="max-width:1200px;margin:0 auto;padding:22px 16px 96px">
+      <div style="margin-bottom:16px"><div style="font-size:22px;font-weight:800;letter-spacing:-.03em">단지 비교</div><div style="font-size:14px;color:#63666c;margin-top:3px">이 단지, 동급 대비 비싼가 싼가?</div></div>
+      <div style="margin-bottom:16px"><button onClick="{{ cmpRegion.onOpen }}" style="display:inline-flex;align-items:center;gap:7px;background:#fff;border:1px solid #e4e6ea;border-radius:8px;padding:8px 13px;font-size:13px;font-weight:700;color:#1a1e23;cursor:pointer;white-space:nowrap" style-hover="background:#f0f2f6"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#18997d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0Z"/><circle cx="12" cy="10" r="3"/></svg>{{ cmpRegion.label }}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#9a9da2" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button></div>
+      <!-- A/B/C chips -->
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:18px">
+        <sc-for list="{{ cmpSlots }}" as="s" hint-placeholder-count="3"><button onClick="{{ s.onSelect }}" style="{{ s.style }}"><span style="{{ s.tagStyle }}">{{ s.tag }}</span>{{ s.name }}</button></sc-for>
+        <button style="display:inline-flex;align-items:center;gap:6px;background:#f0f2f6;border:1px dashed #c3c6cb;color:#63666c;border-radius:8px;padding:9px 14px;font-size:13px;font-weight:600"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>단지 검색</button>
+      </div>
+      <div class="hscroll" style="margin-bottom:16px"><div style="display:inline-flex;background:#f0f2f6;padding:3px;border-radius:8px;gap:2px;width:max-content"><sc-for list="{{ cmpTabs }}" as="t" hint-placeholder-count="3"><button onClick="{{ t.onSelect }}" style="{{ t.style }}">{{ t.label }}</button></sc-for></div></div>
+
+      <dc-import name="CTABanner" variant="1a" hint-size="100%,120px"></dc-import>
+      <sc-if value="{{ cmpIsChart }}" hint-placeholder-val="{{ false }}">
+      <div style="background:#fff;border:1px solid #e4e6ea;border-radius:12px;padding:18px 20px">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:6px">
+          <div style="display:flex;gap:14px"><sc-for list="{{ cmpLegend }}" as="l" hint-placeholder-count="3"><span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#63666c"><span style="width:14px;height:2px;background:{{ l.color }};display:inline-block;border-radius:2px"></span>{{ l.label }}</span></sc-for></div>
+          <button onClick="{{ toggleIndex }}" style="{{ indexBtnStyle }}">시작점 100 지수화</button>
+        </div>
+        <div ref="{{ cmpRef }}" style="width:100%;position:relative;margin-top:6px"></div>
+      </div>
+      </sc-if>
+      <sc-if value="{{ cmpIsTable }}" hint-placeholder-val="{{ true }}">
+      <div style="border:1px solid #e4e6ea;border-radius:12px;overflow:hidden;background:#fff">
+        <div class="hscroll"><table style="border-collapse:separate;border-spacing:0;width:100%;min-width:520px;font-size:13px">
+          <thead><tr style="background:#f8f9fc">
+            <th style="padding:12px 16px;text-align:left;font-size:12px;font-weight:700;color:#63666c;border-bottom:1px solid #e4e6ea">항목</th>
+            <sc-for list="{{ cmpCols }}" as="c" hint-placeholder-count="3"><th style="padding:12px 16px;text-align:right;font-size:12px;font-weight:800;color:#1a1e23;border-bottom:1px solid #e4e6ea;white-space:nowrap"><span style="{{ c.tagStyle }}">{{ c.tag }}</span>{{ c.name }}</th></sc-for>
+          </tr></thead>
+          <tbody>
+            <sc-for list="{{ cmpRows }}" as="r" hint-placeholder-count="6">
+              <tr style-hover="background:#f8f9fc">
+                <td style="padding:12px 16px;border-bottom:1px solid #f0f2f6;color:#63666c">{{ r.label }}</td>
+                <sc-for list="{{ r.cells }}" as="c" hint-placeholder-count="3"><td class="num" style="padding:12px 16px;border-bottom:1px solid #f0f2f6;text-align:right;font-weight:{{ c.weight }};color:{{ c.color }}">{{ c.v }}</td></sc-for>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table></div>
+      </div>
+      </sc-if>
+      <dc-import name="CTABanner" variant="1c" hint-size="100%,320px"></dc-import>
+    </div>
+    </sc-if>
+
+    <!-- ================= structured skeletons ================= -->
+    <sc-if value="{{ isSkeleton }}" hint-placeholder-val="{{ false }}">
+    <div class="bp-secpad" style="max-width:1200px;margin:0 auto;padding:22px 16px 96px">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:2px"><span style="font-size:22px;font-weight:800;letter-spacing:-.03em">{{ skel.title }}</span><span style="font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;background:#fff4e5;color:#b65a05">디자인 준비중</span></div>
+      <div style="font-size:14px;color:#63666c;margin-bottom:20px">{{ skel.q }}</div>
+      <div class="bp-verdict" style="display:flex;align-items:center;gap:14px;background:#1a1e23;border-radius:14px;padding:15px 20px;color:#fff;margin-bottom:18px">
+        <span style="font-size:20px">{{ skel.icon }}</span><div><div style="font-size:15px;font-weight:800">{{ skel.verdict }}</div><div style="font-size:12px;color:rgba(255,255,255,.55);margin-top:2px">판정 한 줄 — 실데이터 연동 시 자동 계산</div></div>
+      </div>
+      <div style="background:#fff;border:1px solid #e4e6ea;border-radius:14px;padding:22px 24px">
+        <div style="display:flex;gap:10px;margin-bottom:18px"><div class="skel" style="width:120px;height:34px"></div><div class="skel" style="width:96px;height:34px"></div><div class="skel" style="width:80px;height:34px;margin-left:auto"></div></div>
+        <div class="skel" style="height:14px;width:38%;margin-bottom:16px"></div>
+        <div style="display:flex;flex-direction:column;gap:11px"><sc-for list="{{ skelRows }}" as="s" hint-placeholder-count="6"><div style="display:flex;align-items:center;gap:14px"><div class="skel" style="height:12px;width:24%"></div><div class="skel" style="height:12px;width:14%"></div><div class="skel" style="height:12px;flex:1"></div><div class="skel" style="height:12px;width:10%"></div></div></sc-for></div>
+        <div style="margin-top:20px;padding-top:18px;border-top:1px dashed #e4e6ea;font-size:12px;color:#9a9da2;line-height:1.6">{{ skel.note }}</div>
+      </div>
+    </div>
+    </sc-if>
+
+  </main>
+
+    <sc-if value="{{ regionOpen }}" hint-placeholder-val="{{ false }}">
+    <div onClick="{{ regionClose }}" style="position:fixed;inset:0;z-index:1000;background:rgba(26,30,35,.4);display:flex;align-items:center;justify-content:center;padding:20px">
+      <div onClick="{{ regionStop }}" style="width:720px;max-width:100%;max-height:86vh;background:#fff;border-radius:16px;box-shadow:0 24px 48px rgba(26,30,35,.16);display:flex;flex-direction:column;overflow:hidden">
+        <div style="display:flex;align-items:center;padding:20px 24px;border-bottom:1px solid #f0f2f6">
+          <div style="font-size:18px;font-weight:800">지역 필터</div>
+          <span style="flex:1"></span>
+          <button onClick="{{ regionClose }}" style="width:32px;height:32px;border:none;background:none;border-radius:8px;font-size:15px;color:#63666c;cursor:pointer" style-hover="background:#f0f2f6">✕</button>
+        </div>
+        <div style="padding:16px 24px 4px;font-size:13px;color:#7e8186">{{ regionSub }}</div>
+        <div style="flex:1;min-height:0;overflow:auto;padding:10px 24px 16px">
+          <div style="display:grid;grid-template-columns:1fr 1fr;border:1px solid #f0f2f6;border-radius:10px;overflow:hidden">
+            <sc-for list="{{ regionCols }}" as="col" hint-placeholder-count="2">
+              <div style="{{ col.colStyle }}">
+                <div style="font-size:11px;font-weight:700;color:#9a9da2;padding:6px 12px 8px">{{ col.title }}</div>
+                <div style="max-height:340px;overflow-y:auto">
+                  <sc-for list="{{ col.items }}" as="it" hint-placeholder-count="6">
+                    <button onClick="{{ it.onSelect }}" style="{{ it.rowStyle }}">
+                      <span style="{{ it.boxStyle }}"><span style="{{ it.markStyle }}">{{ it.mark }}</span></span>
+                      <span style="{{ it.labelStyle }}">{{ it.label }}</span>
+                    </button>
+                  </sc-for>
+                </div>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;padding:14px 24px;border-top:1px solid #f0f2f6;background:#f8f9fc">
+          <span style="font-size:13px;font-weight:700;color:#18997d">{{ regionLabelSel }}</span>
+          <span style="flex:1"></span>
+          <button onClick="{{ regionReset }}" style="display:inline-flex;align-items:center;gap:6px;background:none;border:none;color:#494d52;font-size:13px;font-weight:600;margin-right:14px;cursor:pointer;white-space:nowrap">↻ 초기화</button>
+          <button onClick="{{ regionClose }}" style="background:#06b281;border:none;color:#fff;border-radius:999px;padding:9px 22px;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap" style-hover="background:#18997d">적용</button>
+        </div>
+      </div>
+    </div>
+    </sc-if>
+
+  <footer style="border-top:1px solid #e4e6ea;background:#fff">
+    <div style="max-width:1200px;margin:0 auto;padding:22px 16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+      <img src="assets/logo-symbol.svg" alt="boospatch" style="height:20px;opacity:.85"/>
+      <span style="font-size:11px;color:#9a9da2">부스패치 무료 시장 데이터 · 본 화면의 수치는 디자인용 예시입니다.</span>
+    </div>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  mapRef = React.createRef();
+  trendRef = React.createRef();
+  volTrendRef = React.createRef();
+  cmpRef = React.createRef();
+  state = {
+    tab: 'market',
+    sub: 'price',            // price|listings|volume|urgent|field
+    path: [],                // [] nation, [sido], [sido,sigungu]
+    source: 'kb',            // kb|reb
+    listType: 'sale',        // sale|jeonse|wolse
+    leadSido: '서울', leadSigungu: '강남구',
+    leadOpen: null,
+    gradeScope: [], gradeTier: 1,
+    gapPair: '59_84',
+    regionOpen: null,
+    reg: { gap:{s:'전체',g:'전체'}, volume:{s:'전체',g:'전체'}, daily:{s:'전체',g:'전체'}, compare:{s:'전체',g:'전체'} },
+    volPeriod: 'w', surgeLevel: 'complex',
+    shareOpen: false,
+    dailySub: 'high', dailyTrade: 'sale',
+    subProject: 0,
+    cmpTab: 'basic', cmpIndex: false,
+  };
+
+  // ---------- nav ----------
+  NAV = [
+    { chapter:'시장 읽기', tabs:[{key:'market',label:'시황'}] },
+    { chapter:'구조 파악', tabs:[{key:'leading',label:'리딩단지'},{key:'grade',label:'급지표'}] },
+    { chapter:'기회 포착', tabs:[{key:'gap',label:'평형갭'},{key:'volume',label:'거래량'},{key:'daily',label:'실거래 분석'}] },
+    { chapter:'의사결정', tabs:[{key:'subscription',label:'청약 분석'},{key:'compare',label:'단지 비교'}] },
+  ];
+  SKEL = {};
+
+  // ---------- metric config (온도 매핑) ----------
+  METRICS = {
+    price:    { label:'가격지수', unit:'%', hot:'up',   info:'매매가격지수 주간 변동률. 상승=뜨거움(레드)', rankTitle:'상승률 상위', signed:true, dec:2 },
+    listings: { label:'매물수', unit:'%', hot:'down', info:'매물수 증감률. 감소=뜨거움(레드)', rankTitle:'매물 감소 상위', signed:true, dec:1 },
+    volume:   { label:'거래량', unit:'%', hot:'up',   info:'거래량 증감률(평년 대비). 증가=뜨거움(레드)', rankTitle:'거래 증가 상위', signed:true, dec:1 },
+    urgent:   { label:'급매율', unit:'%p', hot:'down', info:'급매율 변동. 감소=강세=뜨거움(레드)', rankTitle:'급매 감소 상위', signed:true, dec:2 },
+    field:    { label:'현장지수', unit:'점', hot:'high', info:'현장지수 = 호가·매물·급매율 가중합 (0~100)', rankTitle:'현장지수 상위', signed:false, dec:0, star:true },
+  };
+  SUB_ORDER = ['price','listings','volume','urgent','field'];
+
+  // ---------- geo: 17 시도 (cartogram) + metrics ----------
+  SIDO = [
+    { key:'GG', name:'경기', col:2, row:0, price:0.22, listings:-9.2, volume:14.0, urgent:-0.4, field:52 },
+    { key:'GW', name:'강원', col:3, row:0, price:-0.05, listings:3.1, volume:-4.0, urgent:0.3, field:33 },
+    { key:'IC', name:'인천', col:1, row:1, price:0.15, listings:-6.0, volume:9.0, urgent:-0.2, field:61 },
+    { key:'SEO', name:'서울', col:2, row:1, price:0.48, listings:-13.5, volume:22.0, urgent:-0.9, field:78 },
+    { key:'CN', name:'충남', col:1, row:2, price:-0.02, listings:2.0, volume:1.0, urgent:0.1, field:41 },
+    { key:'SJ', name:'세종', col:2, row:2, price:-0.12, listings:8.4, volume:-8.0, urgent:0.5, field:29 },
+    { key:'CB', name:'충북', col:3, row:2, price:0.03, listings:-1.2, volume:2.0, urgent:-0.1, field:44 },
+    { key:'GB', name:'경북', col:4, row:2, price:-0.18, listings:6.5, volume:-11.0, urgent:0.6, field:24 },
+    { key:'JB', name:'전북', col:1, row:3, price:-0.09, listings:3.4, volume:-3.0, urgent:0.2, field:37 },
+    { key:'DJ', name:'대전', col:2, row:3, price:0.08, listings:-2.5, volume:4.0, urgent:-0.2, field:57 },
+    { key:'DG', name:'대구', col:4, row:3, price:-0.25, listings:11.0, volume:-14.0, urgent:0.8, field:16 },
+    { key:'GJ', name:'광주', col:1, row:4, price:-0.06, listings:2.2, volume:-2.0, urgent:0.1, field:34 },
+    { key:'JN', name:'전남', col:2, row:4, price:-0.14, listings:4.8, volume:-6.0, urgent:0.4, field:31 },
+    { key:'GN', name:'경남', col:3, row:4, price:-0.11, listings:5.1, volume:-7.0, urgent:0.3, field:35 },
+    { key:'US', name:'울산', col:4, row:4, price:0.02, listings:-1.0, volume:1.0, urgent:-0.1, field:48 },
+    { key:'BS', name:'부산', col:3, row:5, price:-0.15, listings:5.6, volume:-9.0, urgent:0.5, field:23 },
+    { key:'JJ', name:'제주', col:1, row:5.35, price:-0.20, listings:6.0, volume:-10.0, urgent:0.4, field:20 },
+  ];
+  SIGUNGU_NAMES = {
+    SEO:['강남구','서초구','송파구','용산구','성동구','마포구','양천구','영등포구','강동구','노원구'],
+    GG:['성남 분당구','과천시','하남시','수원 영통구','화성시','용인 수지구','안양 동안구','광명시','고양 일산동구','남양주시'],
+    IC:['연수구','서구','부평구','남동구','미추홀구'],
+    BS:['해운대구','수영구','동래구','남구','연제구'],
+    DG:['수성구','달서구','중구','북구'],
+    DJ:['유성구','서구','중구'],
+    SJ:['세종시'],
+    GW:['춘천시','원주시','강릉시','속초시'],
+    CB:['청주 흥덕구','청주 상당구','충주시','제천시'],
+    CN:['천안 서북구','천안 동남구','아산시','서산시'],
+    JB:['전주 완산구','전주 덕진구','군산시','익산시'],
+    JN:['여수시','순천시','목포시','광양시'],
+    GB:['포항 남구','구미시','경주시','안동시'],
+    GN:['창원 성산구','창원 의창구','김해시','진주시'],
+    US:['남구','중구','북구','동구'],
+    GJ:['서구','남구','북구','광산구'],
+    JJ:['제주시','서귀포시'],
+  };
+  // 급지 지역 트리 · 권역 편성
+  KWON = [
+    { name:'수도권', sido:['서울','경기','인천'], bias:1.5 },
+    { name:'충청권', sido:['대전','세종','충남','충북'], bias:3.1 },
+    { name:'영남권', sido:['부산','대구','울산','경남','경북'], bias:3.4 },
+    { name:'호남권', sido:['광주','전남','전북'], bias:3.8 },
+    { name:'강원·제주', sido:['강원','제주'], bias:4.2 },
+  ];
+  SIDO_TWEAK = { '서울':-0.4,'경기':0.6,'인천':0.9,'부산':-0.4,'대구':0.0,'대전':-0.2,'세종':-0.5 };
+  GRADE_C = [null,'#06b281','#12a588','#57b596','#8b979c','#b9bec2'];
+  GRADE_TINT = [null,'#e7f8f4','#eef7f4','#f2f7f5','#f4f6f7','#f7f8fa'];
+  GRADE_NAME = [null,'최고급지','상급지','중급지','하급지','외곽급지'];
+  DONG_POOL = ['역삼동','대치동','삼성동','청담동','논현동','도곡동','개포동','일원동','수서동','자곡동'];
+  BUILDER = ['래미안','자이','푸르지오','e편한세상','더샵','아이파크','힐스테이트','롯데캐슬','센트럴','포레온'];
+
+  // ---------- gap data (평형갭) ----------
+  GAP_PAIRS=[ {key:'49_59',label:'49㎡↔59㎡',s:'15평',l:'25평'}, {key:'59_84',label:'59㎡↔84㎡',s:'25평',l:'34평'}, {key:'84_114',label:'84㎡↔114㎡',s:'34평',l:'46평'} ];
+  GAP_DATA={
+    '49_59':[
+      {name:'헬리오시티',addr:'서울 송파구 가락동',sido:'서울',sg:'송파구',small:14.8,large:18.5},
+      {name:'마포래미안푸르지오',addr:'서울 마포구 아현동',sido:'서울',sg:'마포구',small:12.4,large:15.2},
+      {name:'광교센트럴자이',addr:'경기 수원시 이의동',sido:'경기',sg:'수원 영통구',small:9.6,large:11.5},
+      {name:'송도더샵퍼스트파크',addr:'인천 연수구 송도동',sido:'인천',sg:'연수구',small:7.8,large:9.2},
+      {name:'해운대두산위브',addr:'부산 해운대구 우동',sido:'부산',sg:'해운대구',small:8.5,large:10.4},
+    ],
+    '59_84':[
+      {name:'헬리오시티',addr:'서울 송파구 가락동',sido:'서울',sg:'송파구',small:18.5,large:24.8},
+      {name:'마포래미안푸르지오',addr:'서울 마포구 아현동',sido:'서울',sg:'마포구',small:15.2,large:19.2},
+      {name:'판교푸르지오그랑블',addr:'경기 성남시 백현동',sido:'경기',sg:'성남 분당구',small:22.0,large:29.5},
+      {name:'광교센트럴자이',addr:'경기 수원시 이의동',sido:'경기',sg:'수원 영통구',small:11.5,large:14.6},
+      {name:'송도더샵퍼스트파크',addr:'인천 연수구 송도동',sido:'인천',sg:'연수구',small:9.2,large:11.8},
+      {name:'위례자이',addr:'경기 하남시 학암동',sido:'경기',sg:'하남시',small:11.8,large:14.6},
+      {name:'해운대두산위브',addr:'부산 해운대구 우동',sido:'부산',sg:'해운대구',small:10.4,large:13.2},
+    ],
+    '84_114':[
+      {name:'아크로리버파크',addr:'서울 서초구 반포동',sido:'서울',sg:'서초구',small:52.0,large:68.0},
+      {name:'래미안대치팰리스',addr:'서울 강남구 대치동',sido:'서울',sg:'강남구',small:38.5,large:49.0},
+      {name:'판교푸르지오그랑블',addr:'경기 성남시 백현동',sido:'경기',sg:'성남 분당구',small:29.5,large:38.0},
+      {name:'과천위버필드',addr:'경기 과천시 별양동',sido:'경기',sg:'과천시',small:23.4,large:30.0},
+      {name:'송도더샵퍼스트파크',addr:'인천 연수구 송도동',sido:'인천',sg:'연수구',small:11.8,large:15.0},
+      {name:'해운대엘시티',addr:'부산 해운대구 중동',sido:'부산',sg:'해운대구',small:20.0,large:27.5},
+    ],
+  };
+
+  // ---------- helpers ----------
+  ns='http://www.w3.org/2000/svg';
+  E(t,a,p){ const e=document.createElementNS(this.ns,t); for(const k in a)e.setAttribute(k,a[k]); if(p)p.appendChild(e); return e; }
+  rng(seed){ let s=seed%233280; return ()=>{ s=(s*9301+49297)%233280; return s/233280; }; }
+  lerpHex(a,b,t){ const pa=[1,3,5].map(i=>parseInt(a.slice(i,i+2),16)), pb=[1,3,5].map(i=>parseInt(b.slice(i,i+2),16)); return '#'+pa.map((x,i)=>Math.round(x+(pb[i]-x)*t).toString(16).padStart(2,'0')).join(''); }
+  seedOf(s){ let h=0; for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))%99991; return h; }
+  sidoKey(name){ const s=this.SIDO.find(x=>x.name===name); return s?s.key:null; }
+  kwonOf(sido){ return this.KWON.find(k=>k.sido.includes(sido)); }
+  sigunguOf(sido){ const k=this.sidoKey(sido); return (this.SIGUNGU_NAMES[k]||[sido+' 중구',sido+' 동구']); }
+  gradeOf(sido, sg){ const k=this.kwonOf(sido); const r=this.rng(this.seedOf(sido+sg)); const bias=(k?k.bias:3)+(this.SIDO_TWEAK[sido]||0)+(r()-0.5)*3.0; return Math.max(1,Math.min(5,Math.round(bias))); }
+  ppaOf(sido, sg){ const g=this.gradeOf(sido,sg); const r=this.rng(this.seedOf(sg+sido)+9); return ([0,1.35,0.82,0.52,0.33,0.21][g])*(0.85+r()*0.32); }
+  // leaf 시군구 under a scope path ([]/[kwon]/[kwon,sido])
+  leafSigungu(scope){ const out=[];
+    const kwons = scope.length>=1 ? this.KWON.filter(k=>k.name===scope[0]) : this.KWON;
+    kwons.forEach(k=>{ const sidos = scope.length>=2 ? k.sido.filter(s=>s===scope[1]) : k.sido;
+      sidos.forEach(sido=> this.sigunguOf(sido).forEach(sg=> out.push({ kwon:k.name, sido, sg, grade:this.gradeOf(sido,sg), ppa:this.ppaOf(sido,sg) }))); });
+    return out;
+  }
+
+  // heat: -1(cold/blue) .. +1(hot/red)
+  heat(metric,v){
+    const m=this.METRICS[metric];
+    if(m.hot==='high') return Math.max(-1,Math.min(1,(v-50)/45));
+    let base;
+    if(metric==='price') base=v/0.45;
+    else if(metric==='listings') base=-v/13;
+    else if(metric==='volume') base=v/20;
+    else base=-v/0.8; // urgent
+    return Math.max(-1,Math.min(1,base));
+  }
+  heatColor(h){ const e=Math.sqrt(Math.abs(h)); return h>=0 ? this.lerpHex('#eef1f5','#ec432c',e) : this.lerpHex('#eef1f5','#2f6fe0',e); }
+  fmtMetric(metric,v){ const m=this.METRICS[metric]; if(!m.signed) return Math.round(v)+''; return (v>0?'+':'')+v.toFixed(m.dec); }
+  deltaColor(v){ return v>0.0001?'#06b281':(v<-0.0001?'#ec432c':'#9a9da2'); } // 상승=그린 하락=레드
+
+  // build items for current level with metric value + heat
+  currentItems(){
+    const st=this.state, metric=st.sub;
+    if(st.path.length===0){
+      return this.SIDO.map(s=>({ key:s.key, name:s.name, val:s[metric], sido:s, col:s.col, row:s.row }));
+    }
+    if(st.path.length===1){
+      const sido=this.SIDO.find(s=>s.name===st.path[0] || s.key===st.path[0]);
+      const names=this.SIGUNGU_NAMES[sido.key] || [1,2,3,4,5].map(i=>sido.name+' '+i+'구');
+      return names.map((nm,i)=>{ const r=this.rng(this.seedOf(sido.key+nm+metric)); const jitter=(r()-0.45); const base=sido[metric];
+        let val = metric==='field' ? Math.max(8,Math.min(96,base+ (r()-0.4)*40)) : base*(1+jitter*1.6)+jitter* (metric==='price'?0.15:metric==='urgent'?0.3:6);
+        return { key:sido.key+':'+nm, name:nm, val, parentSido:sido.name }; });
+    }
+    // 읍면동
+    const sidoNm=st.path[0], sgNm=st.path[1]; const seed=this.seedOf(sidoNm+sgNm+metric);
+    const r=this.rng(seed); const n=6+Math.floor(r()*3);
+    return Array.from({length:n},(_,i)=>{ const dong=(this.DONG_POOL[i%this.DONG_POOL.length]); const base=this.SIDO.find(s=>s.name===sidoNm)[metric];
+      let val = metric==='field'? Math.max(6,Math.min(98,base+(r()-0.4)*46)) : base*(1+(r()-0.4)*2)+(r()-0.5)*(metric==='price'?0.2:metric==='urgent'?0.4:8);
+      return { key:sgNm+':'+dong+i, name:dong, val }; });
+  }
+
+  drill(item){
+    const st=this.state;
+    if(st.path.length===0){ this.setState({path:[item.name]}); }
+    else if(st.path.length===1){ this.setState({path:[st.path[0], item.name]}); }
+  }
+  crumbTo(i){ this.setState({path: this.state.path.slice(0,i)}); }
+  selectTab(k){ this.setState({tab:k, path:[]}); }
+  selectSub(k){ this.setState({sub:k}); }
+  setReg(feat,patch){ this.setState(s=>({ reg:{...s.reg, [feat]:{...s.reg[feat], ...patch}} })); }
+  sgListFor(feat){ const s=this.state.reg[feat].s; if(s==='전체')return []; if(feat==='gap'){ return [...new Set(this.GAP_DATA[this.state.gapPair].filter(r=>r.sido===s).map(r=>r.sg))]; } const k=this.SIDO.find(x=>x.name===s); return k?(this.SIGUNGU_NAMES[k.key]||[]):[]; }
+
+  // ---------- drawing ----------
+  drawCartogram(){
+    const box=this.mapRef.current; if(!box) return; box.innerHTML='';
+    const metric=this.state.sub;
+    const TILE=58,GAP=8,OX=24,OY=12;
+    const vw=OX*2+4*(TILE+GAP)+TILE, vh=OY+5.35*(TILE+GAP)+TILE+8;
+    const svg=this.E('svg',{viewBox:`0 0 ${vw} ${vh}`,width:'100%',style:'display:block'}); box.appendChild(svg);
+    const tip=document.createElement('div');
+    tip.style.cssText='position:absolute;pointer-events:none;opacity:0;transform:translate(-50%,-108%);background:#1a1e23;color:#fff;border-radius:8px;padding:6px 10px;font-size:11px;font-family:Pretendard Variable;white-space:nowrap;z-index:5;transition:opacity .1s';
+    box.appendChild(tip);
+    this.SIDO.forEach(s=>{ const v=s[metric]; const h=this.heat(metric,v); const fill=this.heatColor(h); const dark=Math.abs(h)>0.62;
+      const x=OX+s.col*(TILE+GAP), y=OY+s.row*(TILE+GAP);
+      const g=this.E('g',{style:'cursor:pointer'},svg);
+      const rect=this.E('rect',{x,y,width:TILE,height:TILE,rx:9,fill,stroke:'#e4e6ea','stroke-width':1},g);
+      const t1=this.E('text',{x:x+TILE/2,y:y+TILE/2-2,'text-anchor':'middle','font-size':13,'font-weight':700,fill:dark?'#fff':'#31353a','font-family':'Pretendard Variable'},g); t1.textContent=s.name;
+      const t2=this.E('text',{x:x+TILE/2,y:y+TILE/2+14,'text-anchor':'middle','font-size':10.5,'font-weight':700,fill:dark?'rgba(255,255,255,.92)':(h>=0?'#ec432c':'#2f6fe0'),'font-family':'Pretendard Variable'},g); t2.textContent=this.fmtMetric(metric,v)+this.METRICS[metric].unit;
+      g.addEventListener('mouseenter',()=>{ rect.setAttribute('stroke','#1a1e23'); rect.setAttribute('stroke-width','2'); tip.innerHTML=`<b>${s.name}</b> · ${this.fmtMetric(metric,v)}${this.METRICS[metric].unit}`; tip.style.left=(x+TILE/2)/vw*box.clientWidth+'px'; tip.style.top=(y)/vh*(box.clientWidth*vh/vw)+'px'; tip.style.opacity='1'; });
+      g.addEventListener('mouseleave',()=>{ rect.setAttribute('stroke','#e4e6ea'); rect.setAttribute('stroke-width','1'); tip.style.opacity='0'; });
+      g.addEventListener('click',()=>this.setState({path:[s.name]}));
+    });
+  }
+
+  drawTrend(){
+    const box=this.trendRef.current; if(!box) return; box.innerHTML='';
+    const metric=this.state.sub;
+    const region=this.state.path.length?this.state.path[this.state.path.length-1]:'전국';
+    const multi = metric==='listings';
+    const lines = multi ? [['sale','#06b281'],['jeonse','#2f6fe0'],['wolse','#8d63e9']] : [[metric,'#06b281']];
+    const W=760,H=210,pad={t:16,r:14,b:24,l:38}, iw=W-pad.l-pad.r, ih=H-pad.t-pad.b, N=52;
+    const svg=this.E('svg',{viewBox:`0 0 ${W} ${H}`,width:'100%',style:'display:block'}); box.appendChild(svg);
+    const seed=this.seedOf(region+metric);
+    const mk=(off)=>{ const r=this.rng(seed+off); const base= metric==='field'?(this.regionField(region)):(metric==='listings'?100:(metric==='urgent'?3:100)); const out=[]; let v=base; const drift= metric==='listings'?-0.12:(metric==='volume'?0.05:0.02);
+      for(let i=0;i<N;i++){ v+=drift+(r()-0.5)*(metric==='urgent'?0.2:1.4); out.push(v); } return out; };
+    const seriesArr=lines.map((l,i)=>mk(i*17));
+    let lo=Infinity,hi=-Infinity; seriesArr.forEach(s=>s.forEach(v=>{ if(v<lo)lo=v; if(v>hi)hi=v; }));
+    // volume baseline
+    let baseline=null; if(metric==='volume'){ baseline=seriesArr[0].reduce((a,b)=>a+b,0)/N; }
+    const padY=(hi-lo)*0.15||1; lo-=padY; hi+=padY;
+    const X=i=>pad.l+iw*i/(N-1), Y=v=>pad.t+ih*(1-(v-lo)/(hi-lo));
+    for(let g=0;g<=4;g++){ const y=pad.t+ih*g/4; this.E('line',{x1:pad.l,x2:W-pad.r,y1:y,y2:y,stroke:'#f0f2f6','stroke-width':1},svg);
+      const t=this.E('text',{x:pad.l-6,y:y+3,'text-anchor':'end','font-size':9.5,fill:'#b7babe','font-family':'Pretendard Variable'},svg); t.textContent=(hi-(hi-lo)*g/4).toFixed(metric==='urgent'?1:0); }
+    for(let k=0;k<=3;k++){ const i=Math.round((N-1)*k/3); const t=this.E('text',{x:X(i),y:H-7,'text-anchor':'middle','font-size':9.5,fill:'#b7babe','font-family':'Pretendard Variable'},svg); t.textContent=(2023+k)+''; }
+    if(baseline!=null){ const by=Y(baseline); this.E('line',{x1:pad.l,x2:W-pad.r,y1:by,y2:by,stroke:'#9a9da2','stroke-width':1.4,'stroke-dasharray':'5 4'},svg);
+      const bt=this.E('text',{x:W-pad.r,y:by-5,'text-anchor':'end','font-size':9.5,fill:'#9a9da2','font-family':'Pretendard Variable'},svg); bt.textContent='평균'; }
+    lines.forEach((l,idx)=>{ const s=seriesArr[idx]; const pts=s.map((v,i)=>[X(i),Y(v)]);
+      if(idx===0 && !multi){ this.E('path',{d:`M ${X(0)} ${Y(lo)} L ${pts.map(p=>p.join(' ')).join(' L ')} L ${X(N-1)} ${Y(lo)} Z`,fill:l[1],'fill-opacity':0.08},svg); }
+      this.E('path',{d:`M ${pts.map(p=>p.join(' ')).join(' L ')}`,fill:'none',stroke:l[1],'stroke-width':2,'stroke-linejoin':'round'},svg);
+      const last=pts[pts.length-1]; this.E('circle',{cx:last[0],cy:last[1],r:3.5,fill:l[1],stroke:'#fff','stroke-width':2},svg);
+    });
+  }
+  regionField(name){ const s=this.SIDO.find(x=>x.name===name); return s?s.field:50; }
+
+  drawVolTrend(){
+    const box=this.volTrendRef.current; if(!box) return; box.innerHTML='';
+    const W=1120,H=220,pad={t:16,r:16,b:26,l:44}, iw=W-pad.l-pad.r, ih=H-pad.t-pad.b, N=52;
+    const svg=this.E('svg',{viewBox:`0 0 ${W} ${H}`,width:'100%',style:'display:block'}); box.appendChild(svg);
+    const r=this.rng(4242); const out=[]; let v=42000; for(let i=0;i<N;i++){ v+= (r()-0.5)*6000 + Math.sin(i/8)*2500; out.push(Math.max(20000,v)); }
+    const avg=out.reduce((a,b)=>a+b,0)/N;
+    let lo=Math.min(...out),hi=Math.max(...out); const padY=(hi-lo)*0.2; lo-=padY; hi+=padY;
+    const X=i=>pad.l+iw*i/(N-1), Y=val=>pad.t+ih*(1-(val-lo)/(hi-lo));
+    for(let g=0;g<=4;g++){ const y=pad.t+ih*g/4; this.E('line',{x1:pad.l,x2:W-pad.r,y1:y,y2:y,stroke:'#f0f2f6','stroke-width':1},svg);
+      const t=this.E('text',{x:pad.l-6,y:y+3,'text-anchor':'end','font-size':9.5,fill:'#b7babe','font-family':'Pretendard Variable'},svg); t.textContent=Math.round((hi-(hi-lo)*g/4)/1000)+'k'; }
+    // area above baseline highlight
+    const pts=out.map((val,i)=>[X(i),Y(val)]);
+    const by=Y(avg);
+    this.E('path',{d:`M ${X(0)} ${by} L ${pts.map(p=>p.join(' ')).join(' L ')} L ${X(N-1)} ${by} Z`,fill:'#06b281','fill-opacity':0.07},svg);
+    this.E('line',{x1:pad.l,x2:W-pad.r,y1:by,y2:by,stroke:'#9a9da2','stroke-width':1.4,'stroke-dasharray':'5 4'},svg);
+    const bt=this.E('text',{x:W-pad.r,y:by-5,'text-anchor':'end','font-size':10,fill:'#9a9da2','font-family':'Pretendard Variable'},svg); bt.textContent='역사적 평균';
+    this.E('path',{d:`M ${pts.map(p=>p.join(' ')).join(' L ')}`,fill:'none',stroke:'#06b281','stroke-width':2.2,'stroke-linejoin':'round'},svg);
+    const last=pts[pts.length-1]; this.E('circle',{cx:last[0],cy:last[1],r:4,fill:'#06b281',stroke:'#fff','stroke-width':2},svg);
+    for(let k=0;k<=3;k++){ const i=Math.round((N-1)*k/3); const t=this.E('text',{x:X(i),y:H-8,'text-anchor':'middle','font-size':9.5,fill:'#b7babe','font-family':'Pretendard Variable'},svg); t.textContent=(2023+k)+''; }
+  }
+
+  drawCmp(){
+    const box=this.cmpRef.current; if(!box) return; box.innerHTML='';
+    const W=1080,H=230,pad={t:16,r:16,b:26,l:44}, iw=W-pad.l-pad.r, ih=H-pad.t-pad.b, N=36;
+    const svg=this.E('svg',{viewBox:`0 0 ${W} ${H}`,width:'100%',style:'display:block'}); box.appendChild(svg);
+    const cols=[['#06b281',24.0],['#2f6fe0',18.5],['#8d63e9',13.2]];
+    const idx=this.state.cmpIndex;
+    const seriesArr=cols.map((c,ci)=>{ const r=this.rng(700+ci*90); const out=[]; let v=c[1]; for(let i=0;i<N;i++){ v+=v*((r()-0.42)*0.02); out.push(v);} return out; });
+    const disp=seriesArr.map(s=> idx? s.map(v=>v/s[0]*100) : s);
+    let lo=Infinity,hi=-Infinity; disp.forEach(s=>s.forEach(v=>{ if(v<lo)lo=v; if(v>hi)hi=v; })); const padY=(hi-lo)*0.15||1; lo-=padY; hi+=padY;
+    const X=i=>pad.l+iw*i/(N-1), Y=v=>pad.t+ih*(1-(v-lo)/(hi-lo));
+    for(let g=0;g<=4;g++){ const y=pad.t+ih*g/4; this.E('line',{x1:pad.l,x2:W-pad.r,y1:y,y2:y,stroke:'#f0f2f6','stroke-width':1},svg);
+      const t=this.E('text',{x:pad.l-6,y:y+3,'text-anchor':'end','font-size':9.5,fill:'#b7babe','font-family':'Pretendard Variable'},svg); t.textContent=(hi-(hi-lo)*g/4).toFixed(idx?0:0)+(idx?'':'억'); }
+    for(let k=0;k<=3;k++){ const i=Math.round((N-1)*k/3); const t=this.E('text',{x:X(i),y:H-8,'text-anchor':'middle','font-size':9.5,fill:'#b7babe','font-family':'Pretendard Variable'},svg); t.textContent=(2023+k)+''; }
+    disp.forEach((s,ci)=>{ const pts=s.map((v,i)=>[X(i),Y(v)]); this.E('path',{d:`M ${pts.map(p=>p.join(' ')).join(' L ')}`,fill:'none',stroke:cols[ci][0],'stroke-width':2,'stroke-linejoin':'round'},svg);
+      const last=pts[pts.length-1]; this.E('circle',{cx:last[0],cy:last[1],r:3.5,fill:cols[ci][0],stroke:'#fff','stroke-width':2},svg); });
+  }
+  drawAll(){ if(this.state.tab==='market'){ if(this.state.path.length===0)this.drawCartogram(); this.drawTrend(); } if(this.state.tab==='volume')this.drawVolTrend(); if(this.state.tab==='compare' && this.state.cmpTab==='trend')this.drawCmp(); }
+  componentDidMount(){ this.drawAll(); this._rz=()=>this.drawAll(); window.addEventListener('resize',this._rz); }
+  componentDidUpdate(){ this.drawAll(); }
+  componentWillUnmount(){ window.removeEventListener('resize',this._rz); }
+
+  // ================= renderVals =================
+  renderVals(){
+    const st=this.state, metric=st.sub, M=this.METRICS[metric];
+    const segBase='background:none;border:none;padding:6px 14px;border-radius:6px;font-size:13px;font-weight:600;color:#63666c;white-space:nowrap';
+    const segOn='background:#fff;border:none;padding:6px 14px;border-radius:6px;font-size:13px;font-weight:700;color:#1a1e23;box-shadow:0 1px 2px rgba(26,30,35,.08);white-space:nowrap';
+    const chipBase='background:#fff;border:1px solid #e4e6ea;border-radius:6px;padding:5px 13px;font-size:13px;font-weight:700;color:#63666c;white-space:nowrap';
+    const chipOn='background:#06b281;border:1px solid #06b281;border-radius:6px;padding:5px 13px;font-size:13px;font-weight:700;color:#fff;white-space:nowrap';
+    // ---- 디자인시스템 인라인 지역 picker helpers (전체필터 지역 탭 스타일) ----
+    const rgRow=(on)=>`display:flex;align-items:center;gap:9px;width:100%;padding:8px 12px;border:none;background:${on?'#f0f2f6':'transparent'};border-radius:6px;text-align:left;cursor:pointer;font-family:inherit`;
+    const rgBox=(on)=>`width:18px;height:18px;border-radius:5px;border:1.5px solid ${on?'#06b281':'#cfd3d8'};background:${on?'#06b281':'#fff'};display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;transition:all .12s`;
+    const rgLabel=(on)=>`font-size:13.5px;font-weight:${on?700:500};color:${on?'#1a1e23':'#494d52'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis`;
+    const rgItem=(label,on,onSelect)=>({ label, onSelect, rowStyle:rgRow(on), boxStyle:rgBox(on), mark:on?'\u2713':'', markStyle:'color:#fff;font-size:11px;font-weight:900;line-height:1', labelStyle:rgLabel(on) });
+    const rgCol=(title,items,last)=>({ title, items, colStyle:`padding:10px 8px;${last?'':'border-right:1px solid #f0f2f6'}` });
+    // ---- region filter (모달) ----
+    const openReg=(feat)=>()=>this.setState({regionOpen:feat});
+    const regLabel=(feat)=>{ if(feat==='grade'){ const sc=st.gradeScope; return sc.length<2?'전국':sc.slice(1).join(' '); } const c=st.reg[feat]; return c.s==='전체'?'전국':(c.s+(c.g!=='전체'?' '+c.g:'')); };
+    const mkRegion=(feat)=>({ label:regLabel(feat), onOpen:openReg(feat) });
+    const gradeRegion=mkRegion('grade'), gapRegion=mkRegion('gap'), volRegion=mkRegion('volume'), dailyRegion=mkRegion('daily'), cmpRegion=mkRegion('compare');
+    const regSidoList=['전체','서울','경기','인천','부산','대구'];
+    let regionCols=[], regionLabelSel='전국', regionSub='';
+    const _rf=st.regionOpen;
+    if(_rf==='grade'){
+      const sc=st.gradeScope; const curS=sc[1]||'전체', curG=sc[2]||'전체';
+      const sgL=['전체', ...(curS!=='전체'?this.sigunguOf(curS):[])];
+      regionCols=[
+        rgCol('시/도', regSidoList.map(x=>rgItem(x, curS===x, x==='전체'?()=>this.setState({gradeScope:[],gradeTier:1}):()=>{ const k=this.kwonOf(x); this.setState({gradeScope:[k?k.name:'수도권',x],gradeTier:1}); })), false),
+        rgCol('시/군/구', sgL.map(x=>rgItem(x, curG===x, curS==='전체'?()=>{}:(x==='전체'?()=>{ const k=this.kwonOf(curS); this.setState({gradeScope:[k?k.name:'수도권',curS],gradeTier:1}); }:()=>{ const k=this.kwonOf(curS); this.setState({gradeScope:[k?k.name:'수도권',curS,x],gradeTier:1}); }))), true),
+      ];
+      regionLabelSel=regLabel('grade'); regionSub='선택한 지역의 급지 분포가 표시됩니다.';
+    } else if(_rf){
+      const cur=st.reg[_rf]; const sgL=['전체', ...this.sgListFor(_rf)];
+      regionCols=[
+        rgCol('시/도', regSidoList.map(x=>rgItem(x, cur.s===x, ()=>this.setReg(_rf,{s:x,g:'전체'}))), false),
+        rgCol('시/군/구', sgL.map(x=>rgItem(x, cur.g===x, cur.s==='전체'?()=>{}:()=>this.setReg(_rf,{g:x}))), true),
+      ];
+      regionLabelSel=regLabel(_rf);
+      regionSub={gap:'선택한 지역의 단지가 검색됩니다.',volume:'선택한 지역의 거래량이 표시됩니다.',daily:'선택한 지역의 실거래가 표시됩니다.',compare:'선택한 지역 내 단지를 비교합니다.'}[_rf];
+    }
+
+    // nav
+    const tabBase='background:none;border:none;padding:7px 13px;border-radius:8px;font-size:14px;font-weight:500;color:#63666c;white-space:nowrap;display:inline-flex;align-items:center';
+    const tabOn='background:#e7f8f4;border:none;padding:7px 13px;border-radius:8px;font-size:14px;font-weight:700;color:#18997d;white-space:nowrap;display:inline-flex;align-items:center';
+    const navGroups=this.NAV.map((g,gi)=>({ chapter:g.chapter, divider: gi===0?'none':'1px solid #eceef2',
+      tabs:g.tabs.map(t=>({ label:t.label, style: st.tab===t.key?tabOn:tabBase, hover: st.tab===t.key?'':'background:#f8f9fc;color:#1a1e23',
+        star: t.key==='market'?'':'', starStyle:'display:none', onSelect:()=>this.selectTab(t.key) })) }));
+
+    // ---- market ----
+    const hottest=[...this.SIDO].sort((a,b)=>this.heat('field',b.field)-this.heat('field',a.field))[0];
+    const hotSg=(this.SIGUNGU_NAMES[hottest.key]||['-'])[0];
+    const verdict={ icon:'📈', head:'전국 매매 상승 전환 · 매물 감소세', sub:'KB 주간 +0.05% · 부동산원 +0.02% · 거래량 전주 대비 +3%', hottest:hottest.name+' '+hotSg };
+
+    // sub cards
+    const subCards=this.SUB_ORDER.map(k=>{ const m=this.METRICS[k]; const on=st.sub===k;
+      const nation=this.SIDO; const avg=nation.reduce((a,s)=>a+s[k],0)/nation.length;
+      const r=this.rng(this.seedOf(k)*7); const sp=[]; let v=avg; for(let i=0;i<8;i++){ v+=(r()-0.45)*(k==='field'?4:1); sp.push(v); }
+      const lo=Math.min(...sp),hi=Math.max(...sp),rr=(hi-lo)||1; const spark=sp.map((val,i)=>`${(i*(56/7)).toFixed(0)},${(18-((val-lo)/rr)*16).toFixed(1)}`).join(' ');
+      const delta = k==='field'? '전주 +2' : this.fmtMetric(k,avg)+m.unit;
+      return { label:m.label, value: k==='field'? Math.round(avg)+'점' : this.fmtMetric(k,avg)+m.unit,
+        delta: k==='field'?'전주 +2':'전국 평균', deltaColor:'#9a9da2', labelColor:on?'#18997d':'#63666c',
+        star: m.star?'★':'', starStyle: m.star?`color:${on?'#f2b01e':'#f2b01e'};font-size:11px`:'display:none',
+        newBadge: m.star?'font-size:9px;font-weight:800;color:#fff;background:#ec432c;padding:1px 5px;border-radius:4px':'display:none',
+        spark, sparkColor:on?'#06b281':'#c3c6cb',
+        style:`text-align:left;flex:1;min-width:0;background:${on?'#fff':'#fcfdfe'};border:${on?'2px solid #06b281':'1px solid #e4e6ea'};border-radius:12px;padding:14px 15px;box-shadow:${on?'0 4px 10px rgba(6,178,129,.1)':'none'}`,
+        hover:on?'':'border-color:#c3c6cb', onSelect:()=>this.selectSub(k) };
+    });
+
+    // breadcrumb
+    const crumbLabels=['전국',...st.path];
+    const crumbs=crumbLabels.map((c,i)=>({ label:c, style:`background:none;border:none;padding:2px 4px;font-size:13px;font-weight:${i===crumbLabels.length-1?800:600};color:${i===crumbLabels.length-1?'#1a1e23':'#18997d'}`,
+      sepStyle: i<crumbLabels.length-1?'color:#c3c6cb;font-size:13px':'display:none', onSelect:()=>this.crumbTo(i) }));
+
+    // map items
+    const items=this.currentItems();
+    const isNation=st.path.length===0;
+    const tiles=isNation?[]:items.map(it=>{ const h=this.heat(metric,it.val); const fill=this.heatColor(h); const dark=Math.abs(h)>0.62;
+      return { name:it.name, val:this.fmtMetric(metric,it.val)+M.unit, fg:dark?'#fff':'#1a1e23', valFg:dark?'rgba(255,255,255,.95)':(M.hot==='high'?'#1a1e23':(h>=0?'#ec432c':'#2f6fe0')),
+        style:`text-align:left;background:${fill};border:1px solid #e4e6ea;border-radius:10px;padding:12px 13px;cursor:${st.path.length<2?'pointer':'default'};transition:filter .12s`,
+        onSelect: st.path.length<2?()=>this.drill(it):()=>{} }; });
+
+    // ranking synced
+    const sorted=[...items].sort((a,b)=>this.heat(metric,b.val)-this.heat(metric,a.val));
+    const medal=['#ec432c','#f2803c','#f2b01e'];
+    const rankTitle = (isNation?'시도':(st.path.length===1?'시군구':'읍면동'))+' · '+M.rankTitle;
+    const ranking=sorted.map((it,i)=>{ const h=this.heat(metric,it.val); const top=i<3;
+      return { rank:i+1, rankStyle: top?`width:20px;height:20px;border-radius:999px;background:${medal[i]};color:#fff;font-size:11px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0`:'width:20px;text-align:center;font-size:12px;font-weight:700;color:#9a9da2;flex-shrink:0',
+        dot:this.heatColor(h), name:it.name, weight: top?700:500, delta:this.fmtMetric(metric,it.val)+M.unit, deltaColor: M.hot==='high'? '#31353a' : this.deltaColor(metric==='price'||metric==='volume'?it.val:-it.val),
+        onSelect: st.path.length<2?()=>this.drill(it):()=>{} };
+    });
+
+    // complex panel (deepest)
+    let complexPanel=null;
+    if(st.path.length===2){ const seed=this.seedOf(st.path.join()+metric); const r=this.rng(seed);
+      const rows=Array.from({length:4},(_,i)=>{ const nm=this.BUILDER[Math.floor(r()*this.BUILDER.length)]+(['1차','센트럴','파크','더퍼스트'][i%4]);
+        const from=30+Math.floor(r()*30), to=Math.round(from*(0.6+r()*0.25)); const ask=(2+r()*4); const deals=4+Math.floor(r()*8); const dealsPrev=deals-Math.floor(r()*5);
+        const fld=Math.round(40+r()*55);
+        return { name:nm, addr:st.path[1]+' '+this.DONG_POOL[i%this.DONG_POOL.length],
+          signals:[ {k:'매물수',v:`${from}→${to}`,c:'#ec432c'}, {k:'호가',v:`+${ask.toFixed(1)}%`,c:'#06b281'}, {k:'당월 거래',v:`${deals}건 (+${deals-dealsPrev})`,c:'#06b281'} ],
+          gaugePct:fld+'%', gaugeColor:this.heatColor(this.heat('field',fld)), gaugeLabel:fld+'점' };
+      });
+      complexPanel = metric==='field'
+        ? { title:'뜨거운 이유 · 단지 근거 3종', sub:`${st.path[1]} — 매물 감소 · 호가 상승 · 거래 증가 단지`, rows }
+        : { title:'단지 레벨 상세', sub:`${st.path[1]} — 상승·거래 증가 단지`, rows };
+    }
+
+    // trend
+    const region=st.path.length?st.path[st.path.length-1]:'전국';
+    const trendTitle=region+' · '+M.label+' 추이';
+    const trendSub= metric==='volume'?'2023~현재 · 역사적 평균 기준선':(metric==='listings'?'2023~현재 · 매매·전세·월세':'2023~현재 자체 데이터');
+    const trendLegend = metric==='listings'?[{color:'#06b281',label:'매매'},{color:'#2f6fe0',label:'전세'},{color:'#8d63e9',label:'월세'}]:[{color:'#06b281',label:M.label}];
+
+    // ---- leading ----
+    const leadSidoList=['서울','경기','인천','부산'];
+    const leadRegionCols=[
+      rgCol('시/도', leadSidoList.map(x=>rgItem(x, st.leadSido===x, ()=>{ const sg=(this.SIGUNGU_NAMES[this.SIDO.find(s=>s.name===x).key]||['-'])[0]; this.setState({leadSido:x, leadSigungu:sg, leadOpen:null}); })), false),
+      rgCol('시/군/구', (this.SIGUNGU_NAMES[this.SIDO.find(s=>s.name===st.leadSido).key]||['-']).map(x=>rgItem(x, st.leadSigungu===x, ()=>this.setState({leadSigungu:x, leadOpen:null}))), true),
+    ];
+    const leadRegionLabel=st.leadSido+' '+st.leadSigungu;
+    const lseed=this.seedOf(st.leadSido+st.leadSigungu);
+    const champReasons=['재건축 기대감·학군 수요로 대장 지위 유지','신고가 경신·거래 활발, 지역 시세 견인','대단지 프리미엄·역세권 입지로 방어력 우수'];
+    const champions=Array.from({length:3},(_,i)=>{ const r=this.rng(lseed+i*31);
+      const nm=this.BUILDER[Math.floor(r()*this.BUILDER.length)]+['','센트럴','퍼스트'][i]; const score=98-i*3-Math.floor(r()*2); const ppa=(0.6+r()*0.9); const cap=(3+r()*18);
+      const sp=[]; let v=score-6; for(let j=0;j<8;j++){ v+=(r()-0.3)*3; sp.push(v);} const lo=Math.min(...sp),hi=Math.max(...sp),rr=(hi-lo)||1;
+      return { name:nm+(i===0?'':' '+st.leadSigungu.replace(/[^가-힣]/g,'').slice(0,2)), addr:leadRegionLabel, score, ppa:ppa.toFixed(2)+'억', cap:cap.toFixed(1)+'조',
+        rank:i+1, rankStyle:`width:22px;height:22px;border-radius:7px;background:${i===0?'#1a1e23':'#f0f2f6'};color:${i===0?'#fff':'#63666c'};font-size:12px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px`,
+        spark:sp.map((val,j)=>`${(j*(90/7)).toFixed(0)},${(26-((val-lo)/rr)*22).toFixed(1)}`).join(' '), reason:champReasons[i] }; });
+    const leadReps=Array.from({length:6},(_,i)=>{ const r=this.rng(lseed+100+i*17); const nm=this.BUILDER[Math.floor(r()*this.BUILDER.length)]+['2차','파크','리버','스카이','포레','뷰'][i];
+      const score=88-i*2-Math.floor(r()*3); const ppa=(0.4+r()*0.6); const delta=(r()-0.4)*0.6; const open=st.leadOpen===i;
+      return { name:nm, addr:leadRegionLabel, score, ppa:ppa.toFixed(2)+'억', delta:(delta>0?'+':'')+delta.toFixed(2)+'%', deltaColor:this.deltaColor(delta), caret:open?'▴':'▾', open,
+        onToggle:()=>this.setState({leadOpen: open?null:i}),
+        detail:[ {k:'시총',v:(2+r()*8).toFixed(1)+'조',c:'#1a1e23'}, {k:'환금성',v:Math.round(60+r()*35),c:'#1a1e23'}, {k:'호가추세',v:(delta>0?'상승':'보합'),c:delta>0?'#06b281':'#63666c'}, {k:'상승전환',v:'2025.'+(3+i)+'월',c:'#1a1e23'} ] }; });
+
+    // ---- grade (전국→권역→시도→시군구 드릴다운 + 피라미드) ----
+    const gScope=st.gradeScope, gLevel=gScope.length;
+    const gCrumbLabels=['전국',...gScope];
+    const gLevelName=['전국','권역','시도','시군구'][gLevel];
+    const gradeCrumbs=gCrumbLabels.map((c,i)=>({ label:c, style:`background:none;border:none;padding:2px 4px;font-size:13px;font-weight:${i===gCrumbLabels.length-1?800:600};color:${i===gCrumbLabels.length-1?'#1a1e23':'#18997d'};white-space:nowrap`,
+      sepStyle: i<gCrumbLabels.length-1?'color:#c3c6cb;font-size:13px':'display:none', onSelect:()=>this.setState({gradeScope:gScope.slice(0,i), gradeTier:1}) }));
+
+    const gradeLeaf = gLevel===3;
+    let pyramid=null, tierPanel=null, gradeMatrix=null, gradeScopeStats=null;
+    if(!gradeLeaf){
+      const leaves=this.leafSigungu(gScope);
+      const dist=[0,0,0,0,0,0]; leaves.forEach(l=>dist[l.grade]++);
+      const total=leaves.length||1;
+      // children at this level for tier panel
+      let children;
+      if(gLevel===0){ children=this.KWON.map(k=>({ name:k.name, drillable:true })); }
+      else if(gLevel===1){ const k=this.KWON.find(x=>x.name===gScope[0]); children=k.sido.map(s=>({ name:s, drillable:true })); }
+      else { children=this.sigunguOf(gScope[1]).map(sg=>({ name:sg, drillable:true, sido:gScope[1] })); }
+      // per-child grade distribution
+      children.forEach(ch=>{ const sub = gLevel===0?[ch.name]:(gLevel===1?[gScope[0],ch.name]:[gScope[0],gScope[1]]);
+        const cl = gLevel===2 ? [{grade:this.gradeOf(gScope[1],ch.name)}] : this.leafSigungu(sub);
+        const cd=[0,0,0,0,0,0]; cl.forEach(l=>cd[l.grade]++); ch.dist=cd; ch.total=cl.length||1;
+        ch.repGrade=cd.indexOf(Math.max(...cd.slice(1)),1); });
+      const W=252, apexOffset=0;
+      pyramid=[1,2,3,4,5].map(g=>{ const on=st.gradeTier===g; const topW=W*(g-1)/5, botW=W*g/5, cx=W/2;
+        return { grade:g, name:this.GRADE_NAME[g], count:dist[g], share:Math.round(dist[g]/total*100)+'%',
+          poly:`${(cx-topW/2).toFixed(1)},0 ${(cx+topW/2).toFixed(1)},0 ${(cx+botW/2).toFixed(1)},46 ${(cx-botW/2).toFixed(1)},46`,
+          fill: on? this.GRADE_C[g] : this.GRADE_TINT[g], stroke:this.GRADE_C[g], strokeW:on?0:1.2,
+          labelColor:on?'#1a1e23':'#63666c', labelWeight:on?800:600, countColor:on?'#1a1e23':'#9a9da2', vw:W,
+          onSelect:()=>this.setState({gradeTier:g}) }; });
+      // tier panel: children having members in selected tier
+      const tg=st.gradeTier;
+      const members=children.filter(ch=>ch.dist[tg]>0).sort((a,b)=>b.dist[tg]-a.dist[tg]).map(ch=>{
+        const drillTo = gLevel===0?[ch.name]:(gLevel===1?[gScope[0],ch.name]:[gScope[0],gScope[1],ch.name]);
+        return { name:ch.name, count: gLevel===2? '' : ch.dist[tg]+'개', showCount: gLevel<2,
+          style:`display:inline-flex;align-items:center;gap:7px;white-space:nowrap;background:#fff;border:1px solid #e4e6ea;border-radius:8px;padding:8px 13px;font-size:13px;font-weight:700;color:#1a1e23`,
+          hover:'border-color:#06b281;color:#18997d', onSelect:()=>this.setState({gradeScope:drillTo, gradeTier: gLevel===2?st.gradeTier:1}) };
+      });
+      tierPanel={ grade:tg, name:this.GRADE_NAME[tg], color:this.GRADE_C[tg], count:dist[tg],
+        childLabel:['권역','시도','시군구'][gLevel], hint:'눌러서 '+['권역','시도','시군구'][gLevel]+' 드릴다운', members,
+        empty: members.length===0 };
+      gradeScopeStats={ scope:gCrumbLabels[gLevel]||'전국', total, avgPpa:(leaves.reduce((a,l)=>a+l.ppa,0)/total).toFixed(2)+'억' };
+    } else {
+      // 시군구 leaf → 평단가 매트릭스
+      const sido=gScope[1], sg=gScope[2]; const rr=this.rng(this.seedOf(sg+sido)+3);
+      const dongs=this.DONG_POOL.slice(0,4);
+      const bands=[{lo:'1.2억+',hi:5},{lo:'0.9~1.2억',hi:4},{lo:'0.6~0.9억',hi:3},{lo:'0.4~0.6억',hi:2},{lo:'0.4억-',hi:1}].map((b,bi)=>({ label:b.lo,
+        cells:dongs.map(()=>{ const has=rr()>0.5; const shade=this.lerpHex('#ffffff','#c8f0e8',(4-bi)/4*0.85);
+          return { text: has?this.BUILDER[Math.floor(rr()*this.BUILDER.length)]:'·', style:`padding:10px;text-align:center;font-size:11.5px;font-weight:${has?700:400};color:${has?'#1a1e23':'#d5d8dc'};border-bottom:1px solid #f0f2f6;background:${has?shade:'#fff'};white-space:nowrap` }; }) }));
+      const g=this.gradeOf(sido,sg);
+      gradeMatrix={ title:sg, grade:g, gradeName:this.GRADE_NAME[g], gradeColor:this.GRADE_C[g], ppa:this.ppaOf(sido,sg).toFixed(2)+'억', complexes:Math.round(12+rr()*60), dongs, bands };
+    }
+
+    // ---- gap ----
+    const pairMeta=this.GAP_PAIRS.find(p=>p.key===st.gapPair)||this.GAP_PAIRS[1];
+    const gapPairs=this.GAP_PAIRS.map(p=>({ label:p.label, style: st.gapPair===p.key?segOn:segBase, onSelect:()=>this.setState({gapPair:p.key}) }));
+    const gReg=st.reg.gap;
+    let gRows=this.GAP_DATA[st.gapPair].filter(r=>(gReg.s==='전체'||r.sido===gReg.s)&&(gReg.g==='전체'||r.sg===gReg.g))
+      .map(r=>({ ...r, amt:r.large-r.small, pct:(r.large-r.small)/r.small*100 })).sort((a,b)=>b.pct-a.pct);
+    const gapColorOf=v=> v<=8?'#18997d':(v<=20?'#f08a3c':'#63666c');
+    const gapRows=gRows.map((r,idx)=>{ const rnd=this.rng(this.seedOf(r.name)+idx); const s=[],l=[]; let sv=r.small*0.95,lv=r.large*0.94;
+      for(let i=0;i<6;i++){ sv+=(rnd()-0.4)*r.small*0.018; lv+=(rnd()-0.4)*r.large*0.018; s.push(sv); l.push(lv);} s[5]=r.small; l[5]=r.large;
+      const all=[...s,...l],lo=Math.min(...all),hi=Math.max(...all),rr=(hi-lo)||1; const X=i=>8+i*(104/5),Y=v=>36-((v-lo)/rr)*30;
+      const ppaGap=(r.amt/((84-59)/3.3)); // rough per-py
+      return { name:r.name, addr:r.addr, smallPy:pairMeta.s, largePy:pairMeta.l, small:r.small.toFixed(1)+'억', large:r.large.toFixed(1)+'억',
+        gapAmt:r.amt.toFixed(1)+'억', gapPct:r.pct.toFixed(1)+'%', gapColor:gapColorOf(r.pct), gapPpa:'평단 '+(r.amt/((parseInt(pairMeta.l)-parseInt(pairMeta.s))||10)).toFixed(2)+'억',
+        smallPath:s.map((v,i)=>`${X(i).toFixed(0)},${Y(v).toFixed(1)}`).join(' '), largePath:l.map((v,i)=>`${X(i).toFixed(0)},${Y(v).toFixed(1)}`).join(' '),
+        sDotX:X(5).toFixed(0), sDotY:Y(s[5]).toFixed(1), lDotX:X(5).toFixed(0), lDotY:Y(l[5]).toFixed(1) }; });
+
+    // ---- volume ----
+    const volP=[{k:'w',l:'주간'},{k:'m',l:'월간'},{k:'q',l:'분기'}];
+    const volPeriods=volP.map(p=>({ label:p.l, style: st.volPeriod===p.k?segOn:segBase, onSelect:()=>this.setState({volPeriod:p.k}) }));
+    const sLvls=[{k:'sido',l:'시도'},{k:'sigungu',l:'시군구'},{k:'complex',l:'단지'}];
+    const surgeLevels=sLvls.map(l=>({ label:l.l, style: st.surgeLevel===l.k?segOn:segBase, onSelect:()=>this.setState({surgeLevel:l.k}) }));
+    const surgeLevelLabel=sLvls.find(l=>l.k===st.surgeLevel).l;
+    const sSeed=this.seedOf(st.volPeriod+st.surgeLevel+regLabel('volume'));
+    const nameFor=(i,up)=>{ const r=this.rng(sSeed+i*13+(up?0:500));
+      if(st.surgeLevel==='sido') return this.SIDO[Math.floor(r()*this.SIDO.length)].name;
+      if(st.surgeLevel==='sigungu') return this.SIGUNGU_NAMES.SEO.concat(this.SIGUNGU_NAMES.GG)[i%18];
+      return this.BUILDER[Math.floor(r()*this.BUILDER.length)]+['시티','파크','센트럴','포레온','리버뷰'][i%5]; };
+    const mkSurge=(up)=>Array.from({length:5},(_,i)=>{ const r=this.rng(sSeed+i*29+(up?7:77)); const chg=(up?1:-1)*(6+r()*18); const cnt=Math.round(8+r()*40);
+      return { name:nameFor(i,up), detail:'거래 '+cnt+'건 · 직전 '+(cnt-Math.round(chg/3))+'건', change:(chg>0?'+':'')+chg.toFixed(1)+'%', pct:Math.min(100,Math.abs(chg)*4.5)+'%' }; });
+    const surgeUp=mkSurge(true), surgeDown=mkSurge(false);
+    const shareRows=surgeUp.map((s,i)=>({ rank:i+1, name:s.name, change:s.change }));
+
+    // ---- daily 실거래 ----
+    const dSubs=[{k:'high',l:'신고가'},{k:'region',l:'지역현황'},{k:'rebound',l:'반등거래'}];
+    const dailySubs=dSubs.map(s=>({label:s.l,style:st.dailySub===s.k?segOn:segBase,onSelect:()=>this.setState({dailySub:s.k})}));
+    const dailyTradeType=[{k:'sale',l:'매매'},{k:'jeonse',l:'전세'}].map(s=>({label:s.l,style:st.dailyTrade===s.k?segOn:segBase,onSelect:()=>this.setState({dailyTrade:s.k})}));
+    const dailyMetricHead = st.dailySub==='high'?'신고가 갱신폭':(st.dailySub==='rebound'?'반등 신호':'3개월 변동');
+    const dSeed=this.seedOf(st.dailySub+st.dailyTrade+regLabel('daily'));
+    const dailyRows=Array.from({length:8},(_,i)=>{ const r=this.rng(dSeed+i*23);
+      const nm=this.BUILDER[Math.floor(r()*this.BUILDER.length)]+['','파크','센트럴','리버뷰','포레'][i%5];
+      const price=(6+r()*45); const up=(2+r()*6);
+      const badge = st.dailySub==='high'?`+${up.toFixed(1)}% 신고가`:(st.dailySub==='rebound'?'18개월 이평 돌파':`+${(up/2).toFixed(1)}%`);
+      const badgeStyle = st.dailySub==='rebound'
+        ? 'font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:#f3eefe;color:#8d63e9;white-space:nowrap'
+        : 'font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:#fdecea;color:#ec432c;white-space:nowrap';
+      const sp=[]; let v=price*0.8; for(let j=0;j<12;j++){ v+=v*((r()-0.4)*0.03); sp.push(v);} sp[11]=price;
+      const avg=sp.reduce((a,b)=>a+b,0)/sp.length;
+      const lo=Math.min(...sp,avg),hi=Math.max(...sp,avg),rr=(hi-lo)||1; const X=k=>6+k*(118/11),Y=val=>36-((val-lo)/rr)*30;
+      return { name:nm, addr:['서울 성동구','경기 성남시','인천 연수구','서울 마포구'][i%4]+' '+this.DONG_POOL[i%this.DONG_POOL.length], price:price.toFixed(1)+'억',
+        badge, badgeStyle, spec:['84㎡·15층','59㎡·8층','114㎡·22층','74㎡·11층'][i%4],
+        path:sp.map((val,k)=>`${X(k).toFixed(0)},${Y(val).toFixed(1)}`).join(' '), avgPath:`6,${Y(avg).toFixed(1)} 124,${Y(avg).toFixed(1)}`,
+        dotX:X(11).toFixed(0), dotY:Y(sp[11]).toFixed(1), dotColor: st.dailySub==='rebound'?'#8d63e9':'#ec432c' }; });
+
+    // ---- subscription 청약 ----
+    const SUBS=[
+      { name:'과천 지식정보타운 린', addr:'경기 과천시 갈현동', schedule:'특별공급 2026.07.15~', margin:1.8, near:0.92 },
+      { name:'서울 마포 자이힐스', addr:'서울 마포구 아현동', schedule:'1순위 2026.07.22~', margin:2.4, near:1.05 },
+      { name:'인천 검단 파라곤', addr:'인천 서구 원당동', schedule:'특별공급 2026.07.18~', margin:0.6, near:0.42 },
+    ];
+    const subProjects=SUBS.map((p,i)=>({label:p.name,style:st.subProject===i?chipOn:chipBase,onSelect:()=>this.setState({subProject:i})}));
+    const sd=SUBS[st.subProject]||SUBS[0];
+    const subDetail={ name:sd.name, addr:sd.addr, schedule:sd.schedule, margin:(sd.margin>0?'+':'')+sd.margin.toFixed(1)+'억', marginColor: sd.margin>0?'#06b281':'#ec432c' };
+    const sr=this.rng(this.seedOf(sd.name)); const pys=['59㎡','74㎡','84㎡','114㎡'];
+    const subTypes=pys.map((py,i)=>{ const ppa=sd.near*(0.82+i*0.02); const price=ppa*[25,31,34,46][i]/10; const near=sd.near*(1+0.02*i); const margin=(near-ppa)*[25,31,34,46][i]/10;
+      return { py, price:price.toFixed(1)+'억', ppa:ppa.toFixed(2)+'억', nearPpa:near.toFixed(2)+'억', margin:(margin>0?'+':'')+margin.toFixed(1)+'억', marginColor:margin>0?'#06b281':'#ec432c' }; });
+    const tlSteps=['모집공고','특별공급','1순위','당첨발표','계약'];
+    const subTimeline=tlSteps.map((s,i)=>{ const done=i<2; const cur=i===2;
+      return { label:s, date:'07.'+(10+i*3), dotColor: done?'#06b281':(cur?'#1a1e23':'#d5d8dc'), lineColor: i<tlSteps.length-1?(done?'#06b281':'#eceef2'):'transparent', textColor: (done||cur)?'#1a1e23':'#9a9da2' }; });
+
+    // ---- compare 단지비교 ----
+    const CMP=[ {tag:'A',color:'#06b281',name:'헬리오시티'}, {tag:'B',color:'#2f6fe0',name:'래미안대치팰리스'}, {tag:'C',color:'#8d63e9',name:'아크로리버파크'} ];
+    const cmpTagStyle=c=>`display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:5px;background:${c};color:#fff;font-size:11px;font-weight:800;margin-right:7px`;
+    const cmpSlots=CMP.map(c=>({ tag:c.tag, name:c.name, tagStyle:cmpTagStyle(c.color), style:`display:inline-flex;align-items:center;background:#fff;border:1px solid #e4e6ea;border-radius:8px;padding:9px 14px;font-size:13px;font-weight:700;color:#1a1e23` }));
+    const cTabs=[{k:'basic',l:'기본정보'},{k:'trend',l:'시세추이'},{k:'detail',l:'상세비교'}];
+    const cmpTabs=cTabs.map(t=>({label:t.l,style:st.cmpTab===t.k?segOn:segBase,onSelect:()=>this.setState({cmpTab:t.k})}));
+    const cmpLegend=CMP.map(c=>({color:c.color,label:c.tag+' '+c.name}));
+    const cmpCols=CMP.map(c=>({tag:c.tag,name:c.name,tagStyle:cmpTagStyle(c.color)}));
+    const cmpBasic=[
+      {label:'현재 시세',vals:['24.8억','38.5억','52.0억'],hi:2},
+      {label:'평단가',vals:['0.78억','1.18억','1.42억'],hi:2},
+      {label:'세대수',vals:['9,510세대','1,608세대','1,612세대'],hi:0},
+      {label:'준공',vals:['2018년','2015년','2016년'],hi:0},
+      {label:'용적률',vals:['285%','259%','299%'],hi:1},
+      {label:'리딩점수',vals:['91','98','97'],hi:1},
+    ];
+    const cmpDetail=[
+      {label:'3개월 변동',vals:['+3.2%','+4.1%','+2.8%'],hi:1,delta:true},
+      {label:'전세가율',vals:['58%','52%','48%'],hi:0},
+      {label:'환금성',vals:['88','92','95'],hi:2},
+      {label:'학군 점수',vals:['82','96','90'],hi:1},
+      {label:'역세권',vals:['도보 8분','도보 5분','도보 12분'],hi:1},
+      {label:'급매율',vals:['2.1%','1.6%','1.9%'],hi:1},
+    ];
+    const cmpSrc = st.cmpTab==='detail'?cmpDetail:cmpBasic;
+    const cmpRows=cmpSrc.map(r=>({ label:r.label, cells:r.vals.map((v,i)=>({ v, weight: i===r.hi?800:600, color: r.delta?(v.startsWith('+')?'#06b281':(v.startsWith('-')?'#ec432c':'#1a1e23')):(i===r.hi?'#06b281':'#1a1e23') })) }));
+    const cmpIsChart=st.cmpTab==='trend'; const cmpIsTable=!cmpIsChart;
+    const indexBtnStyle=`background:${st.cmpIndex?'#e7f8f4':'#fff'};border:1px solid ${st.cmpIndex?'#06b281':'#e4e6ea'};color:${st.cmpIndex?'#18997d':'#63666c'};border-radius:8px;padding:6px 12px;font-size:12px;font-weight:700`;
+
+    // skeleton
+    const sk=this.SKEL[st.tab]||{};
+
+    return {
+      goHome:(e)=>{ e.preventDefault(); this.selectTab('market'); window.scrollTo({top:0,behavior:'smooth'}); },
+      navGroups,
+      gradeRegion, gapRegion, volRegion, dailyRegion, cmpRegion,
+      regionOpen:st.regionOpen, regionCols, regionLabelSel, regionSub,
+      regionClose:()=>this.setState({regionOpen:null}), regionStop:(e)=>e.stopPropagation(),
+      regionReset:()=>{ const f=st.regionOpen; if(!f)return; if(f==='grade')this.setState({gradeScope:[],gradeTier:1}); else this.setReg(f,{s:'전체',g:'전체'}); },
+      isMarket:st.tab==='market', isLeading:st.tab==='leading', isGrade:st.tab==='grade', isGap:st.tab==='gap', isVolume:st.tab==='volume',
+      isDaily:st.tab==='daily', isSub:st.tab==='subscription', isCompare:st.tab==='compare', isSkeleton:!!this.SKEL[st.tab],
+      dailySubs, dailyTradeType, dailyMetricHead, dailyRows,
+      subProjects, subDetail, subTypes, subTimeline,
+      cmpSlots, cmpTabs, cmpLegend, cmpCols, cmpRows, cmpIsChart, cmpIsTable, cmpRef:this.cmpRef, indexBtnStyle, toggleIndex:()=>this.setState(s=>({cmpIndex:!s.cmpIndex})),
+      // market
+      verdict, subCards, crumbs, mapRef:this.mapRef, trendRef:this.trendRef,
+      isNation, showTiles:!isNation, tiles, ranking, rankTitle, rankUnit:M.unit,
+      metricName:M.label, metricInfo:M.info, hotHint: M.hot==='high'?'(높을수록 뜨거움)':(M.hot==='up'?'(증가=뜨거움)':'(감소=뜨거움)'),
+      showSource: metric==='price', sourceToggle:[{label:'KB',k:'kb'},{label:'부동산원',k:'reb'}].map(s=>({label:s.label,style:st.source===s.k?segOn:segBase,onSelect:()=>this.setState({source:s.k})})),
+      showListType: metric==='listings', listTypeToggle:[{label:'매매',k:'sale'},{label:'전세',k:'jeonse'},{label:'월세',k:'wolse'}].map(s=>({label:s.label,style:st.listType===s.k?segOn:segBase,onSelect:()=>this.setState({listType:s.k})})),
+      trendTitle, trendSub, trendLegend, complexPanel,
+      // leading
+      leadRegionCols, leadRegionLabel, champions, leadReps,
+      // grade
+      gradeCrumbs, gradeLevelName:gLevelName, gradeLeaf, pyramid, tierPanel, gradeMatrix, gradeScopeStats,
+      // gap
+      gapPairs, gapRows,
+      // volume
+      volPeriods, surgeLevels, surgeLevelLabel, surgeUp, surgeDown, volTrendRef:this.volTrendRef,
+      shareOpen:st.shareOpen, toggleShareCard:()=>this.setState(s=>({shareOpen:!s.shareOpen})), shareRows,
+      // skeleton
+      skel:sk, skelRows:[1,2,3,4,5,6].map(()=>({})),
+    };
+  }
+}
+</script>
+</body>
+</html>
