@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import time
@@ -53,7 +54,18 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like 
 CLEANUP = "https://cleanup.seoul.go.kr/cleanup/bsnssttus/lscrMainIndx.do"
 PROXY = "https://urban.seoul.go.kr/proxy/proxy.jsp?"
 ARC = "http://98.33.2.225:6080/arcgis/rest/services/UPIS/20200526_WFS/MapServer"
-LAYER_CURRENT, LAYER_HISTORY = 64, 163
+# UQ120 이 구역 도형의 본진이다. UQ181(의제처리구역)은 DGM_NM 이 '주택재개발사업구역'
+# 처럼 사업유형 일반명인 도형이 많아 이름으로는 원리적으로 못 붙는다.
+#   실측(동작구): UQ120 121건(이름 정상) vs UQ181 46건(익명 다수) → 매칭 17→23건
+LAYER_ZONE, LAYER_CURRENT, LAYER_HISTORY = 12, 64, 163
+
+# SCLAS_CL — 개별 사업장이 아닌 상위 도형. 붙이면 지구 전체가 한 구역으로 그려진다.
+SKIP_SCLAS = {"BZ401", "BZ404"}  # 재정비촉진지구 / 존치관리구역
+
+# 같은 구역이 '노량진3'(정비구역·44,201㎡) 과 '노량진3구역'(재정비촉진구역·72,799㎡)
+# 으로 둘 다 있다. 촉진구역이 기반시설을 포함한 사업 실제 범위이고, UQ181 이 주던
+# 도형과 같은 것이라 기존 화면과 연속된다.
+SCLAS_PREFER = "BZ402"
 
 DISTRICTS = {
     "11110": "종로구", "11140": "중구", "11170": "용산구", "11200": "성동구",
@@ -174,12 +186,15 @@ def fetch_upis(sgg: str, layer: int, with_geom: bool) -> list[dict]:
         fmt = "geojson" if with_geom else "json"
         g = arc(f"/{layer}/query?objectIds={sel}&outFields={fields}"
                 f"&returnGeometry={'true' if with_geom else 'false'}&outSR=4326&f={fmt}")
+        # layer 를 들고 다녀야 한다 — 레이어가 다르면 OBJECTID 가 겹칠 수 있고,
+        # zone_id 가 충돌하면 뒤에 온 구역이 seen_ids 에서 조용히 버려진다.
         if with_geom:
             for ft in g.get("features", []):
-                out.append({"props": ft.get("properties", {}), "geom": ft.get("geometry")})
+                out.append({"layer": layer, "props": ft.get("properties", {}),
+                            "geom": ft.get("geometry")})
         else:
             for ft in g.get("features", []):
-                out.append({"props": ft.get("attributes", {}), "geom": None})
+                out.append({"layer": layer, "props": ft.get("attributes", {}), "geom": None})
         time.sleep(0.25)
     return out
 
@@ -215,10 +230,12 @@ AREA_CAP = {
 
 
 TRAIL = re.compile(
-    r"(?:\s*(?:주택정비형\s*재개발(?:사업|구역)?|도시정비형\s*재개발(?:사업|구역)?"
+    r"(?:\s*(?:재정비촉진구역|재정비촉진지구"
+    r"|주택정비형\s*재개발(?:사업|구역)?|도시정비형\s*재개발(?:사업|구역)?"
     r"|도시환경정비사업|주택환경정비사업|주거환경개선사업"
     r"|주택재개발정비사업|주택재건축정비사업|재개발정비사업|재건축정비사업"
     r"|가로주택정비사업|자율주택정비사업|소규모재건축정비사업|소규모주택정비사업"
+    r"|지역주택조합|지역주택"
     r"|정비사업조합|주택재개발사업|주택재건축사업|재개발사업|재건축사업"
     r"|조합설립추진위원회|추진위원회|주택정비형|도시정비형"
     r"|정비사업|정비구역|사업|조합))+\s*$")
@@ -256,6 +273,82 @@ def sim(a: str, b: str) -> float:
         ratio = min(len(na), len(nb)) / max(len(na), len(nb))
         return 0.92 if ratio >= 0.6 else 0.5 * ratio
     return SequenceMatcher(None, na, nb).ratio()
+
+
+# ── 지번 매칭 ──────────────────────────────────────────────────────────
+# 지역주택조합은 조합명과 도형명이 아예 다르다. '대방동 지역주택조합' ↔ '대방동 403-14 일원'.
+# 이름 유사도로는 영원히 못 붙지만 지번은 같으므로, 이름이 떨어지면 지번으로 붙인다.
+JIBUN = re.compile(r"([가-힣]{2,10}동)\s*(\d+)(?:-(\d+))?")
+
+
+def jibun_key(s: str) -> tuple[str, str, str] | None:
+    m = JIBUN.search(s or "")
+    return (m.group(1), m.group(2), m.group(3) or "") if m else None
+
+
+def jibun_same(a: str, b: str) -> bool:
+    """동 + 본번이 같으면 같은 자리로 본다. 부번은 한쪽이 없으면 눈감아 준다."""
+    ka, kb = jibun_key(a), jibun_key(b)
+    if not ka or not kb or ka[0] != kb[0] or ka[1] != kb[1]:
+        return False
+    return not ka[2] or not kb[2] or ka[2] == kb[2]
+
+
+# ── 지오코딩 (브이월드) ────────────────────────────────────────────────
+def load_env_key(name: str) -> str:
+    """환경변수 우선, 없으면 .env.local 에서 읽는다"""
+    v = os.environ.get(name, "")
+    if v:
+        return v
+    envf = ROOT / ".env.local"
+    if envf.exists():
+        for line in envf.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, val = line.split("=", 1)
+                if k.strip() == name:
+                    return val.strip().strip('"').strip("'")
+    return ""
+
+
+_geo_cache: dict[str, tuple[float, float] | None] = {}
+
+
+def geocode(gu: str, jibun: str, key: str) -> tuple[float, float] | None:
+    """지번 → (lon, lat). 키가 없거나 실패하면 None — 공간매칭만 건너뛴다."""
+    if not key or not jibun:
+        return None
+    addr = f"서울특별시 {gu} {jibun}"
+    if addr in _geo_cache:
+        return _geo_cache[addr]
+    q = urllib.parse.urlencode({
+        "service": "address", "request": "getcoord", "version": "2.0",
+        "crs": "epsg:4326", "address": addr, "format": "json",
+        "type": "parcel", "key": key})
+    pt = None
+    try:
+        raw = http("https://api.vworld.kr/req/address?" + q, "https://map.vworld.kr/", timeout=20)
+        d = json.loads(raw.decode("utf-8", "replace"))
+        if d.get("response", {}).get("status") == "OK":
+            p = d["response"]["result"]["point"]
+            pt = (float(p["x"]), float(p["y"]))
+    except Exception:
+        pt = None
+    _geo_cache[addr] = pt
+    time.sleep(0.12)
+    return pt
+
+
+def point_in_ring(pt: tuple[float, float], ring: list[list[float]]) -> bool:
+    x, y = pt
+    inside = False
+    n = len(ring)
+    for i in range(n):
+        x1, y1 = ring[i]
+        x2, y2 = ring[(i + 1) % n]
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+            inside = not inside
+    return inside
 
 
 # ── 폴리곤 유틸 ────────────────────────────────────────────────────────
@@ -346,6 +439,10 @@ def build_progress(label: str, on_track: bool, biz: str) -> dict:
 def run(sgg_list: list[str], report_only: bool) -> None:
     zones, report = [], {"districts": {}, "unmatched": [], "skipped": Counter()}
     seen_ids: set[str] = set()
+    vkey = load_env_key("VWORLD_API_KEY")
+    if not vkey:
+        print("VWORLD_API_KEY 없음 — 지번 공간매칭을 건너뛴다 (지역주택조합이 대량 누락된다)")
+    method_n: Counter = Counter()
 
     for sgg in sgg_list:
         gu = DISTRICTS[sgg]
@@ -355,15 +452,22 @@ def run(sgg_list: list[str], report_only: bool) -> None:
             print(f"[{gu}] 정보몽땅 실패: {type(e).__name__}: {e}", flush=True)
             continue
 
-        try:
-            polys = fetch_upis(sgg, LAYER_CURRENT, with_geom=True)
-        except Exception as e:
-            print(f"[{gu}] UPIS 실패: {type(e).__name__}: {e}", flush=True)
-            polys = []
+        polys = []
+        for layer in (LAYER_ZONE, LAYER_CURRENT):
+            try:
+                polys += fetch_upis(sgg, layer, with_geom=True)
+            except Exception as e:
+                print(f"[{gu}] UPIS layer {layer} 실패: {type(e).__name__}: {e}", flush=True)
 
         # 상위 지구 도형 제외 — 개별 사업장에 붙으면 안 된다
-        district_n = sum(1 for p in polys if is_district_level(p["props"].get("DGM_NM", "")))
-        polys = [p for p in polys if not is_district_level(p["props"].get("DGM_NM", ""))]
+        def _district(p: dict) -> bool:
+            return (p["props"].get("SCLAS_CL") in SKIP_SCLAS
+                    or is_district_level(p["props"].get("DGM_NM", "")))
+
+        district_n = sum(1 for p in polys if _district(p))
+        polys = [p for p in polys if not _district(p)]
+        # 같은 구역의 정비구역/촉진구역 중복 — 촉진구역을 먼저 보게 해 동점에서 이기게 한다
+        polys.sort(key=lambda p: p["props"].get("SCLAS_CL") != SCLAS_PREFER)
 
         by_code: dict[str, list[dict]] = {}
         for p in polys:
@@ -382,7 +486,7 @@ def run(sgg_list: list[str], report_only: bool) -> None:
                 continue
 
             # 1순위 — 코드 일치 + 이름 유사도 통과
-            best, score = None, 0.0
+            best, score, method = None, 0.0, "code"
             for p in by_code.get(row["wtnnc_sn"] or "", []):
                 s = sim(row["name"], p["props"].get("DGM_NM", ""))
                 if s > score:
@@ -397,6 +501,26 @@ def run(sgg_list: list[str], report_only: bool) -> None:
                         best, score = p, s
                 if score < 0.72:
                     best = None
+                else:
+                    method = "name"
+
+            # 3순위 — 지번. UQ120 도형 이름은 '사당동 155-4' 처럼 지번 그 자체인 경우가 많다.
+            if best is None:
+                cands = [p for p in polys
+                         if jibun_same(row["jibun"], p["props"].get("DGM_NM", ""))]
+                if len(cands) == 1:  # 둘 이상이면 어느 쪽인지 모른다 — 공간매칭에 넘긴다
+                    best, score, method = cands[0], 0.0, "jibun"
+
+            # 4순위 — 지번 좌표가 도형 안에 떨어지는가. 조합명과 도형명이 아예 다른
+            #          지역주택조합·가로주택은 이 경로로만 붙는다.
+            if best is None and vkey:
+                pt = geocode(gu, row["jibun"], vkey)
+                if pt:
+                    hits = [p for p in polys if point_in_ring(pt, ring_of(p["geom"]))]
+                    if hits:
+                        # 겹치면 가장 작은 도형 — 상위 구역이 아니라 개별 사업장이다
+                        best = min(hits, key=lambda p: p["props"].get("DGM_AR") or 9e9)
+                        score, method = 0.0, "spatial"
 
             # 면적 상한 — 유형에 비해 과도하게 큰 도형은 상위 구역을 잘못 집은 것
             if best is not None:
@@ -418,11 +542,12 @@ def run(sgg_list: list[str], report_only: bool) -> None:
                 continue
 
             props = best["props"]
-            zone_id = f"seoul-{sgg}-{props.get('OBJECTID')}"
+            zone_id = f"seoul-{sgg}-{best['layer']}-{props.get('OBJECTID')}"
             if zone_id in seen_ids:
                 continue
             seen_ids.add(zone_id)
             matched += 1
+            method_n[method] += 1
 
             zones.append({
                 "zone_id": zone_id,
@@ -450,6 +575,7 @@ def run(sgg_list: list[str], report_only: bool) -> None:
                     "upis_name": props.get("DGM_NM"),
                     "upis_wtnnc_sn": props.get("WTNNC_SN"),
                     "match_score": round(score, 3),
+                    "match_method": method,
                 },
             })
 
@@ -463,9 +589,11 @@ def run(sgg_list: list[str], report_only: bool) -> None:
     print(f"총 구역: {len(zones)}건")
     print("사업유형:", Counter(z["biz_type"] for z in zones).most_common())
     print("현재단계:", Counter(z["progress"]["current_status"]["label"] for z in zones).most_common(10))
+    print("매칭경로:", method_n.most_common())
     print(f"미매칭(폴리곤 없음): {len(report['unmatched'])}건")
     print("제외:", report["skipped"].most_common(8))
 
+    report["match_method"] = dict(method_n)
     report["skipped"] = dict(report["skipped"])
     REPORT.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"리포트 → {REPORT}")
@@ -474,9 +602,18 @@ def run(sgg_list: list[str], report_only: bool) -> None:
         print("(--report-only: zones.json 미기록)")
         return
 
+    # 일부 자치구만 돌렸으면 나머지는 기존 파일에서 살린다.
+    # 그냥 덮어쓰면 --sgg 한 번에 서울 나머지가 통째로 사라진다.
+    if len(sgg_list) < len(DISTRICTS) and OUT.exists():
+        touched = {f"seoul-{s}-" for s in sgg_list}
+        kept = [z for z in json.loads(OUT.read_text(encoding="utf-8"))
+                if not any(z["zone_id"].startswith(t) for t in touched)]
+        print(f"부분 실행 — 기존 {len(kept)}건 유지 + 신규 {len(zones)}건")
+        zones = kept + zones
+
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(zones, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"zones.json → {OUT} ({OUT.stat().st_size/1024:.0f} KB)")
+    print(f"zones.json → {OUT} ({OUT.stat().st_size/1024:.0f} KB · 총 {len(zones)}건)")
 
 
 if __name__ == "__main__":
