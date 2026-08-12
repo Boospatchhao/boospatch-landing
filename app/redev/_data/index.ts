@@ -25,6 +25,9 @@ const REAL_ZONES: Zone[] = isReal
 
 export const ZONE_SOURCE: 'real' | 'mock' = isReal ? 'real' : 'mock';
 
+/** 단계 전환 소요기간은 클라이언트도 읽으므로 잎 모듈에 있다 */
+export { STAGE_DURATIONS, todayYYMMDD } from './durations';
+
 /** list_meta(최근 실거래·대지평당가)는 trades.json 에서 파생한다 — 수집 시점에 따라 달라지므로 런타임 계산 */
 let enriched: Zone[] | null = null;
 

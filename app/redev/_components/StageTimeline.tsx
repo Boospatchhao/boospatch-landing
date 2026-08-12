@@ -2,6 +2,7 @@
 
 import { STAGE_TRACK, COPY } from '../_lib/constants';
 import { buildTimeline } from '../_lib/stage';
+import { STAGE_DURATIONS, todayYYMMDD } from '../_data/durations';
 import type { BizType } from '../_lib/constants';
 import type { ZoneProgress } from '../_lib/types';
 
@@ -21,7 +22,11 @@ export default function StageTimeline({
   bizType, progress, color, rightsBaseDate, transferRestricted,
 }: Props) {
   const track = STAGE_TRACK[bizType];
-  const { steps, summary } = buildTimeline(track, progress, { rightsBaseDate });
+  const { steps, summary } = buildTimeline(track, progress, {
+    rightsBaseDate,
+    today: todayYYMMDD(),
+    durations: STAGE_DURATIONS.transitions[bizType] ?? null,
+  });
 
   const dotStyle = (dot: string, isCurrent: boolean): React.CSSProperties => {
     if (dot === 'done') {
@@ -84,6 +89,11 @@ export default function StageTimeline({
               </div>
               {t.gapText && (
                 <div className="num" style={{ fontSize: 13, color: 'var(--fg-4)', marginTop: 6 }}>{t.gapText}</div>
+              )}
+              {t.pace && (
+                <div className="num" style={{
+                  fontSize: 13, color: 'var(--fg-3)', marginTop: 6,
+                }}>{t.pace}</div>
               )}
               {t.caption && (
                 <div className="num" style={{

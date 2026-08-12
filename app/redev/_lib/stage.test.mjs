@@ -98,6 +98,53 @@ test('권리산정기준일 캡션과 2년 이상 경과 표기', () => {
   assert.equal(steps[1].gapText, '2년 1개월 소요');
 });
 
+/* ── 페이스: 현재 단계 경과 + 서울 중앙값 ──────────────────────────────── */
+const JAEGAEBAL = ['정비구역지정','추진위승인','조합설립인가','사업시행인가','관리처분인가','착공'];
+const DUR = {
+  '조합설립인가→사업시행인가': { n: 95, median: 43, mean: 66, p25: 23, p75: 100 },
+  '사업시행인가→관리처분인가': { n: 84, median: 24, mean: 39, p25: 11, p75: 48 },
+  '정비구역지정→추진위승인':   { n: 8,  median: 8,  mean: 73, p25: 4,  p75: 70 },
+};
+const atStage = (label, date) => ({
+  completed: [{ stage: label, date }],
+  current_status: { label, date },
+});
+
+test('페이스 — current 노드에만 경과와 서울 중앙값이 함께 붙는다', () => {
+  const { steps } = buildTimeline(JAEGAEBAL, atStage('조합설립인가', '25.02.10'), {
+    today: '26.08.12', durations: DUR,
+  });
+  assert.equal(steps[2].pace, '1년 6개월째 진행 중 · 서울 중앙값 43개월');
+  assert.ok(steps.filter((s) => s.pace).length === 1, 'current 외에는 붙지 않는다');
+});
+
+test('페이스 — 통계가 없는 유형(신통·모아 등)은 경과만 말한다', () => {
+  const { steps } = buildTimeline(JAEGAEBAL, atStage('조합설립인가', '25.02.10'), {
+    today: '26.08.12', durations: null,
+  });
+  assert.equal(steps[2].pace, '1년 6개월째 진행 중');
+});
+
+test('페이스 — 표본이 얇은 전환은 중앙값을 말하지 않는다', () => {
+  const { steps } = buildTimeline(JAEGAEBAL, atStage('정비구역지정', '25.02.10'), {
+    today: '26.08.12', durations: DUR,   // n=8 < PACE_MIN_SAMPLES(20)
+  });
+  assert.equal(steps[0].pace, '1년 6개월째 진행 중', '중앙값 8개월은 표본 부족으로 빠진다');
+});
+
+test('페이스 — 마지막 노드와 트랙 밖 상태에는 붙지 않는다', () => {
+  const last = buildTimeline(JAEGAEBAL, atStage('착공', '25.02.10'), {
+    today: '26.08.12', durations: DUR,
+  });
+  assert.equal(last.steps[5].pace, '1년 6개월째 진행 중', '다음 전환이 없어 중앙값은 없다');
+
+  const off = buildTimeline(JAEGAEBAL, {
+    completed: [{ stage: '정비구역지정', date: '20.01.01' }],
+    current_status: { label: '시공사선정', date: '25.02.10' },
+  }, { today: '26.08.12', durations: DUR });
+  assert.ok(off.steps.every((s) => !s.pace), '트랙 밖 상태는 비교할 전환이 없다');
+});
+
 /* ── 실제 인가 일자가 채워진 노드 (서울 열린데이터 이력 연동 후 케이스) ──── */
 test('실제 일자 있는 노드 — done/current 에 날짜가 그대로 실린다', () => {
   const JAEGAEBAL = ['정비구역지정','추진위승인','조합설립인가','사업시행인가','관리처분인가','착공'];
