@@ -1,0 +1,15 @@
+:root{
+/* Tailwind default radius scale */
+--radius-none:0;--radius-sm:2px;--radius-md:6px;--radius-lg:8px;--radius-xl:12px;--radius-2xl:16px;--radius-3xl:24px;--radius-4xl:32px;--radius-full:9999px;
+/* Large surfaces (card, dialog) use --radius-surface */
+--radius-surface:16px;
+/* Subtle layered shadows, shadcn-level */
+--shadow-sm:0 1px 2px 0 rgb(0 0 0 / .05);
+--shadow-md:0 1px 3px 0 rgb(0 0 0 / .07),0 1px 2px -1px rgb(0 0 0 / .07);
+--shadow-lg:0 4px 6px -1px rgb(0 0 0 / .08),0 2px 4px -2px rgb(0 0 0 / .08);
+--shadow-xl:0 10px 15px -3px rgb(0 0 0 / .1),0 4px 6px -4px rgb(0 0 0 / .08);
+/* Focus ring: ring token at 50% opacity */
+--focus-ring:0 0 0 3px color-mix(in srgb,var(--ring) 50%,transparent);
+/* Nova density: tight spacing scale */
+--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-8:32px;
+}

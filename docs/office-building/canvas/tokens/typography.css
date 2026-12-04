@@ -1,0 +1,18 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&family=Sora:wght@400;600&display=swap');
+:root{
+--font-sans:'Pretendard Variable','Pretendard',-apple-system,'Apple SD Gothic Neo',sans-serif;
+--font-serif:Georgia,serif;
+--font-mono:'Pretendard Variable','Pretendard',ui-monospace,monospace;
+--heading-weight:500;
+/* Tailwind default scale */
+--text-xs:12px;--text-sm:14px;--text-base:16px;--text-lg:18px;--text-xl:20px;
+--text-2xl:24px;--text-3xl:30px;--text-4xl:36px;--text-5xl:48px;--text-6xl:60px;
+--leading-xs:16px;--leading-sm:20px;--leading-base:24px;--leading-lg:28px;--leading-xl:28px;
+--leading-2xl:32px;--leading-3xl:36px;--leading-4xl:40px;--leading-5xl:48px;--leading-6xl:60px;
+}
+body{font-family:var(--font-sans);color:var(--foreground);background:var(--background)}
+h1,h2,h3,h4,h5,h6{font-weight:var(--heading-weight)}
+code,pre,kbd{font-family:var(--font-mono)}
+a{color:var(--accent-foreground)}
+a:hover{color:var(--foreground)}
+.dark a{color:#6fcbb3}
