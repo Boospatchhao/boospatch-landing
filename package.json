@@ -9,7 +9,9 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test:redev": "node --test app/redev/_lib/*.test.mjs",
-    "check:redev": "node scripts/redev/check_copy.mjs"
+    "check:redev": "node scripts/redev/check_copy.mjs",
+    "test:office": "node --test app/office/_lib/*.test.mjs app/office/_data/*.test.mjs && python -m scripts.office.selftest",
+    "check:office": "node scripts/office/check_copy.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.91.0",

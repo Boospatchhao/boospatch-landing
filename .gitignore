@@ -56,3 +56,6 @@ __pycache__/
 
 # 외부 API 응답 로컬 캐시 (재수집 가능)
 /.cache/
+
+# 오피스/건물 지도 DB — 수집기(scripts/office)로 다시 만들 수 있고, 제보·요청은 런타임 데이터
+data/office/
