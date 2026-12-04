@@ -164,8 +164,11 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
   useEffect(() => {
     if (!detail || !mapReady || movedFor.current === detail.id) return;
     movedFor.current = detail.id;
-    mapRef.current?.moveTo(detail.lat, detail.lng, ZOOM.dongToParcel);
-  }, [detail, mapReady]);
+    // 모바일은 아래 시트가 지도를 가린다. 건물이 보이는 영역 가운데에 오도록 중심을 남쪽으로 내린다
+    const mPerPx = (156_543.03 * Math.cos((detail.lat * Math.PI) / 180)) / 2 ** ZOOM.dongToParcel;
+    const shiftLat = wide ? 0 : ((PEEK - 110) / 2) * mPerPx / 111_000;
+    mapRef.current?.moveTo(detail.lat - shiftLat, detail.lng, ZOOM.dongToParcel);
+  }, [detail, mapReady, wide]);
   useEffect(() => { if (buildingId == null) movedFor.current = null; }, [buildingId]);
 
   const selectedPin: Pin | null = useMemo(() => (detail && detail.lastDeal ? {

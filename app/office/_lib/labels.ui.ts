@@ -60,6 +60,7 @@ export const UI = {
     rentSubSurvey: (month: string) => `건물 전체 · ${month} 조사`,
     rentSubNearby: '건물 전체 · 주변 평균',
     rentSubNone: '이 동네 조사 전',
+    rentSubPartial: '일부 층만 조사했어요',
     lineYield: (pct: string) => ['지금 임대료로 계산하면 연 ', pct, '예요'] as const,
     lineNearby: '이 건물은 아직 조사 전이에요. 주변 조사값으로 계산했어요',
     lineNone: '이 동네는 아직 조사 전이에요',

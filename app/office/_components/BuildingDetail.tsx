@@ -107,6 +107,7 @@ function Summary({ d, size }: { d: Detail; size: 'lg' | 'xl' }) {
   const r = d.rent;
   const y = r.state === 'own' ? pct(surfaceYield(d)) : null;
   const rentSub = r.state === 'none' ? UI.detail.rentSubNone
+    : r.monthlyIncome == null ? UI.detail.rentSubPartial
     : r.state === 'nearby' ? UI.detail.rentSubNearby
       : UI.detail.rentSubSurvey(monthText(r.lastSurveyDate) ?? '');
   return (
