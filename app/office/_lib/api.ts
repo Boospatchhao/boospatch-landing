@@ -1,0 +1,58 @@
+'use client';
+/* /api/office 호출. 같은 요청의 응답은 메모리에 잠깐 캐시한다 (기획서 8-5) */
+import { MAP } from './constants.ts';
+import { serializeFilter, type OfficeFilter } from './filters.ts';
+import { deviceId } from '@/app/redev/_lib/device';
+import type { AreaItem, AreaSummary, BuildingDetail, ListResponse, PinsResponse, SearchItem } from './types.ts';
+
+export interface Bbox { swLat: number; swLng: number; neLat: number; neLng: number }
+/** 범위를 조금 거칠게 맞춰 같은 화면의 재조회가 캐시에 걸리게 한다 */
+export const bboxParam = (b: Bbox) => [b.swLng, b.swLat, b.neLng, b.neLat].map((v) => v.toFixed(4)).join(',');
+
+const cache = new Map<string, Promise<unknown>>();
+async function get<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const hit = cache.get(url);
+  if (hit) return hit as Promise<T>;
+  const p = fetch(url, { signal }).then((r) => {
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json() as Promise<T>;
+  });
+  cache.set(url, p);
+  p.catch(() => cache.delete(url));
+  if (cache.size > MAP.cacheSize) cache.delete(cache.keys().next().value as string);
+  return p;
+}
+export const clearApiCache = () => cache.clear();
+
+const withFilter = (f: OfficeFilter, extra: Record<string, string>) => {
+  const sp = serializeFilter(f);
+  for (const [k, v] of Object.entries(extra)) sp.set(k, v);
+  return sp.toString();
+};
+
+export const api = {
+  areas: (level: 'gu' | 'dong', b: Bbox | null, s?: AbortSignal) =>
+    get<{ outOfService: boolean; areas: AreaItem[] }>(`/api/office/areas?level=${level}${b ? `&bbox=${bboxParam(b)}` : ''}`, s),
+  summary: (lat: number, lng: number, level: string, s?: AbortSignal) =>
+    get<AreaSummary>(`/api/office/areas/summary?lat=${lat.toFixed(4)}&lng=${lng.toFixed(4)}&level=${level}`, s),
+  pins: (b: Bbox, f: OfficeFilter, s?: AbortSignal) => get<PinsResponse>(`/api/office/buildings/pins?${withFilter(f, { bbox: bboxParam(b) })}`, s),
+  list: (b: Bbox, f: OfficeFilter, cursor: string | null, s?: AbortSignal) =>
+    get<ListResponse>(`/api/office/buildings?${withFilter(f, { bbox: bboxParam(b), ...(cursor ? { cursor } : {}) })}`, s),
+  count: (f: OfficeFilter, s?: AbortSignal) => get<{ count: number }>(`/api/office/buildings/count?${withFilter(f, {})}`, s),
+  detail: (id: number, s?: AbortSignal) => get<BuildingDetail>(`/api/office/buildings/${id}`, s),
+  search: (q: string, s?: AbortSignal) => get<{ items: SearchItem[]; partial?: boolean }>(`/api/office/search?q=${encodeURIComponent(q)}`, s),
+
+  async rentReport(id: number, body: { floor: string; deposit: number | null; rent: number; fee: number | null; contractYm: string | null }) {
+    const r = await fetch(`/api/office/buildings/${id}/rent-reports`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, deviceId: deviceId() }),
+    });
+    return { ok: r.ok, status: r.status, body: (await r.json().catch(() => ({}))) as { field?: string } };
+  },
+  async surveyRequest(dongCode: string) {
+    const r = await fetch('/api/office/survey-requests', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dongCode, deviceId: deviceId() }),
+    });
+    cache.clear();
+    return { ok: r.ok, status: r.status };
+  },
+};

@@ -1,0 +1,116 @@
+/* ==========================================================================
+   필터와 지도 상태 ↔ URL 쿼리 (기획서 3-3, 8-1)
+   필터 조건은 URL 이 단일 출처다. 기본값은 쿼리에 쓰지 않는다 — 초기화하면 URL 이 깨끗하다.
+   ========================================================================== */
+import { AGE_OPTIONS, FILTER_RANGE, KINDS, SEOUL_GU, ZONING_OPTIONS, type Kind } from './constants.ts';
+
+export type RoadClass = 'main' | 'back';
+export interface OfficeFilter {
+  gu: string[];                 // 구 코드
+  kinds: Kind[];
+  price: [number, number];      // 억
+  land: [number, number];       // 평
+  age: number | null;           // 10 | 20 | 30 년 이내, null = 상관없음
+  road: RoadClass[];
+  zoning: string[];             // ZONING_OPTIONS.key
+}
+
+export const DEFAULT_FILTER: OfficeFilter = {
+  gu: [], kinds: [],
+  price: [FILTER_RANGE.price.min, FILTER_RANGE.price.max],
+  land: [FILTER_RANGE.land.min, FILTER_RANGE.land.max],
+  age: null, road: [], zoning: [],
+};
+
+export const cloneFilter = (f: OfficeFilter): OfficeFilter => ({
+  gu: [...f.gu], kinds: [...f.kinds], price: [...f.price], land: [...f.land], age: f.age, road: [...f.road], zoning: [...f.zoning],
+});
+
+const list = (v: string | null) => (v ? v.split(',').filter(Boolean) : []);
+const inSet = <T extends string>(xs: string[], allowed: readonly T[]) => xs.filter((x): x is T => (allowed as readonly string[]).includes(x));
+
+function parseRange(v: string | null, def: { min: number; max: number }): [number, number] {
+  if (!v) return [def.min, def.max];
+  const [a, b] = v.split('-').map(Number);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return [def.min, def.max];
+  const lo = Math.min(Math.max(def.min, a), def.max);
+  const hi = Math.min(Math.max(def.min, b), def.max);
+  return lo <= hi ? [lo, hi] : [hi, lo];
+}
+
+export function parseFilter(sp: URLSearchParams): OfficeFilter {
+  const age = Number(sp.get('age'));
+  return {
+    gu: inSet(list(sp.get('gu')), SEOUL_GU.map((g) => g.code)),
+    kinds: inSet(list(sp.get('kind')), KINDS),
+    price: parseRange(sp.get('price'), FILTER_RANGE.price),
+    land: parseRange(sp.get('land'), FILTER_RANGE.land),
+    age: (AGE_OPTIONS as readonly number[]).includes(age) ? age : null,
+    road: inSet(list(sp.get('road')), ['main', 'back'] as const),
+    zoning: inSet(list(sp.get('zone')), ZONING_OPTIONS.map((z) => z.key)),
+  };
+}
+
+const isFullRange = (r: [number, number], def: { min: number; max: number }) => r[0] <= def.min && r[1] >= def.max;
+
+/** 필터만 쿼리로. 기본값은 쓰지 않는다 */
+export function serializeFilter(f: OfficeFilter, into: URLSearchParams = new URLSearchParams()): URLSearchParams {
+  for (const k of ['gu', 'kind', 'price', 'land', 'age', 'road', 'zone']) into.delete(k);
+  if (f.gu.length) into.set('gu', f.gu.join(','));
+  if (f.kinds.length) into.set('kind', f.kinds.join(','));
+  if (!isFullRange(f.price, FILTER_RANGE.price)) into.set('price', `${f.price[0]}-${f.price[1]}`);
+  if (!isFullRange(f.land, FILTER_RANGE.land)) into.set('land', `${f.land[0]}-${f.land[1]}`);
+  if (f.age != null) into.set('age', String(f.age));
+  if (f.road.length) into.set('road', f.road.join(','));
+  if (f.zoning.length) into.set('zone', f.zoning.join(','));
+  return into;
+}
+
+/** 적용된 조건 수 (필터 버튼 배지) */
+export function filterCount(f: OfficeFilter): number {
+  return (f.gu.length ? 1 : 0) + (f.kinds.length ? 1 : 0) + (isFullRange(f.price, FILTER_RANGE.price) ? 0 : 1)
+    + (isFullRange(f.land, FILTER_RANGE.land) ? 0 : 1) + (f.age != null ? 1 : 0) + (f.road.length ? 1 : 0) + (f.zoning.length ? 1 : 0);
+}
+
+/** '30억 ~ 100억', 최댓값이면 '30억 이상', 전체면 '전체' */
+export function rangeLabel(r: [number, number], def: { min: number; max: number }, unit: string): string {
+  if (isFullRange(r, def)) return '전체';
+  if (r[1] >= def.max) return `${r[0]}${unit} 이상`;
+  if (r[0] <= def.min) return `${r[1]}${unit} 이하`;
+  return `${r[0]}${unit} ~ ${r[1]}${unit}`;
+}
+
+/** 지도 상태 */
+export interface MapView { lat: number; lng: number; zoom: number }
+export function parseView(sp: URLSearchParams): MapView | null {
+  const lat = Number(sp.get('lat')), lng = Number(sp.get('lng')), zoom = Number(sp.get('z'));
+  if (!sp.get('lat') || !sp.get('lng') || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (lat < 30 || lat > 45 || lng < 120 || lng > 135) return null;
+  return { lat, lng, zoom: Number.isFinite(zoom) && zoom >= 6 && zoom <= 21 ? Math.round(zoom) : 17 };
+}
+export function serializeView(v: MapView, into: URLSearchParams): URLSearchParams {
+  into.set('lat', v.lat.toFixed(5));
+  into.set('lng', v.lng.toFixed(5));
+  into.set('z', String(v.zoom));
+  return into;
+}
+
+/** 표시 옵션: 총액/단가, 레이어 칩 (기본 둘 다 켜짐) */
+export interface DisplayOpts { unit: 'total' | 'ppy'; deals: boolean; rent: boolean }
+export function parseDisplay(sp: URLSearchParams): DisplayOpts {
+  return { unit: sp.get('unit') === 'ppy' ? 'ppy' : 'total', deals: sp.get('tx') !== '0', rent: sp.get('rent') !== '0' };
+}
+export function serializeDisplay(d: DisplayOpts, into: URLSearchParams): URLSearchParams {
+  for (const k of ['unit', 'tx', 'rent']) into.delete(k);
+  if (d.unit === 'ppy') into.set('unit', 'ppy');
+  if (!d.deals) into.set('tx', '0');
+  if (!d.rent) into.set('rent', '0');
+  return into;
+}
+
+/** 건물 고유 주소 */
+export const buildingPath = (id: number | null) => (id == null ? '/office' : `/office/b/${id}`);
+export function buildingIdOf(pathname: string): number | null {
+  const m = /^\/office\/b\/(\d+)\/?$/.exec(pathname);
+  return m ? Number(m[1]) : null;
+}
