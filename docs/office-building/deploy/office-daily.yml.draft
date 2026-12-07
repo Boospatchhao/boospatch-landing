@@ -1,0 +1,47 @@
+# 오피스/건물 매일 수집 — GitHub Actions 예약 실행 초안 (다음 작업 [4], 아직 켜지 않음)
+# 켜는 법: 이 파일을 .github/workflows/office-daily.yml 로 옮기고, 저장소 Secrets 에 아래 키를 넣는다.
+#   예약 실행(schedule)은 기본 브랜치(main)에서만 돈다. main 에 올리기 전까지는 돌지 않는다.
+# Secrets: SUPABASE_DB_URL, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
+#          RTMS_API_KEY, BLDRGST_API_KEY, DATA_GO_KR_KEY, VWORLD_API_KEY, SEOUL_OPENAPI_KEY, KAKAO_REST_API_KEY, R_ONE_API_KEY
+# 옮긴 뒤 이 PC 의 Windows 예약 작업 Boospatch_Office_Daily 는 끈다:
+#   Disable-ScheduledTask -TaskName Boospatch_Office_Daily
+name: office-daily
+on:
+  schedule:
+    - cron: "0 19 * * *"        # 매일 04:00 KST (UTC 19:00)
+  workflow_dispatch: {}
+concurrency: { group: office-daily, cancel-in-progress: false }
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pyshp shapely pyproj "psycopg[binary]"
+      # 공공 API 원본 캐시(raw.db, 약 670MB). 같은 호출을 다시 하지 않게 Actions 캐시로 이어 쓴다
+      - uses: actions/cache@v4
+        with:
+          path: data/office/raw.db
+          key: office-raw-${{ github.run_id }}
+          restore-keys: office-raw-
+      # Supabase → 작업용 SQLite 로 내려받고, 수집·계산 뒤 바뀐 표만 다시 올린다
+      # (수집기는 지금 SQLite 를 쓴다. 옮기는 단계에서 pull/push 스크립트를 만든다)
+      - run: python -m scripts.office.deploy.sync --pull
+        env: { SUPABASE_DB_URL: "${{ secrets.SUPABASE_DB_URL }}" }
+      - run: python -u -m scripts.office.run_daily
+        env:
+          RTMS_API_KEY: ${{ secrets.RTMS_API_KEY }}
+          BLDRGST_API_KEY: ${{ secrets.BLDRGST_API_KEY }}
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          VWORLD_API_KEY: ${{ secrets.VWORLD_API_KEY }}
+          SEOUL_OPENAPI_KEY: ${{ secrets.SEOUL_OPENAPI_KEY }}
+          KAKAO_REST_API_KEY: ${{ secrets.KAKAO_REST_API_KEY }}
+          R_ONE_API_KEY: ${{ secrets.R_ONE_API_KEY }}
+      - run: python -m scripts.office.deploy.sync --push
+        if: always()
+        env: { SUPABASE_DB_URL: "${{ secrets.SUPABASE_DB_URL }}" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: office-daily-log, path: data/office/logs/, retention-days: 30 }

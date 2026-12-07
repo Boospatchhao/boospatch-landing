@@ -381,3 +381,9 @@ npm run test:office && npm run check:office && npm run typecheck && npm run buil
 - 확인: 1440·768·390·360 × (상권 선택 카드, 격자 선택 카드) 세로로 깨진 글 0곳 (`check_wrap.mjs` 에 두 화면 추가). 테스트 79건
 - 캡처: `shots/pop-trade/w{1440,768,390,360}-pop-dong.jpg`, `-pop-cell.jpg`, 실데이터 `real-w1440-dong.jpg`, `real-w1440-parcel.jpg`, `real-only.jpg`
 
+## 배포 준비 (다음 작업 [4]) — 계획까지, 2026-12-07
+
+- 계획 `deploy/plan.md`, 스키마 `deploy/schema.sql`(Supabase Postgres + PostGIS, 스키마 `office`, 모든 표 RLS 켜고 정책 없음), 옮기기 스크립트 `scripts/office/deploy/migrate_to_supabase.py`(지금은 `--plan` 만), Actions 초안 `deploy/office-daily.yml.draft`(켜지 않음)
+- 예상 용량: DB 약 135MB, 1년에 +84MB. 생활인구는 시각 24개를 배열 한 행으로 옮겨 `living_grid_w` 226만 행 → 5만 행(약 21MB). 시각마다 한 행이면 이 표만 약 280MB
+- 필요한 키: `SUPABASE_DB_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_URL` (env 에 없음, 요청). 배포는 하지 않았어요
+
