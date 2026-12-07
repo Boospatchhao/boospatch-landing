@@ -33,6 +33,14 @@ test('이름이 바뀐 증권사는 옛 이름도 지금 이름으로', () => {
   assert.equal(k('DB금융투자 강남센터', SEC).brand, 'DB증권');
   assert.equal(k('미래에셋대우 강남WM', SEC).brand, '미래에셋증권');
 });
+test('외국은행 지점도 은행 (대표 요청 2026-12-07): 사전 이름, 없으면 카카오 외국은행 분류로', () => {
+  assert.deepEqual(k('미즈호은행 서울지점', `${BANK} > 외국은행`), { kind: 'bank', brand: '미즈호은행', composite: false });
+  assert.deepEqual(k('HSBC 서울지점', `${BANK} > 외국은행`), { kind: 'bank', brand: 'HSBC', composite: false });
+  assert.deepEqual(k('오스트레일리아커먼웰스은행 서울지점', `${BANK} > 외국은행`), { kind: 'bank', brand: '오스트레일리아커먼웰스은행', composite: false });
+  assert.equal(k('미쓰비시UFJ은행 ATM', `${BANK} > 외국은행`), null);
+  assert.deepEqual(k('크레디아그리콜 아시아증권 서울지점', SEC), { kind: 'securities', brand: '아시아증권', composite: false });
+  assert.equal(k('크레디아그리콜 코퍼레이트 앤 인베스트먼트뱅크 서울지점', `${BANK} > 외국은행`).kind, 'bank');
+});
 test('사전에 없는 증권사는 이름의 …증권 낱말로, 증권사가 아닌 곳은 뺀다', () => {
   assert.deepEqual(k('나틱시스증권 서울지점', SEC), { kind: 'securities', brand: '나틱시스증권', composite: false });
   assert.equal(k('한국증권금융 본사', SEC), null);
@@ -47,7 +55,7 @@ test('ATM, 자동화, 365, 무인, 금융이 아닌 곳은 뺀다', () => {
   assert.equal(k('증권맨 포차', '음식점 > 술집'), null);
   assert.equal(k('삼성선물', SEC), null);
   assert.equal(k('케이원투자자문', SEC), null);
-  assert.equal(k('미즈호은행 서울지점', `${BANK} > 외국은행`), null);   // 시중·지방·특수은행만
+
 });
 test('은행·증권 복합점포는 증권사로 세고 복합 표시', () => {
   assert.deepEqual(k('신한PWM 강남센터', `${BANK} > 신한은행`), { kind: 'securities', brand: '신한투자증권', composite: true });

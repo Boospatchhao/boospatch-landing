@@ -1,7 +1,7 @@
 /* ==========================================================================
    주변 금융 지점 정리 (기획서 12-6, 13-5). 카카오 로컬 API 응답을 받아 걸러내는 순수 함수.
      · 찾기: 카테고리 BK9 + 키워드 (증권, 투자증권, 금융투자, WM, PB, 저축은행, 새마을금고, 신협, 농협, 수협, 축협)
-     · 구분: 카카오 카테고리 이름은 '금융'인지만 보고, 은행 / 증권사 / 저축은행 / 상호금융은 이름 사전으로 정한다
+     · 구분: 카카오 카테고리 이름은 '금융'인지만 보고, 은행(외국은행 지점 포함) / 증권사 / 저축은행 / 상호금융은 이름 사전으로 정한다
      · ATM, 자동화, 365, 무인 이 들어간 곳은 뺀다. 같은 장소 id 는 한 번만. 은행·증권 복합점포는 증권사 + '복합'
    ========================================================================== */
 
@@ -31,6 +31,7 @@ export interface FinanceDictionary {
   rules: { kind: BranchKind; brand: string; match: string[] }[];
   keywords: string[];
   securitiesFallback?: boolean;   // 사전에 없는 '…증권' 은 그 낱말을 브랜드로 증권사에 넣는다
+  foreignBankCategory?: string;   // 사전에 없는 외국은행: 카카오 카테고리에 이 마디가 있으면 은행
 }
 
 /** 장소 하나를 구분한다 (기획서 13-5). 카테고리 이름은 '금융'인지만 보고, 구분은 이름 사전으로 정한다. 맞는 게 없으면 null */
@@ -43,8 +44,19 @@ export function classify(p: KakaoPlace, dict: FinanceDictionary): { kind: Branch
   if (cb) return { kind: 'securities', brand: cb.brand, composite: true };
   const hit = dict.rules.find((r) => has(r.match));
   if (!hit) {
-    const word = dict.securitiesFallback ? name.split(/\s+/).find((w) => /증권$/.test(w) && w.length > 2) : undefined;
-    return word ? { kind: 'securities', brand: word, composite: false } : null;
+    const words = name.split(/\s+/);
+    const sec = dict.securitiesFallback ? words.find((w) => /증권$/.test(w) && w.length > 2) : undefined;
+    if (sec) return { kind: 'securities', brand: sec, composite: false };
+    // 외국은행 지점 (대표 요청 2026-12-07): 사전에 없어도 카카오가 외국은행으로 분류했으면 은행으로 센다
+    if (dict.foreignBankCategory && (p.category_name ?? '').split('>').map((x) => x.trim()).includes(dict.foreignBankCategory)) {
+      return { kind: 'bank', brand: words.find((w) => /은행$/.test(w)) ?? words[0], composite: false };
+    }
+    return null;
+  }
+  // 은행 이름이 맞았어도 이름에 '은행'은 없고 '…증권'이 있으면 그 회사의 증권 법인이다 (예: 크레디아그리콜 아시아증권)
+  if (hit.kind === 'bank' && !name.includes('은행')) {
+    const sec = name.split(' ').find((w) => w.endsWith('증권') && w.length > 2);
+    if (sec) return { kind: 'securities', brand: sec, composite: false };
   }
   // 은행·증권 복합점포: 이름에 은행과 증권사가 같이 있거나 '복합점포' 표시가 있으면 증권사로 센다
   if (hit.kind === 'bank' || hit.kind === 'securities') {
