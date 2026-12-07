@@ -1,12 +1,13 @@
 /* ==========================================================================
    오피스/건물 DB (server-only)
      · office.db      수집 결과. 런타임은 읽기 전용 (scripts/office 가 만든다)
-     · office_user.db 사용자 제보와 조사 요청. 여기만 쓴다
+     · office_user.db 사용자 제보, 조사 요청, 관리자가 올린 건물 사진. 여기만 쓴다
    기존 방식 그대로 better-sqlite3 로 로컬 파일을 연다 (lib/db/danji.ts, app/redev/_data/alerts.ts).
    ========================================================================== */
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { PHOTO_DDL } from './photos';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const require = createRequire(import.meta.url);
@@ -59,5 +60,6 @@ export function getUserDb(): any {
   _user = new Database(join(DIR, 'office_user.db'));
   _user.pragma('journal_mode = WAL');
   _user.exec(USER_DDL);
+  _user.exec(PHOTO_DDL);   // 건물 사진 (13-2)
   return _user;
 }

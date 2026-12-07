@@ -529,3 +529,20 @@
 .o-kind, .o-brand, .o-chip > span, .o-badge, .o-cmp, .o-legend > span, .o-qchip > span, .o-count-pill, .o-pin, .o-pin-s, .o-cluster { white-space: nowrap; }
 .o-station.icon { padding: 0; height: auto; border: 0; background: none; }
 .o-station.icon .ring { border: 2px solid var(--background); box-shadow: var(--shadow-sm); }
+/* 건물 사진 관리 (13-2) */
+.office-root.o-admin { position: static; max-width: 880px; margin: 0 auto; padding: var(--space-8) var(--space-4); height: auto; overflow: visible; }
+.o-input { width: 100%; height: 40px; box-sizing: border-box; padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); font: inherit; font-size: var(--text-sm); }
+.o-admin-list { list-style: none; padding: 0; margin: var(--space-2) 0 0; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.o-admin-list li + li { border-top: 1px solid var(--border); }
+.o-admin-list button { width: 100%; min-height: 44px; padding: var(--space-2) var(--space-3); border: 0; background: none; text-align: left; font: inherit; }
+.o-admin-form { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin-top: var(--space-3); padding: var(--space-4); background: var(--muted); border-radius: var(--radius-lg); }
+.o-admin-form label { display: flex; flex-direction: column; gap: 4px; font-size: var(--text-xs); font-weight: 600; }
+.o-admin-form fieldset { border: 0; padding: 0; margin: 0; display: flex; gap: var(--space-3); align-items: center; font-size: var(--text-sm); }
+.o-admin-form fieldset legend { font-size: var(--text-xs); font-weight: 600; margin-bottom: 4px; }
+.o-admin-form fieldset label { flex-direction: row; font-weight: 400; font-size: var(--text-sm); }
+.o-admin-photos { list-style: none; padding: 0; margin: var(--space-4) 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-3); }
+.o-admin-photos li { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-2); display: flex; flex-direction: column; gap: 6px; }
+.o-admin-photos li.primary { border-color: var(--primary); }
+.o-admin-photos img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius-md); }
+@media (max-width: 640px) { .o-admin-form { grid-template-columns: 1fr; } }
+.o-admin-form label.o-row { flex-direction: row; align-items: center; font-weight: 400; font-size: var(--text-sm); }

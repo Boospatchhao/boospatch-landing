@@ -67,6 +67,7 @@ export const UI = {
 
   detail: {
     photoDate: (d: string) => `${d} 촬영`,
+    photoMap: (note: string | null, d: string | null) => [note ?? '지도 서비스 화면', d ? `${d} 캡처` : null].filter(Boolean).join(' · '),
     lastDeal: '최근 실거래', estimate: '추정가', estimateInfo: '추정가 설명', rentQuote: '임대 시세',
     rentWhole: '건물 전체',
     rentSubSurvey: (month: string) => `건물 전체 · ${month} 조사`,

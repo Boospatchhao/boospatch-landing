@@ -71,6 +71,9 @@ export interface BuildingDetail {
   roadAddr: string | null; name: string | null;
   lat: number; lng: number; polygon: [number, number][] | null;
   photoUrl: string | null; photoDate: string | null;
+  photoThumbUrl?: string | null;                  // 정사각 160 (모바일 반 높이 시트)
+  photoSource?: 'field' | 'map_service' | null;  // 관리자가 올린 사진의 출처 구분 (13-2)
+  photoSourceNote?: string | null;
   lastDeal: DealRow | null;
   estimate: Estimate | null;
   rent: RentBlock;

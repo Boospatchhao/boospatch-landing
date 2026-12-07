@@ -52,11 +52,11 @@ function Loaded(p: Props & { d: Detail }) {
     return (
       <div style={{ padding: '0 var(--space-4) var(--space-4)' }}>
         <div className="o-row" style={{ gap: 'var(--space-3)', alignItems: 'flex-start' }}>
-          <Thumb url={d.photoUrl} size={22} className="s64" />
+          <Thumb url={d.photoThumbUrl ?? d.photoUrl} size={22} className="s64" />
           <div className="o-grow">
             <h1 className="o-base o-b7">{d.jibunAddr.replace(/^서울특별시\s*/, '')}</h1>
             <p className="o-xs o-mf" style={{ marginTop: 2 }}>{subTitle(d)}</p>
-            {d.photoDate && <p className="o-xs o-mf" style={{ marginTop: 2 }}>{UI.detail.photoDate(mdText(d.photoDate) ?? '')}</p>}
+            {photoCaption(d) && <p className="o-xs o-mf" style={{ marginTop: 2 }}>{photoCaption(d)}</p>}
           </div>
           <button type="button" className="o-icon-btn s44" style={{ margin: '-8px -8px 0 0' }} aria-label={UI.close} onClick={p.onClose}><Icon name="x" /></button>
         </div>
@@ -82,7 +82,7 @@ function Loaded(p: Props & { d: Detail }) {
         {variant === 'full' && <p className="o-sm o-mf">{subTitle(d)}</p>}
         <div style={{ marginTop: variant === 'panel' ? 'var(--space-4)' : 'var(--space-3)' }}>
           <Thumb url={d.photoUrl} size={28} className="wide" caption={UI.list.photoAlt} />
-          {d.photoDate && <p className="o-xs o-mf" style={{ marginTop: 6 }}>{UI.detail.photoDate(mdText(d.photoDate) ?? '')}</p>}
+          {photoCaption(d) && <p className="o-xs o-mf" style={{ marginTop: 6 }}>{photoCaption(d)}</p>}
         </div>
         <div style={{ marginTop: 'var(--space-4)' }}>{summary}</div>
       </section>
@@ -110,6 +110,12 @@ export function HeadActions(p: Pick<Props, 'fav' | 'onFav' | 'onShare'>) {
   );
 }
 
+/** 사진 아래 작은 글씨: "11월 28일 촬영" 또는 지도 서비스 화면이면 출처 표기 (13-2) */
+const photoCaption = (d: Detail): string | null => {
+  if (!d.photoUrl) return null;
+  if (d.photoSource === 'map_service') return UI.detail.photoMap(d.photoSourceNote ?? null, d.photoDate ? mdText(d.photoDate) : null);
+  return d.photoDate ? UI.detail.photoDate(mdText(d.photoDate) ?? '') : null;
+};
 const subTitle = (d: Detail) => [d.roadAddr?.replace(/^서울특별시\s*\S+구\s*/, '').replace(/\s*\(.*\)$/, ''), d.name].filter(Boolean).join(' · ') || d.dongName;
 
 function surfaceYield(d: Detail): number | null {
