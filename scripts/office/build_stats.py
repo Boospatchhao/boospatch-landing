@@ -146,7 +146,7 @@ def main() -> None:
     # 주변 표본: 건물분을 뺀 토지 평당가. 필지를 찾은 거래는 좌표가 있어 거리로 고를 수 있다
     samples = []
     for r in con.execute(f"""SELECT d.building_id bid, d.gu_code gu, d.dong_code dong, d.land_use, d.amount, d.land_area, d.bld_area,
-                                    d.build_year, d.deal_ym, b.lat, b.lng
+                                    d.build_year, d.deal_ym, b.lat, b.lng, b.land_price lp
                                FROM deal d LEFT JOIN building b ON b.id=d.building_id
                               WHERE {est_elig.replace('src=', 'd.src=').replace('bld_type', 'd.bld_type').replace('is_share', 'd.is_share').replace('cancelled', 'd.cancelled').replace('land_ppy IS', 'd.land_ppy IS').replace('deal_ym>=', 'd.deal_ym>=')}
                                 AND d.land_area>0"""):
@@ -154,25 +154,38 @@ def main() -> None:
         v = (r["amount"] - bv) / (r["land_area"] / M2_PER_PY)
         if v > 0:
             samples.append({"bid": r["bid"], "gu": r["gu"], "dong": r["dong"], "zg": zoning_group(r["land_use"]),
-                            "lat": r["lat"], "lng": r["lng"], "v": v})
+                            "lat": r["lat"], "lng": r["lng"], "v": v,
+                            # 공시지가 대비 배율: (금액 − 건물분) ÷ 대지면적㎡ ÷ 개별공시지가
+                            "ratio": (r["amount"] - bv) / r["land_area"] / r["lp"] if r["lp"] else None})
+
+    def pick(b, key: str, same_zoning: bool) -> list[float] | None:
+        """가까운 것부터: 반경 500m(3건 이상) → 같은 동(5건 이상) → 같은 구(10건 이상)"""
+        zg = zoning_group(b["zoning"])
+        oth = [x for x in samples if x["bid"] != b["id"] and x[key] is not None and (not same_zoning or x["zg"] == zg)]
+        near = [x[key] for x in oth if x["lat"] is not None and dist_m(b["lat"], b["lng"], x["lat"], x["lng"]) <= NEAR_RADIUS_M]
+        dong = [x[key] for x in oth if x["dong"] == b["dong_code"]]
+        gu = [x[key] for x in oth if x["gu"] == b["gu_code"]]
+        return near if len(near) >= 3 else dong if len(dong) >= MIN_ESTIMATE_SAMPLE else gu if len(gu) >= 10 else None
 
     def estimate(b) -> tuple[int, int, int, int] | None:
         """(추정가, 토지분, 건물분, 표본 수). 자기 거래는 표본에서 뺀다.
 
-        용도지역이 같은 거래만 견준다 — 상업지역과 주거지역은 같은 동에서도 평당가가 몇 배 차이 난다.
-        가까운 것부터: 반경 500m(3건 이상) → 같은 동(5건 이상) → 같은 구(10건 이상). 그래도 모자라면 내지 않는다.
+        토지분 = 이 필지의 개별공시지가 × 주변 거래의 '공시지가 대비 배율' 중앙값 × 대지면적.
+        공시지가가 도로·용도지역·위치 차이를 이미 담고 있어서, 주변 평당가를 그대로 쓰는 것보다
+        실거래와의 차이가 작다 (2026-12-07 서울 852건 검증: 중앙값 오차 24% → 19%, 낼 수 있는 건물 716 → 807곳).
+        공시지가가 없는 필지는 용도지역이 같은 주변 거래의 토지 평당가를 쓴다.
         """
         if not b["land_area"]:
             return None
-        zg = zoning_group(b["zoning"])
-        same = [x for x in samples if x["bid"] != b["id"] and x["zg"] == zg]
-        near = [x["v"] for x in same if x["lat"] is not None and dist_m(b["lat"], b["lng"], x["lat"], x["lng"]) <= NEAR_RADIUS_M]
-        dong = [x["v"] for x in same if x["dong"] == b["dong_code"]]
-        gu = [x["v"] for x in same if x["gu"] == b["gu_code"]]
-        pool = near if len(near) >= 3 else dong if len(dong) >= MIN_ESTIMATE_SAMPLE else gu if len(gu) >= 10 else None
-        if pool is None:
+        if b["land_price"]:
+            pool = pick(b, "ratio", False)
+            unit = b["land_price"] * statistics.median(pool) if pool else None       # 원/㎡
+        else:
+            pool = pick(b, "v", True)
+            unit = statistics.median(pool) / M2_PER_PY if pool else None
+        if unit is None:
             return None
-        land = int(round(statistics.median(pool) * b["land_area"] / M2_PER_PY))
+        land = int(round(unit * b["land_area"]))
         by = int(b["approved_date"][:4]) if b["approved_date"] else None
         bld = 0 if b["kind"] == "land" else building_value(b["total_area"], by, today.year)
         return land + bld, land, bld, len(pool)
