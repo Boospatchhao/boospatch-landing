@@ -13,6 +13,7 @@ import type { BuildingDetail as Detail, RentBlock as Rent } from '../_lib/types'
 import { calcYield, yieldDefaults } from '../_lib/yield';
 import type { Branch } from '../_lib/finance';
 import AreaBlock, { typeSentence, useArea, type AreaState } from './AreaBlock';
+import { DetailMedia } from './media';
 import { Chip, ErrorLine, EvidenceBadge, RangeSlider, Skel, SourceLine, StatTriple, Thumb } from './bits';
 import { DealMark, Icon } from './icons';
 
@@ -52,7 +53,7 @@ function Loaded(p: Props & { d: Detail }) {
     return (
       <div style={{ padding: '0 var(--space-4) var(--space-4)' }}>
         <div className="o-row" style={{ gap: 'var(--space-3)', alignItems: 'flex-start' }}>
-          <Thumb url={d.photoThumbUrl ?? d.photoUrl} size={22} className="s64" />
+          <Thumb url={d.photoThumbUrl ?? d.photoUrl} size={22} className="s64" map={{ lat: d.lat, lng: d.lng, kind: d.kind }} />
           <div className="o-grow">
             <h1 className="o-base o-b7">{d.jibunAddr.replace(/^서울특별시\s*/, '')}</h1>
             <p className="o-xs o-mf" style={{ marginTop: 2 }}>{subTitle(d)}</p>
@@ -81,8 +82,7 @@ function Loaded(p: Props & { d: Detail }) {
         )}
         {variant === 'full' && <p className="o-sm o-mf">{subTitle(d)}</p>}
         <div style={{ marginTop: variant === 'panel' ? 'var(--space-4)' : 'var(--space-3)' }}>
-          <Thumb url={d.photoUrl} size={28} className="wide" caption={UI.list.photoAlt} />
-          {photoCaption(d) && <p className="o-xs o-mf" style={{ marginTop: 6 }}>{photoCaption(d)}</p>}
+          <DetailMedia d={d} photoCaption={photoCaption(d)} />
         </div>
         <div style={{ marginTop: 'var(--space-4)' }}>{summary}</div>
       </section>

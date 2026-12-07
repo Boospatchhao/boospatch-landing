@@ -22,8 +22,9 @@ export function loadNaverMaps(): Promise<void> {
 
   window.__naverMapLoading = new Promise<void>((resolve, reject) => {
     const urls = [
-      `https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=${NAVER_MAP_CLIENT_ID}`,
-      `https://oapi.map.naver.com/openapi/v3/maps.js?ncpClientId=${NAVER_MAP_CLIENT_ID}`,
+      // panorama: 오피스/건물 상세의 거리뷰 (submodule 을 같이 불러온다)
+      `https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=${NAVER_MAP_CLIENT_ID}&submodules=panorama`,
+      `https://oapi.map.naver.com/openapi/v3/maps.js?ncpClientId=${NAVER_MAP_CLIENT_ID}&submodules=panorama`,
     ];
     let idx = 0;
     const tryLoad = () => {

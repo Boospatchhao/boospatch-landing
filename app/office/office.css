@@ -564,3 +564,9 @@
 .o-pop-card-rows dt { color: var(--muted-foreground); white-space: nowrap; }
 .o-pop-card-rows dd { margin: 0; text-align: right; font-weight: 600; white-space: nowrap; }
 .o-chip > span svg { margin-left: 2px; }
+/* 상세 머리 지도·거리뷰 (16:9) */
+.o-media { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius-lg); overflow: hidden; background: var(--accent); }
+.o-media-layer { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.o-media-toggle { position: absolute; right: var(--space-2); top: var(--space-2); z-index: 5; box-shadow: var(--shadow-sm); }
+.office-root.m .o-media-toggle button { min-height: 44px; height: 44px; }
+.office-root.m .o-media-toggle { height: 46px; }

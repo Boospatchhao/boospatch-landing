@@ -96,7 +96,7 @@ export function BuildingRow({ row, fav, onOpen, onFav }: { row: ListRow; fav: bo
   return (
     <div className="o-brow">
       <button type="button" className="o-brow-main" onClick={onOpen}>
-        <Thumb url={row.photoUrl} />
+        <Thumb url={row.photoUrl} map={{ lat: row.lat, lng: row.lng, kind: row.kind }} />
         <span className="o-grow o-col" style={{ gap: 2 }}>
           <span className="o-row o-between" style={{ gap: 'var(--space-2)', alignItems: 'baseline' }}>
             <span className="o-sm o-b6 o-nw o-ell">{row.jibun}</span>

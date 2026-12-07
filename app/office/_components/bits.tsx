@@ -1,6 +1,6 @@
 'use client';
 /* 작은 공통 컴포넌트 — Chip, StatTriple, EvidenceBadge, RangeSlider, Thumb, SourceLine, Skeleton */
-import { useCallback, useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import type { Kind } from '../_lib/constants';
 import { KIND_LABEL, UI } from '../_lib/labels.ui';
 import type { RentBasis } from '../_lib/types';
@@ -58,11 +58,19 @@ export function TypeLegend({ finance = false, hidden = [], onToggle }: { finance
   );
 }
 
-export function Thumb({ url, size = 20, className = '', caption }: { url: string | null; size?: number; className?: string; caption?: string }) {
+/** 건물 사진 자리: 관리자가 올린 대표 사진 → 없으면 정적 지도(건물 위치, 종류 색 마커) → 지도도 못 불러오면 건물 아이콘.
+    정적 지도는 그림일 뿐이라 누르면 부모(목록 행)의 동작을 따른다. 화면에 보일 때만 불러온다 */
+export function Thumb({ url, size = 20, className = '', caption, map }: {
+  url: string | null; size?: number; className?: string; caption?: string;
+  map?: { lat: number; lng: number; kind: Kind } | null;
+}) {
+  const [failed, setFailed] = useState(false);
+  const src = url ?? (map && !failed ? `/api/office/static-map?lat=${map.lat.toFixed(5)}&lng=${map.lng.toFixed(5)}&kind=${map.kind}&s=128` : null);   // 두 배로 받아 줄여 보인다 (지도 로고가 작아진다)
   return (
-    <div role="img" aria-label={UI.list.photoAlt} className={`o-thumb ${className}`}>
+    <div role="img" aria-label={url ? UI.list.photoAlt : map && !failed ? UI.list.mapAlt : UI.list.photoAlt} className={`o-thumb ${className}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {url ? <img src={url} alt="" /> : <><Icon name="building" size={size} />{caption && <span className="o-xs">{caption}</span>}</>}
+      {src ? <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
+        : <><Icon name="building" size={size} />{caption && <span className="o-xs">{caption}</span>}</>}
     </div>
   );
 }
