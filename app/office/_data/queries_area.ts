@@ -74,43 +74,65 @@ function hoursOf(rows: any[]): number[] | null {
   return seen.size === 24 ? out.map((v: number) => Math.round(v)) : null;
 }
 
+/** 최근 4주 (기획서 12-4 '최근 1개월'). 표마다 가장 최근 주를 기준으로 그 앞 3주까지 */
+function recentWeeks(db: Db, table: string): string[] {
+  return db.prepare(`SELECT DISTINCT week FROM ${table} ORDER BY week DESC LIMIT ${AREA_RULES.livingWeeks}`).all().map((r: any) => r.week);
+}
+
 function livingBlock(db: Db, link: any): LivingBlock | null {
   if (!link) return null;
-  // 격자(약 750m)는 평일과 주말이 모두 쌓였을 때만 쓴다. 그 전에는 행정동 단위
+  // 격자(약 750m)는 평일과 주말이 모두 있을 때만 쓴다. 그 전에는 행정동 단위
   let scope: 'grid' | 'dong' = 'grid';
   let wd: number[] | null = null, we: number[] | null = null;
   let days = { wd: 0, we: 0 };
   const cells: string[] = link.cells_json ? JSON.parse(link.cells_json) : [];
-  if (cells.length) {
-    const ph = cells.map(() => '?').join(',');
-    const rows = (dt: string) => db.prepare(`SELECT hour, SUM(pop_sum / days) pop FROM living_pop_grid WHERE cell IN (${ph}) AND daytype=? GROUP BY hour`).all(...cells, dt);
-    const d = db.prepare(`SELECT daytype, MAX(days) n FROM living_pop_grid WHERE cell IN (${ph}) GROUP BY daytype`).all(...cells);
+  const gw = hasTable(db, 'living_grid_w') ? recentWeeks(db, 'living_grid_w') : [];
+  if (cells.length && gw.length) {
+    const ph = cells.map(() => '?').join(','), wph = gw.map(() => '?').join(',');
+    // 칸마다 하루 평균을 낸 뒤 9칸을 더한다
+    const rows = (dt: string) => db.prepare(
+      `SELECT hour, SUM(s / d) pop FROM (SELECT cell, hour, SUM(pop_sum) s, SUM(days) d FROM living_grid_w
+         WHERE cell IN (${ph}) AND week IN (${wph}) AND daytype=? GROUP BY cell, hour) GROUP BY hour`).all(...cells, ...gw, dt);
+    const d = db.prepare(`SELECT daytype, MAX(n) n FROM (SELECT cell, daytype, hour, SUM(days) n FROM living_grid_w
+         WHERE cell IN (${ph}) AND week IN (${wph}) GROUP BY cell, daytype, hour) GROUP BY daytype`).all(...cells, ...gw);
     days = { wd: d.find((x: any) => x.daytype === 'wd')?.n ?? 0, we: d.find((x: any) => x.daytype === 'we')?.n ?? 0 };
     if (days.wd > 0 && days.we > 0) { wd = hoursOf(rows('wd')); we = hoursOf(rows('we')); }
   }
+  const dw = hasTable(db, 'living_dong_w') ? recentWeeks(db, 'living_dong_w') : [];
+  const dongRows = (dt: string) => {
+    const wph = dw.map(() => '?').join(',');
+    return db.prepare(`SELECT hour, SUM(pop_sum) / SUM(days) pop, GROUP_CONCAT(ages_json, '|') ages FROM living_dong_w
+       WHERE adong_code=? AND week IN (${wph}) AND daytype=? GROUP BY hour`).all(link.adong_code, ...dw, dt);
+  };
   if (!wd || !we) {
-    if (!link.adong_code) return null;
+    if (!link.adong_code || !dw.length) return null;
     scope = 'dong';
-    const rows = (dt: string) => db.prepare('SELECT hour, pop_sum / days pop FROM living_pop_dong WHERE adong_code=? AND daytype=?').all(link.adong_code, dt);
-    const d = db.prepare('SELECT daytype, MAX(days) n FROM living_pop_dong WHERE adong_code=? GROUP BY daytype').all(link.adong_code);
+    const wph = dw.map(() => '?').join(',');
+    const d = db.prepare(`SELECT daytype, MAX(n) n FROM (SELECT daytype, hour, SUM(days) n FROM living_dong_w
+       WHERE adong_code=? AND week IN (${wph}) GROUP BY daytype, hour) GROUP BY daytype`).all(link.adong_code, ...dw);
     days = { wd: d.find((x: any) => x.daytype === 'wd')?.n ?? 0, we: d.find((x: any) => x.daytype === 'we')?.n ?? 0 };
-    wd = hoursOf(rows('wd'));
-    we = hoursOf(rows('we'));
+    wd = hoursOf(dongRows('wd'));
+    we = hoursOf(dongRows('we'));
   }
   if (!wd) return null;
   // 연령대는 행정동 평일 낮 기준 (격자는 3명 이하 값이 가려져 있다)
   let ages: Record<string, number> | null = null;
-  if (link.adong_code) {
-    for (const r of db.prepare("SELECT hour, ages_json FROM living_pop_dong WHERE adong_code=? AND daytype='wd'").all(link.adong_code)) {
-      if (!(AREA_RULES.dayHours as readonly number[]).includes(r.hour) || !r.ages_json) continue;
-      const a = JSON.parse(r.ages_json);
-      ages = ages ?? {};
-      for (const k of Object.keys(a)) ages[k] = (ages[k] ?? 0) + a[k];
+  if (link.adong_code && dw.length) {
+    for (const r of dongRows('wd')) {
+      if (!(AREA_RULES.dayHours as readonly number[]).includes(r.hour) || !r.ages) continue;
+      for (const part of String(r.ages).split('|')) {
+        const a = JSON.parse(part);
+        ages = ages ?? {};
+        for (const k of Object.keys(a)) ages[k] = (ages[k] ?? 0) + a[k];
+      }
     }
   }
   const peakHour = wd.indexOf(Math.max(...wd));
   const wdDay = dayMean(wd), weDay = dayMean(we);
-  const log = db.prepare("SELECT MIN(period) a, MAX(period) b FROM area_ingest_log WHERE dataset=?").get(scope === 'grid' ? 'living_grid' : 'living_dong');
+  const weeks = scope === 'grid' ? gw : dw;
+  const oldest = weeks[weeks.length - 1];
+  const log = db.prepare('SELECT MIN(period) a, MAX(period) b FROM area_ingest_log WHERE dataset=? AND period >= ?')
+    .get(scope === 'grid' ? 'living_grid' : 'living_dong', oldest ?? '0');
   return {
     scope, period: log?.a ? `${log.a}~${log.b}` : null, days,
     weekday: wd, weekend: we, peakHour, peakPop: wd[peakHour],
@@ -165,4 +187,12 @@ export function queryArea(db: Db, buildingId: number, finance: { available: bool
     subway: { period: st?.period ?? null, hourlyYm: st?.hourly_ym ?? null, stations },
     finance,
   };
+}
+
+/** 지도 범위 안 지하철역. 역 이름에 '역'을 붙여 내려준다 */
+export function queryStations(db: Db, b: { swLat: number; swLng: number; neLat: number; neLng: number }) {
+  if (!hasTable(db, 'subway_station')) return [];
+  return db.prepare('SELECT name, lines, lat, lng FROM subway_station WHERE lat BETWEEN ? AND ? AND lng BETWEEN ? AND ? LIMIT 60')
+    .all(b.swLat, b.neLat, b.swLng, b.neLng)
+    .map((r: any) => ({ name: r.name.endsWith('역') ? r.name : `${r.name}역`, lines: JSON.parse(r.lines), lat: r.lat, lng: r.lng }));
 }

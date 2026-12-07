@@ -20,8 +20,8 @@ before(() => {
       t00 INTEGER, t06 INTEGER, t11 INTEGER, t14 INTEGER, t17 INTEGER, t21 INTEGER, male INTEGER, female INTEGER,
       a10 INTEGER, a20 INTEGER, a30 INTEGER, a40 INTEGER, a50 INTEGER, a60 INTEGER);
     CREATE TABLE trade_area_pop(code TEXT, quarter TEXT, flpop INTEGER, flpop_json TEXT, workers INTEGER, workers_json TEXT, income INTEGER, change_ix TEXT, change_name TEXT);
-    CREATE TABLE living_pop_grid(cell TEXT, daytype TEXT, hour INTEGER, pop_sum REAL, days INTEGER);
-    CREATE TABLE living_pop_dong(adong_code TEXT, daytype TEXT, hour INTEGER, pop_sum REAL, days INTEGER, ages_json TEXT);
+    CREATE TABLE living_grid_w(cell TEXT, week TEXT, daytype TEXT, hour INTEGER, pop_sum REAL, days INTEGER);
+    CREATE TABLE living_dong_w(adong_code TEXT, week TEXT, daytype TEXT, hour INTEGER, pop_sum REAL, days INTEGER, ages_json TEXT);
     CREATE TABLE subway_station(name TEXT PRIMARY KEY, lines TEXT, lat REAL, lng REAL);
     CREATE TABLE subway_stat(name TEXT PRIMARY KEY, period TEXT, daily_avg REAL, weekday_avg REAL, weekend_avg REAL, am_ride REAL, am_alight REAL,
       pm_ride REAL, pm_alight REAL, hourly_ym TEXT, monthly_json TEXT, yoy REAL);
@@ -44,13 +44,17 @@ before(() => {
   db.prepare("INSERT INTO trade_area_pop VALUES('T1','20262',900000,'{}',42000,'{\"quarter\":\"20251\"}',NULL,'HL','상권확장')").run();
   db.prepare("INSERT INTO area_percentile VALUES('trade','T1','workers','20262',42000,4), ('trade','T1','sales','20262',1,8), ('station','역삼','daily','20261203',98000,6)").run();
   const cells = ['c0', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8'];
-  const dong = db.prepare('INSERT INTO living_pop_dong VALUES(?,?,?,?,?,?)');
+  const dong = db.prepare('INSERT INTO living_dong_w VALUES(?,?,?,?,?,?,?)');
   const ages = JSON.stringify({ u20: 5, a20: 15, a30: 30, a40: 28, a50: 12, a60: 10 });
   for (let h = 0; h < 24; h++) {
     const day = h >= 9 && h <= 18;
-    dong.run('D1', 'wd', h, (day ? 32000 : 10000) * 20, 20, ages);
-    dong.run('D1', 'we', h, (day ? 16000 : 9000) * 8, 8, ages);
-    for (const c of cells) db.prepare('INSERT INTO living_pop_grid VALUES(?,?,?,?,?)').run(c, 'wd', h, (day ? 1400 : 400) * 2, 2);
+    // 4주에 나눠 담는다. 5주 전 자료는 창 밖이라 결과에 들어가면 안 된다
+    for (const w of ['20261109', '20261116', '20261123', '20261130']) {
+      dong.run('D1', w, 'wd', h, (day ? 32000 : 10000) * 5, 5, ages);
+      dong.run('D1', w, 'we', h, (day ? 16000 : 9000) * 2, 2, ages);
+    }
+    dong.run('D1', '20261102', 'wd', h, 999999 * 5, 5, ages);
+    for (const c of cells) db.prepare('INSERT INTO living_grid_w VALUES(?,?,?,?,?,?)').run(c, '20261130', 'wd', h, (day ? 1400 : 400) * 2, 2);
   }
   db.prepare("INSERT INTO subway_station VALUES('역삼','[\"2호선\"]',37.5006,127.0364)").run();
   db.prepare(`INSERT INTO subway_stat VALUES('역삼','20261104~20261203',98000,110000,45000,7600,31000,28000,10000,'202611',
@@ -86,10 +90,10 @@ test('유동인구: 격자는 평일·주말이 모두 쌓였을 때만. 그 전
   assert.equal(l.scope, 'dong');
   assert.equal(l.weekday[14], 32000); assert.equal(l.weekend[14], 16000);
   assert.equal(l.dayNight, 3.2); assert.equal(l.weekdayWeekend, 2);
-  assert.deepEqual(l.days, { wd: 20, we: 8 });
+  assert.deepEqual(l.days, { wd: 20, we: 8 });   // 최근 4주만 (5주 전 자료 제외)
   assert.equal(l.ages.label, '30~40대'); assert.equal(l.ages.share, 0.58);
-  assert.equal(l.period, '20261101~20261203');
-  for (let h = 0; h < 24; h++) for (let i = 0; i < 9; i++) db.prepare('INSERT INTO living_pop_grid VALUES(?,?,?,?,?)').run(`c${i}`, 'we', h, 300, 1);
+  assert.equal(l.period, '20261203~20261203');
+  for (let h = 0; h < 24; h++) for (let i = 0; i < 9; i++) db.prepare('INSERT INTO living_grid_w VALUES(?,?,?,?,?,?)').run(`c${i}`, '20261130', 'we', h, 300, 1);
   const g = queryArea(db, 1, NOFIN).living;
   assert.equal(g.scope, 'grid');
   assert.equal(g.weekday[14], 1400 * 9); assert.equal(g.weekend[14], 300 * 9);

@@ -18,6 +18,7 @@ export function won(v: number | null | undefined): string | null {
   if (v == null || !Number.isFinite(v)) return null;
   const a = Math.abs(v);
   const sign = v < 0 ? '-' : '';
+  if (a >= 10_000 * EOK) return `${sign}${trim((a / (10_000 * EOK)).toFixed(1))}조`;
   if (a >= 100 * EOK) return `${sign}${comma(a / EOK)}억`;
   if (a >= EOK) return `${sign}${trim((a / EOK).toFixed(a >= 10 * EOK ? 1 : 2))}억`;
   return `${sign}${comma(a / MAN)}만`;

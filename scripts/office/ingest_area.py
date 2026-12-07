@@ -18,7 +18,8 @@ import sys
 from collections import defaultdict
 from datetime import date, timedelta
 
-from ._area_db import cell_xy, ensure, from_5181, logged, seoul_rows, station_key, write_log
+from ._area_db import (AGE_GROUPS, add_grid_day, daytype, ensure, from_5181, logged, prune_living, seoul_rows, station_key,
+                       to_float as f, week_of, write_log)
 from ._common import log, office_db
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -155,24 +156,10 @@ def ingest_trade(con) -> None:
 
 
 # ── 서울 생활인구(250m) ────────────────────────────────────────────────
-AGE_GROUPS = {"u20": ("00", "10", "15"), "a20": ("20", "25"), "a30": ("30", "35"), "a40": ("40", "45"),
-              "a50": ("50", "55"), "a60": ("60", "65", "70")}
-
-
-def f(v) -> float:
-    try:
-        return float(v)
-    except (TypeError, ValueError):   # '*' = 3명 이하라 가려진 값
-        return 0.0
-
-
-def daytype(ymd: str) -> str:
-    return "we" if date(int(ymd[:4]), int(ymd[4:6]), int(ymd[6:])).weekday() >= 5 else "wd"
-
-
 def ingest_living(con) -> None:
     log("[서울 생활인구(250m)]")
-    # 1) 격자: OpenAPI 는 4일 전 하루 치만 준다. 그날을 아직 안 받았으면 받는다
+    # 1) 격자: OpenAPI 는 4일 전 하루 치만 준다. 그날을 아직 안 받았으면 받는다.
+    #    처음 한 달 치는 ingest_living_zip.py 가 열린데이터광장 zip 으로 채운다
     first = next(iter(seoul_rows("Se250MSpopLocalResd", end=1)), None)
     if first:
         ymd = first[0][0]["YMD"]
@@ -187,14 +174,7 @@ def ingest_living(con) -> None:
                     agg[(r["CELL_ID"], int(r["TT"]))] += f(r["SPOP"])
                     cells[r["CELL_ID"]] = (r.get("H_DNG_CD") or "").strip()
                 n += len(rows)
-            dt = daytype(ymd)
-            for (cell, hour), pop in agg.items():
-                con.execute("""INSERT INTO living_pop_grid VALUES(?,?,?,?,1)
-                               ON CONFLICT(cell, daytype, hour) DO UPDATE SET pop_sum=pop_sum+excluded.pop_sum, days=days+1""",
-                            (cell, dt, hour, pop))
-            for cell, dong in cells.items():
-                x, y = cell_xy(cell)
-                con.execute("INSERT OR REPLACE INTO grid_cell VALUES(?,?,?,?)", (cell, dong, x, y))
+            add_grid_day(con, ymd, agg, cells)
             write_log(con, "living_grid", ymd, n, total)
 
     # 2) 행정동: 최근 2개월을 준다. 아직 안 받은 날만 받는다
@@ -203,23 +183,24 @@ def ingest_living(con) -> None:
         ymd = (today - timedelta(days=back)).strftime("%Y%m%d")
         if logged(con, "living_dong", ymd):
             continue
-        dt = daytype(ymd)
+        dt, wk = daytype(ymd), week_of(ymd)
         n = total = 0
         for rows, total in seoul_rows("Spop250mLocalResdDong", ymd):
             for r in rows:
                 ages = {g: sum(f(r.get(s + a)) for s in "MF" for a in codes) for g, codes in AGE_GROUPS.items()}
-                key = ((r.get("H_DNG_CD") or "").strip(), dt, int(r["TT"]))
-                cur = con.execute("SELECT ages_json FROM living_pop_dong WHERE adong_code=? AND daytype=? AND hour=?", key).fetchone()
+                key = ((r.get("H_DNG_CD") or "").strip(), wk, dt, int(r["TT"]))
+                cur = con.execute("SELECT ages_json FROM living_dong_w WHERE adong_code=? AND week=? AND daytype=? AND hour=?", key).fetchone()
                 if cur:
                     old = json.loads(cur[0])
                     merged = {g: old.get(g, 0) + v for g, v in ages.items()}
-                    con.execute("""UPDATE living_pop_dong SET pop_sum=pop_sum+?, days=days+1, ages_json=?
-                                   WHERE adong_code=? AND daytype=? AND hour=?""", (f(r["SPOP"]), json.dumps(merged), *key))
+                    con.execute("""UPDATE living_dong_w SET pop_sum=pop_sum+?, days=days+1, ages_json=?
+                                   WHERE adong_code=? AND week=? AND daytype=? AND hour=?""", (f(r["SPOP"]), json.dumps(merged), *key))
                 else:
-                    con.execute("INSERT INTO living_pop_dong VALUES(?,?,?,?,1,?)", (*key, f(r["SPOP"]), json.dumps(ages)))
+                    con.execute("INSERT INTO living_dong_w VALUES(?,?,?,?,?,1,?)", (*key, f(r["SPOP"]), json.dumps(ages)))
             n += len(rows)
         if n:
             write_log(con, "living_dong", ymd, n, total)
+    prune_living(con)
     con.commit()
 
 

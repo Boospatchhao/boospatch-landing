@@ -17,7 +17,7 @@ export interface AreaSummary {
   vacancy: number | null; vacancyQuarter: string | null;
 }
 export interface Pin {
-  id: number; lat: number; lng: number; kind: Kind;
+  id: number; jibun: string; lat: number; lng: number; kind: Kind;
   amount: number; ppy: number | null; ym: number; hasRent: boolean;
   polygon: [number, number][] | null;
 }

@@ -1,248 +1,303 @@
 {
  "v": 3,
- "createdOnFiles": {
-  "v": 1,
-  "at": "2026-12-04T06:06:23Z"
- },
- "title": "부스패치 상업용 건물 지도",
- "launch": {
-  "view": "canvas",
-  "page": "desktop"
- },
- "pages": [
-  {
-   "id": "desktop",
-   "name": "데스크톱 1440"
-  },
-  {
-   "id": "mobile",
-   "name": "모바일 390"
-  }
- ],
+ "attachments": {},
  "boards": {
-  "Main.dc.html": {
-   "x": 0,
-   "y": 0,
-   "w": 1440,
-   "h": 900,
-   "title": "C-1 지도 구 단계",
-   "page": "desktop"
-  },
   "D-C02-dong.dc.html": {
-   "x": 1520,
-   "y": 0,
-   "w": 1440,
    "h": 900,
+   "page": "desktop",
    "title": "C-2 지도 동 단계",
-   "page": "desktop"
+   "w": 1440,
+   "x": 1520,
+   "y": 0
   },
   "D-C03-parcel.dc.html": {
-   "x": 3040,
-   "y": 0,
-   "w": 1440,
    "h": 900,
+   "page": "desktop",
    "title": "C-3 지도 필지 단계 · 목록",
-   "page": "desktop"
+   "w": 1440,
+   "x": 3040,
+   "y": 0
   },
   "D-C04-filter.dc.html": {
-   "x": 4560,
-   "y": 0,
-   "w": 1440,
    "h": 900,
+   "page": "desktop",
    "title": "C-4 필터 시트",
-   "page": "desktop"
+   "w": 1440,
+   "x": 4560,
+   "y": 0
   },
   "D-C05a-detail-screen.dc.html": {
-   "x": 0,
-   "y": 1020,
-   "w": 1440,
    "h": 900,
+   "page": "desktop",
    "title": "C-5 건물 상세 · 화면",
-   "page": "desktop"
-  },
-  "D-C09-rent-report.dc.html": {
-   "x": 1520,
-   "y": 1020,
    "w": 1440,
-   "h": 900,
-   "title": "C-9 임대료 알려주기 시트",
-   "page": "desktop"
-  },
-  "D-C11-outside.dc.html": {
-   "x": 3040,
-   "y": 1020,
-   "w": 1440,
-   "h": 900,
-   "title": "C-11 서울 밖 배너",
-   "page": "desktop"
+   "x": 0,
+   "y": 1020
   },
   "D-C05b-detail-long.dc.html": {
-   "x": 0,
-   "y": 2040,
-   "w": 420,
    "h": 3520,
+   "page": "desktop",
    "title": "C-5 건물 상세 · 실계약 있음",
-   "page": "desktop"
+   "w": 420,
+   "x": 0,
+   "y": 2040
   },
   "D-C06-detail-avg.dc.html": {
-   "x": 500,
-   "y": 2040,
-   "w": 420,
    "h": 3640,
+   "page": "desktop",
    "title": "C-6 건물 상세 · 실거래만, 임대 주변 평균",
-   "page": "desktop"
+   "w": 420,
+   "x": 500,
+   "y": 2040
   },
   "D-C07-detail-empty.dc.html": {
-   "x": 1000,
-   "y": 2040,
-   "w": 420,
    "h": 3170,
+   "page": "desktop",
    "title": "C-7 건물 상세 · 임대 조사 전",
-   "page": "desktop"
+   "w": 420,
+   "x": 1000,
+   "y": 2040
   },
   "D-C08-yield-negative.dc.html": {
-   "x": 1500,
-   "y": 2040,
-   "w": 420,
    "h": 660,
+   "page": "desktop",
    "title": "C-8 수익률 · 직접 입력, 자기자본 수익률 마이너스",
-   "page": "desktop"
+   "w": 420,
+   "x": 1500,
+   "y": 2040
+  },
+  "D-C09-rent-report.dc.html": {
+   "h": 900,
+   "page": "desktop",
+   "title": "C-9 임대료 알려주기 시트",
+   "w": 1440,
+   "x": 1520,
+   "y": 1020
+  },
+  "D-C11-outside.dc.html": {
+   "h": 900,
+   "page": "desktop",
+   "title": "C-11 서울 밖 배너",
+   "w": 1440,
+   "x": 3040,
+   "y": 1020
   },
   "D-C12-components.dc.html": {
-   "x": 2000,
-   "y": 2040,
-   "w": 1440,
-   "h": 1240,
+   "h": 1320,
+   "page": "desktop",
    "title": "C-12 컴포넌트 시트",
-   "page": "desktop"
-  },
-  "M-C01-gu.dc.html": {
-   "x": 0,
-   "y": 0,
-   "w": 390,
-   "h": 844,
-   "title": "C-1 지도 구 단계 · 시트 접힘",
-   "page": "mobile"
-  },
-  "M-C02-dong.dc.html": {
-   "x": 470,
-   "y": 0,
-   "w": 390,
-   "h": 844,
-   "title": "C-2 지도 동 단계 · 시트 반",
-   "page": "mobile"
-  },
-  "M-C03-parcel.dc.html": {
-   "x": 940,
-   "y": 0,
-   "w": 390,
-   "h": 844,
-   "title": "C-3 지도 필지 단계 · 시트 전체",
-   "page": "mobile"
-  },
-  "M-C04-filter.dc.html": {
-   "x": 1410,
-   "y": 0,
-   "w": 390,
-   "h": 844,
-   "title": "C-4 필터 전체 화면",
-   "page": "mobile"
-  },
-  "M-C05a-building-sheet.dc.html": {
-   "x": 0,
-   "y": 964,
-   "w": 390,
-   "h": 844,
-   "title": "C-5 건물 시트 반 높이",
-   "page": "mobile"
-  },
-  "M-C09-rent-report.dc.html": {
-   "x": 470,
-   "y": 964,
-   "w": 390,
-   "h": 844,
-   "title": "C-9 임대료 알려주기 · 키보드",
-   "page": "mobile"
-  },
-  "M-C11-outside.dc.html": {
-   "x": 940,
-   "y": 964,
-   "w": 390,
-   "h": 844,
-   "title": "C-11 서울 밖 배너",
-   "page": "mobile"
-  },
-  "M-C05b-detail-long.dc.html": {
-   "x": 0,
-   "y": 1928,
-   "w": 390,
-   "h": 3750,
-   "title": "C-5 전체 화면 상세 · 실계약 있음",
-   "page": "mobile"
-  },
-  "M-C06-detail-avg.dc.html": {
-   "x": 470,
-   "y": 1928,
-   "w": 390,
-   "h": 3890,
-   "title": "C-6 전체 화면 상세 · 실거래만, 임대 주변 평균",
-   "page": "mobile"
-  },
-  "M-C07-detail-empty.dc.html": {
-   "x": 940,
-   "y": 1928,
-   "w": 390,
-   "h": 3320,
-   "title": "C-7 전체 화면 상세 · 임대 조사 전",
-   "page": "mobile"
-  },
-  "M-C08-yield-negative.dc.html": {
-   "x": 1410,
-   "y": 1928,
-   "w": 390,
-   "h": 680,
-   "title": "C-8 수익률 · 결과 위, 입력 아래",
-   "page": "mobile"
-  },
-  "M-C12-components.dc.html": {
-   "x": 1880,
-   "y": 1928,
-   "w": 390,
-   "h": 1500,
-   "title": "C-12 컴포넌트 · 모바일 변형",
-   "page": "mobile"
+   "w": 1440,
+   "x": 2000,
+   "y": 2040
   },
   "D-C13-area-screen.dc.html": {
-   "x": 4560,
-   "y": 1020,
-   "w": 1440,
    "h": 900,
+   "page": "desktop",
    "title": "C-13 주변 상권 · 지도와 상세",
-   "page": "desktop"
+   "w": 1440,
+   "x": 4560,
+   "y": 1020
   },
   "D-C14-area-long.dc.html": {
-   "x": 3520,
-   "y": 2040,
-   "w": 420,
    "h": 2860,
+   "page": "desktop",
    "title": "C-14 주변 상권 블록 (길게 한 장)",
-   "page": "desktop"
+   "w": 420,
+   "x": 3520,
+   "y": 2040
+  },
+  "D-C15-pin-proposal.dc.html": {
+   "h": 940,
+   "page": "desktop",
+   "title": "건물 핀 개선안 A · B · C",
+   "w": 1440,
+   "x": 6080,
+   "y": 1020
+  },
+  "M-C01-gu.dc.html": {
+   "h": 844,
+   "page": "mobile",
+   "title": "C-1 지도 구 단계 · 시트 접힘",
+   "w": 390,
+   "x": 0,
+   "y": 0
+  },
+  "M-C02-dong.dc.html": {
+   "h": 844,
+   "page": "mobile",
+   "title": "C-2 지도 동 단계 · 시트 반",
+   "w": 390,
+   "x": 470,
+   "y": 0
+  },
+  "M-C03-parcel.dc.html": {
+   "h": 844,
+   "page": "mobile",
+   "title": "C-3 지도 필지 단계 · 시트 전체",
+   "w": 390,
+   "x": 940,
+   "y": 0
+  },
+  "M-C04-filter.dc.html": {
+   "h": 844,
+   "page": "mobile",
+   "title": "C-4 필터 전체 화면",
+   "w": 390,
+   "x": 1410,
+   "y": 0
+  },
+  "M-C05a-building-sheet.dc.html": {
+   "h": 844,
+   "page": "mobile",
+   "title": "C-5 건물 시트 반 높이",
+   "w": 390,
+   "x": 0,
+   "y": 964
+  },
+  "M-C05b-detail-long.dc.html": {
+   "h": 3750,
+   "page": "mobile",
+   "title": "C-5 전체 화면 상세 · 실계약 있음",
+   "w": 390,
+   "x": 0,
+   "y": 1928
+  },
+  "M-C06-detail-avg.dc.html": {
+   "h": 3890,
+   "page": "mobile",
+   "title": "C-6 전체 화면 상세 · 실거래만, 임대 주변 평균",
+   "w": 390,
+   "x": 470,
+   "y": 1928
+  },
+  "M-C07-detail-empty.dc.html": {
+   "h": 3320,
+   "page": "mobile",
+   "title": "C-7 전체 화면 상세 · 임대 조사 전",
+   "w": 390,
+   "x": 940,
+   "y": 1928
+  },
+  "M-C08-yield-negative.dc.html": {
+   "h": 680,
+   "page": "mobile",
+   "title": "C-8 수익률 · 결과 위, 입력 아래",
+   "w": 390,
+   "x": 1410,
+   "y": 1928
+  },
+  "M-C09-rent-report.dc.html": {
+   "h": 844,
+   "page": "mobile",
+   "title": "C-9 임대료 알려주기 · 키보드",
+   "w": 390,
+   "x": 470,
+   "y": 964
+  },
+  "M-C11-outside.dc.html": {
+   "h": 844,
+   "page": "mobile",
+   "title": "C-11 서울 밖 배너",
+   "w": 390,
+   "x": 940,
+   "y": 964
+  },
+  "M-C12-components.dc.html": {
+   "h": 1600,
+   "page": "mobile",
+   "title": "C-12 컴포넌트 · 모바일 변형",
+   "w": 390,
+   "x": 1880,
+   "y": 1928
   },
   "M-C13-area-map.dc.html": {
-   "x": 1410,
-   "y": 964,
-   "w": 390,
    "h": 844,
+   "page": "mobile",
    "title": "C-13 주변 상권 · 지도와 건물 시트",
-   "page": "mobile"
+   "w": 390,
+   "x": 1410,
+   "y": 964
   },
   "M-C14-area-long.dc.html": {
-   "x": 2350,
-   "y": 1928,
-   "w": 390,
    "h": 3060,
+   "page": "mobile",
    "title": "C-14 주변 상권 블록 (길게 한 장)",
+   "w": 390,
+   "x": 2350,
+   "y": 1928
+  },
+  "Main.dc.html": {
+   "h": 900,
+   "page": "desktop",
+   "title": "C-1 지도 구 단계",
+   "w": 1440,
+   "x": 0,
+   "y": 0
+  },
+  "M-C15-pin-variants.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 2524,
+   "h": 1340,
+   "title": "건물 핀 시안 12종 (모바일 크기)",
    "page": "mobile"
+  }
+ },
+ "createdOnFiles": {
+  "at": "2026-12-04T06:06:23Z",
+  "v": 1
+ },
+ "designSystems": [
+  {
+   "artifact": "https://claude.ai/artifact/NEuo7x2H1E6MySK3K1d594",
+   "copiedAt": "2026-12-04T06:06:23Z",
+   "namespace": "v2-boospatch",
+   "title": "V2_Boospatch Design System",
+   "version": "1795187156-df37"
+  }
+ ],
+ "launch": {
+  "page": "desktop",
+  "view": "canvas"
+ },
+ "noteOrder": [
+  "t-desktop",
+  "n-desktop",
+  "t-mobile",
+  "n-mobile"
+ ],
+ "notes": {
+  "n-desktop": {
+   "page": "desktop",
+   "text": "숫자, 지번, 도로명은 지침서 예시와 임시 값이에요.\n건물 사진, 상호는 자리표시예요.",
+   "w": 420,
+   "x": -520,
+   "y": 0
+  },
+  "n-mobile": {
+   "page": "mobile",
+   "text": "숫자, 지번, 도로명은 지침서 예시와 임시 값이에요.\n건물 사진, 상호는 자리표시예요.",
+   "w": 400,
+   "x": -500,
+   "y": 0
+  },
+  "t-desktop": {
+   "kind": "title1",
+   "maxW": 7520,
+   "page": "desktop",
+   "text": "상업용 건물 지도 v1.1 · 데스크톱",
+   "w": 240,
+   "x": 0,
+   "y": -300
+  },
+  "t-mobile": {
+   "kind": "title1",
+   "maxW": 2270,
+   "page": "mobile",
+   "text": "상업용 건물 지도 v1.1 · 모바일",
+   "w": 240,
+   "x": 0,
+   "y": -300
   }
  },
  "order": [
@@ -273,47 +328,19 @@
   "D-C13-area-screen.dc.html",
   "D-C14-area-long.dc.html",
   "M-C13-area-map.dc.html",
-  "M-C14-area-long.dc.html"
+  "M-C14-area-long.dc.html",
+  "D-C15-pin-proposal.dc.html",
+  "M-C15-pin-variants.dc.html"
  ],
- "notes": {
-  "t-desktop": {
-   "x": 0,
-   "y": -300,
-   "text": "상업용 건물 지도 v1.1 · 데스크톱",
-   "kind": "title1",
-   "maxW": 7520,
-   "page": "desktop"
-  },
-  "n-desktop": {
-   "x": -520,
-   "y": 0,
-   "text": "숫자, 지번, 도로명은 지침서 예시와 임시 값이에요.\n건물 사진, 상호는 자리표시예요.",
-   "w": 420,
-   "page": "desktop"
-  },
-  "t-mobile": {
-   "x": 0,
-   "y": -300,
-   "text": "상업용 건물 지도 v1.1 · 모바일",
-   "kind": "title1",
-   "maxW": 2270,
-   "page": "mobile"
-  },
-  "n-mobile": {
-   "x": -500,
-   "y": 0,
-   "text": "숫자, 지번, 도로명은 지침서 예시와 임시 값이에요.\n건물 사진, 상호는 자리표시예요.",
-   "w": 400,
-   "page": "mobile"
-  }
- },
- "designSystems": [
+ "pages": [
   {
-   "title": "V2_Boospatch Design System",
-   "namespace": "v2-boospatch",
-   "artifact": "https://claude.ai/artifact/NEuo7x2H1E6MySK3K1d594",
-   "version": "1795187156-df37",
-   "copiedAt": "2026-12-04T06:06:23Z"
+   "id": "desktop",
+   "name": "데스크톱 1440"
+  },
+  {
+   "id": "mobile",
+   "name": "모바일 390"
   }
- ]
+ ],
+ "title": "부스패치 상업용 건물 지도"
 }

@@ -63,7 +63,7 @@
 | 직장인구 | `VwsmTrdarWrcPopltnQq` | 분기 조건이 듣지 않아 전부 읽음. 최신이 2025년 1분기 |
 | 소득소비 | `trdarNcmCnsmp` | 지출 항목만 옴. 월평균 소득 항목 없음 |
 | 상권변화지표 | `VwsmTrdarIxQq` | 분기 조건 가능 |
-| 생활인구 250m 격자 | `Se250MSpopLocalResd` | 4일 전 하루 치만. 조건 없음. 하루 254,301건 |
+| 생활인구 250m 격자 | `Se250MSpopLocalResd` | 4일 전 하루 치만. 조건 없음. 하루 254,301건. 지난 날은 데이터셋 페이지 zip (`datafile.seoul.go.kr/bigfile/iot/inf/nio_download.do`, 일별 seq=YYMMDD, 월별 seq=YYMM) |
 | 생활인구 행정동 | `Spop250mLocalResdDong` | 최근 2개월. 날짜 조건 가능 |
 | 지하철 일별 | `CardSubwayStatsNew` | 날짜 조건. 2026-03-01 부터 옴 |
 | 지하철 시간대별 | `CardSubwayTime` | 연월 조건. 달 합계(평일·주말 구분 없음) |

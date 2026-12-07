@@ -1,6 +1,6 @@
 'use client';
 /* /api/office 호출. 같은 요청의 응답은 메모리에 잠깐 캐시한다 (기획서 8-5) */
-import { MAP } from './constants.ts';
+import { MAP, type StationMarker } from './constants.ts';
 import { serializeFilter, type OfficeFilter } from './filters.ts';
 import { deviceId } from '@/app/redev/_lib/device';
 import type { AreaBlock, AreaItem, AreaSummary, BuildingDetail, FinanceResponse, ListResponse, PinsResponse, SearchItem } from './types.ts';
@@ -44,6 +44,7 @@ export const api = {
   finance: (id: number, s?: AbortSignal) => get<FinanceResponse>(`/api/office/buildings/${id}/finance-branches`, s),
   financeAt: (lat: number, lng: number, s?: AbortSignal) =>
     get<FinanceResponse & { outOfService?: boolean }>(`/api/office/finance-branches?lat=${lat.toFixed(4)}&lng=${lng.toFixed(4)}`, s),
+  stations: (b: Bbox, s?: AbortSignal) => get<{ stations: StationMarker[] }>(`/api/office/stations?bbox=${bboxParam(b)}`, s),
   search: (q: string, s?: AbortSignal) => get<{ items: SearchItem[]; partial?: boolean }>(`/api/office/search?q=${encodeURIComponent(q)}`, s),
 
   async rentReport(id: number, body: { floor: string; deposit: number | null; rent: number; fee: number | null; contractYm: string | null }) {

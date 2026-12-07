@@ -242,8 +242,12 @@ export const UI = {
       empty: '반경 500m 안에 증권사, 은행 지점이 없어요',
       source: (d: string | null) => '출처: 카카오맵 장소 검색' + (d ? ` · ${d}` : ''),
       layerNeedZoom: '금융 지점은 지도를 건물이 보이게 확대하면 켤 수 있어요',
+      legendStation: '지하철역',
+      pinLabel: (jibun: string, kind: string, ym: string, amount: string) => `${jibun}, ${kind}, ${ym} 거래, ${amount}`,
     },
   },
 } as const;
 
 export const KIND_LABEL: Record<Kind, string> = { nls: '근린생활', office: '업무', mixed: '상가주택', land: '토지' };
+/** 핀 위 띠의 종류 약어 (기획서 8-4) */
+export const KIND_SHORT: Record<Kind, string> = { nls: '근생', office: '업무', mixed: '상주', land: '토지' };

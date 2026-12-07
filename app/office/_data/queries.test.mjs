@@ -81,7 +81,7 @@ test('핀: 실거래가 있는 4종만, 종류와 최근 실거래가 내려온�
   assert.equal(r.outOfService, false);
   assert.deepEqual(r.pins.map((p) => p.id).sort(), [1, 2, 3, 4]);
   const p = r.pins.find((x) => x.id === 2);
-  assert.equal(p.kind, 'office'); assert.equal(p.amount, 19_000_000_000); assert.equal(p.ym, 202610); assert.equal(p.hasRent, false);
+  assert.equal(p.kind, 'office'); assert.equal(p.jibun, '역삼동 818-1'); assert.equal(p.amount, 19_000_000_000); assert.equal(p.ym, 202610); assert.equal(p.hasRent, false);
   assert.equal(p.polygon.length, 5);
 });
 test('서울 밖 범위는 빈 목록과 outOfService: true', () => {

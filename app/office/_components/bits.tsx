@@ -36,7 +36,17 @@ export function EvidenceBadge({ basis, stale = false }: { basis: RentBasis; stal
 export function KindDot({ kind }: { kind: Kind }) {
   return <span aria-hidden="true" className={`o-dot ${kind}`} />;
 }
-export function TypeLegend() {
+/** 범례 (기획서 8-4). 기본은 건물 종류 4가지, 금융 지점 레이어를 켜면 증권사, 은행, 지하철역 */
+export function TypeLegend({ finance = false }: { finance?: boolean }) {
+  if (finance) {
+    return (
+      <div className="o-legend">
+        <span><span aria-hidden="true" className="o-dot securities" />{UI.area.finance.securities}</span>
+        <span><span aria-hidden="true" className="o-dot bank" />{UI.area.finance.bank}</span>
+        <span><span aria-hidden="true" className="o-dot station" />{UI.area.finance.legendStation}</span>
+      </div>
+    );
+  }
   return (
     <div className="o-legend">
       {(Object.keys(KIND_LABEL) as Kind[]).map((k) => <span key={k}><KindDot kind={k} />{KIND_LABEL[k]}</span>)}

@@ -46,15 +46,16 @@ CREATE TABLE IF NOT EXISTS trade_area_pop(
   change_ix TEXT, change_name TEXT,        -- 상권변화지표
   PRIMARY KEY(code, quarter));
 
--- 생활인구. 격자(250m)는 OpenAPI 가 하루 치(4일 전)만 주므로 매일 받아 평일·주말 합계로 쌓는다
-CREATE TABLE IF NOT EXISTS living_pop_grid(
-  cell TEXT NOT NULL, daytype TEXT NOT NULL, hour INTEGER NOT NULL, pop_sum REAL NOT NULL, days INTEGER NOT NULL,
-  PRIMARY KEY(cell, daytype, hour));
+-- 생활인구는 주(월요일 날짜) 단위로 합계를 쌓는다. 화면은 최근 4주만 본다 (기획서 12-4 '최근 1개월').
+-- 격자(250m)는 OpenAPI 가 하루 치(4일 전)만 줘서, 처음 한 달은 열린데이터광장 zip 으로 채우고 그 뒤로는 매일 API 로 더한다.
+CREATE TABLE IF NOT EXISTS living_grid_w(
+  cell TEXT NOT NULL, week TEXT NOT NULL, daytype TEXT NOT NULL, hour INTEGER NOT NULL, pop_sum REAL NOT NULL, days INTEGER NOT NULL,
+  PRIMARY KEY(cell, week, daytype, hour));
 CREATE TABLE IF NOT EXISTS grid_cell(cell TEXT PRIMARY KEY, adong_code TEXT, x INTEGER, y INTEGER);
--- 행정동 단위는 최근 2개월을 준다. 격자 자료가 모자란 동안의 기준이고, 연령대는 항상 여기서 본다(격자는 가려진 값이 많다)
-CREATE TABLE IF NOT EXISTS living_pop_dong(
-  adong_code TEXT NOT NULL, daytype TEXT NOT NULL, hour INTEGER NOT NULL, pop_sum REAL NOT NULL, days INTEGER NOT NULL,
-  ages_json TEXT, PRIMARY KEY(adong_code, daytype, hour));
+-- 행정동 단위는 최근 2개월을 준다. 연령대는 항상 여기서 본다(격자는 3명 이하 값이 가려져 있다)
+CREATE TABLE IF NOT EXISTS living_dong_w(
+  adong_code TEXT NOT NULL, week TEXT NOT NULL, daytype TEXT NOT NULL, hour INTEGER NOT NULL, pop_sum REAL NOT NULL, days INTEGER NOT NULL,
+  ages_json TEXT, PRIMARY KEY(adong_code, week, daytype, hour));
 
 CREATE TABLE IF NOT EXISTS subway_station(
   name TEXT PRIMARY KEY, lines TEXT NOT NULL, lat REAL NOT NULL, lng REAL NOT NULL);
@@ -82,6 +83,59 @@ CREATE TABLE IF NOT EXISTS area_percentile(
 
 def ensure(con: sqlite3.Connection) -> None:
     con.executescript(DDL)
+    # 예전 구조(기간 구분 없이 계속 더하던 표)는 버리고 주 단위로 다시 받는다
+    old = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('living_pop_grid','living_pop_dong')")}
+    if old:
+        for t in old:
+            con.execute(f"DROP TABLE {t}")
+        con.execute("DELETE FROM area_ingest_log WHERE dataset IN ('living_grid','living_dong')")
+        con.commit()
+
+
+# ── 생활인구 주 단위 합계 ────────────────────────────────────────────────
+LIVING_WEEKS = 4          # 화면이 보는 기간
+LIVING_KEEP_WEEKS = 9     # 이보다 오래된 주는 지운다
+AGE_GROUPS = {"u20": ("00", "10", "15"), "a20": ("20", "25"), "a30": ("30", "35"), "a40": ("40", "45"),
+              "a50": ("50", "55"), "a60": ("60", "65", "70")}
+
+
+def to_float(v) -> float:
+    try:
+        return float(v)
+    except (TypeError, ValueError):   # '*' = 3명 이하라 가려진 값
+        return 0.0
+
+
+def daytype(ymd: str) -> str:
+    from datetime import date as _d
+    return "we" if _d(int(ymd[:4]), int(ymd[4:6]), int(ymd[6:])).weekday() >= 5 else "wd"
+
+
+def week_of(ymd: str) -> str:
+    """그 날이 속한 주의 월요일 'YYYYMMDD'"""
+    from datetime import date as _d, timedelta as _t
+    d = _d(int(ymd[:4]), int(ymd[4:6]), int(ymd[6:]))
+    return (d - _t(days=d.weekday())).strftime("%Y%m%d")
+
+
+def add_grid_day(con: sqlite3.Connection, ymd: str, agg: dict, cells: dict) -> None:
+    """하루 치 격자 합계를 더한다. agg[(cell, hour)] = 인구, cells[cell] = 행정동 코드"""
+    wk, dt = week_of(ymd), daytype(ymd)
+    con.executemany("""INSERT INTO living_grid_w VALUES(?,?,?,?,?,1)
+                       ON CONFLICT(cell, week, daytype, hour) DO UPDATE SET pop_sum=pop_sum+excluded.pop_sum, days=days+1""",
+                    [(c, wk, dt, h, p) for (c, h), p in agg.items()])
+    con.executemany("INSERT OR REPLACE INTO grid_cell VALUES(?,?,?,?)",
+                    [(c, d, *cell_xy(c)) for c, d in cells.items()])
+
+
+def prune_living(con: sqlite3.Connection) -> None:
+    for t in ("living_grid_w", "living_dong_w"):
+        last = con.execute(f"SELECT MAX(week) FROM {t}").fetchone()[0]
+        if last:
+            from datetime import date as _d, timedelta as _t
+            cut = (_d(int(last[:4]), int(last[4:6]), int(last[6:])) - _t(weeks=LIVING_KEEP_WEEKS)).strftime("%Y%m%d")
+            con.execute(f"DELETE FROM {t} WHERE week < ?", (cut,))
+    con.commit()
 
 
 def seoul_rows(service: str, *params: str, start: int = 1, end: int | None = None):

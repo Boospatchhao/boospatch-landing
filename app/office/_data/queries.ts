@@ -84,14 +84,14 @@ export function queryPins(db: Db, b: Bounds, f: OfficeFilter, withPolygon = true
   const fw = filterWhere(f), bw = inBounds(b);
   const k = Math.cos((c.lat * Math.PI) / 180) ** 2;
   const rows = db.prepare(
-    `SELECT b.id, b.lat, b.lng, b.kind, b.last_deal_amount amount, b.last_deal_ppy ppy, b.last_deal_ym ym, b.has_rent,
+    `SELECT b.id, b.jibun, b.lat, b.lng, b.kind, b.last_deal_amount amount, b.last_deal_ppy ppy, b.last_deal_ym ym, b.has_rent,
             ${withPolygon ? 'b.polygon' : 'NULL'} polygon
        FROM building b ${RTREE} WHERE ${bw.sql} AND ${fw.sql}
       ORDER BY (b.lat-?)*(b.lat-?) + (b.lng-?)*(b.lng-?)*? LIMIT ?`,
   ).all(...bw.params, ...fw.params, c.lat, c.lat, c.lng, c.lng, k, MAP.maxPins + 1);
   const truncated = rows.length > MAP.maxPins;
   const pins: Pin[] = rows.slice(0, MAP.maxPins).map((r: any) => ({
-    id: r.id, lat: r.lat, lng: r.lng, kind: r.kind, amount: r.amount, ppy: r.ppy, ym: r.ym,
+    id: r.id, jibun: r.jibun, lat: r.lat, lng: r.lng, kind: r.kind, amount: r.amount, ppy: r.ppy, ym: r.ym,
     hasRent: !!r.has_rent, polygon: r.polygon ? JSON.parse(r.polygon) : null,
   }));
   return { outOfService: false, pins, truncated };

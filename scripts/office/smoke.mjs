@@ -31,6 +31,17 @@ const query = (page) => new URL(page.url()).searchParams;
 {
   const { page, ctx, errors } = await open(1440, 900, '/office');
   check('필지 단계: 핀이 보인다', (await page.locator('[data-pin]').count()) > 0);
+  const band = await page.locator('[data-pin] .o-pin .band').first().innerText();
+  check('핀: 위 띠는 종류 약어 · 거래연월', /^(근생|업무|상주|토지) · \d{2}\.\d{2}$/.test(band), band);
+  const pinLabel = await page.locator('[data-pin] .o-pin').first().locator('..').getAttribute('aria-label');
+  check('핀: 읽어 주는 이름은 지번, 종류, 거래연월, 금액', /^.+동 .+, (근린생활|업무|상가주택|토지), \d{2}년 \d{1,2}월 거래, .+(억|만|조)$/.test(pinLabel ?? ''), pinLabel ?? '');
+  const tip = await page.evaluate(() => {   // 꼬리 끝이 건물 중심 좌표 (마커 기준점) 에 오는지
+    const b = document.querySelector('[data-pin]:not(.dot)'); const host = b?.parentElement;
+    if (!b || !host) return null;
+    const r = b.getBoundingClientRect(), h = host.getBoundingClientRect();
+    return { dx: Math.round(r.left + r.width / 2 - h.left), dy: Math.round(r.bottom - h.top) };
+  });
+  check('핀: 꼬리 끝이 기준점', !!tip && Math.abs(tip.dx) <= 1 && Math.abs(tip.dy) <= 1, JSON.stringify(tip));
   check('필지 단계: 범례가 보인다', await page.locator('.o-legend').isVisible());
   check('주소에 지도 위치가 담긴다', query(page).has('lat') && query(page).has('z'));
   check('목록 행이 있다', (await page.locator('.o-brow').count()) > 0);
@@ -46,7 +57,12 @@ const query = (page) => new URL(page.url()).searchParams;
   await page.waitForTimeout(2000);
   check('목록 행을 누르면 건물 고유 주소로 간다', /^\/office\/b\/\d+$/.test(path(page)));
   check('상세가 열린다', await page.locator('.o-right h1').isVisible());
-  check('선택한 핀이 선택 색이다', (await page.locator('.o-pin.sel').count()) === 1);
+  check('선택한 핀이 검은색 하나', (await page.locator('.o-pin.sel').count()) === 1);
+  check('선택한 핀이 맨 위', await page.evaluate(() => {
+    const sel = document.querySelector('.o-pin.sel')?.closest('[data-pin]')?.parentElement;
+    const z = (e) => Number(getComputedStyle(e).zIndex) || 0;
+    return !!sel && [...document.querySelectorAll('[data-pin]')].every((b) => b.parentElement === sel || z(b.parentElement) < z(sel));
+  }));
   check('추정가 고지가 보인다', (await page.locator('.o-right').innerText()).includes('감정평가액이 아니에요'));
   const body = await page.locator('.o-right').innerText();
   check('상세 블록 순서: 임대료 → 수익률 계산 → 매매 → 건물 정보',
@@ -105,10 +121,10 @@ const query = (page) => new URL(page.url()).searchParams;
   check('실거래를 끄면 핀이 사라진다', (await page.locator('[data-pin]').count()) === 0 && query(page).get('tx') === '0');
   await page.locator('.o-left .o-chip', { hasText: '실거래' }).click();
   await page.waitForTimeout(1200);
-  const before = await page.locator('[data-pin] .o-pin > span').first().innerText();
+  const before = await page.locator('[data-pin] .o-pin .amt').first().innerText();
   await page.locator('.o-seg button', { hasText: '단가' }).click();
   await page.waitForTimeout(500);
-  const after = await page.locator('[data-pin] .o-pin > span').first().innerText();
+  const after = await page.locator('[data-pin] .o-pin .amt').first().innerText();
   check('단가를 고르면 핀 금액이 대지 평당가로 바뀐다', before !== after, `${before} → ${after}`);
 
   // 금융 지점 레이어: 기본 꺼짐, 주소에 담긴다
@@ -116,6 +132,7 @@ const query = (page) => new URL(page.url()).searchParams;
   await page.locator('.o-left .o-chip', { hasText: '금융 지점' }).click();
   await page.waitForTimeout(1200);
   check('금융 지점 레이어를 켜면 주소에 담긴다', query(page).get('fin') === '1');
+  check('금융 지점 레이어: 범례가 증권사·은행·지하철역으로', (await page.locator('.o-legend').innerText()).replace(/\s+/g, '') === '증권사은행지하철역');
   await page.locator('.o-left .o-chip', { hasText: '금융 지점' }).click();
   await page.waitForTimeout(400);
 
@@ -155,7 +172,7 @@ const query = (page) => new URL(page.url()).searchParams;
   await page.locator('.o-m-grab').click();
   await page.waitForTimeout(500);
   check('모바일: 시트 접힘 약 120', Math.abs((await sheetH()) - 120) < 6);
-  check('모바일: 핀은 금액만', (await page.locator('[data-pin] .ym').count()) === 0 && (await page.locator('[data-pin]').count()) > 0);
+  check('모바일: 핀도 2단 말풍선 (종류 약어 · 거래연월 / 금액)', /^(근생|업무|상주|토지) · \d{2}\.\d{2}$/.test(await page.locator('[data-pin] .o-pin .band').first().innerText()));
 
   const small = await page.evaluate(() => [...document.querySelectorAll('.office-root button')].filter((b) => {
     const r = b.getBoundingClientRect();

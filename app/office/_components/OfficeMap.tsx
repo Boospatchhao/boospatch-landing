@@ -10,12 +10,13 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { loadNaverMaps } from '@/app/redev/_lib/naverMap';
 import { MAP, POLYGON_TOKENS, ZOOM, levelOf, type Kind, type Level } from '../_lib/constants';
 import type { MapView } from '../_lib/filters';
-import { ppy, rentPpy, won, ymPin } from '../_lib/format';
-import { KIND_LABEL, UI } from '../_lib/labels.ui';
+import { ppy, rentPpy, won, ymPin, ymText } from '../_lib/format';
+import { KIND_LABEL, KIND_SHORT, UI } from '../_lib/labels.ui';
 import type { AreaItem, Pin } from '../_lib/types';
 import type { Branch } from '../_lib/finance';
 import type { Bbox } from '../_lib/api';
-import { HEART_SVG, LANDMARK_SVG } from './icons';
+import { HEART_SVG, LANDMARK_SVG, TRAIN_SVG } from './icons';
+import { lineToken, type StationMarker } from '../_lib/constants';
 
 export interface MapState { view: MapView; bbox: Bbox; level: Level }
 export interface MapHandle {
@@ -35,7 +36,7 @@ interface Props {
   selectedId: number | null;
   selectedPin: Pin | null;       // 선택한 건물이 조회 범위 밖이어도 핀과 영역을 그린다
   favs: Set<number>;
-  compact: boolean;              // 모바일: 핀에 금액만
+  stations: StationMarker[];     // 금융 지점 레이어를 켜면 지하철역도 보여준다
   onState: (s: MapState) => void;
   onPickArea: (a: AreaItem) => void;
   onPickPin: (id: number) => void;
@@ -65,23 +66,41 @@ function areaHtml(a: AreaItem, showRent: boolean): string {
     <span class="o-xs o-num o-nw"><b class="o-b6">${esc(a.name)}</b>${price ? ` · 대지 <b class="o-b7">${price}</b>` : ''}</span></button>`;
 }
 
-function pinHtml(p: Pin, o: { unit: 'total' | 'ppy'; sel: boolean; fav: boolean; rent: boolean; compact: boolean }): string {
-  const text = o.unit === 'ppy' ? (ppy(p.ppy) ?? won(p.amount)) : won(p.amount);
-  const label = `${KIND_LABEL[p.kind]} ${text} ${ymPin(p.ym) ?? ''}`;
+/** 건물 핀 (기획서 8-4): 2단 말풍선. 위 띠 = 종류 약어 · 거래연월, 아래 칸 = 금액. 꼬리 끝이 건물 중심.
+    dot: 다른 핀과 겹쳐 진 핀은 종류 색 12px 점으로 줄인다 (눌러도 선택된다) */
+function pinHtml(p: Pin, o: { unit: 'total' | 'ppy'; sel: boolean; fav: boolean; rent: boolean; dot: boolean }): string {
+  const amount = o.unit === 'ppy' ? (ppy(p.ppy) ?? won(p.amount)) : won(p.amount);
+  const label = UI.area.finance.pinLabel(p.jibun, KIND_LABEL[p.kind], ymText(p.ym) ?? '', amount ?? '');
+  if (o.dot) {
+    return `<button type="button" class="o-pin-btn dot" data-pin="${p.id}" aria-label="${esc(label)}" aria-pressed="false"><span class="o-pin-dot ${p.kind}"></span></button>`;
+  }
   return `<button type="button" class="o-pin-btn" data-pin="${p.id}" aria-label="${esc(label)}" aria-pressed="${o.sel}">
-    <span class="o-pin ${p.kind}${o.sel ? ' sel' : ''}"><span>${text}</span>${o.compact ? '' : `<span class="ym">${ymPin(p.ym) ?? ''}</span>`}${
+    <span class="o-pin ${p.kind}${o.sel ? ' sel' : ''}"><span class="band">${KIND_SHORT[p.kind]} · ${ymPin(p.ym) ?? ''}</span><span class="amt">${amount}</span><span class="tail" aria-hidden="true"></span>${
       o.rent ? '<span class="rent"></span>' : ''}${o.fav ? `<span class="fav">${HEART_SVG}</span>` : ''}</span></button>`;
 }
 
+/** 핀 상자 크기 추정 (아직 그려 본 적 없는 핀). 위 띠와 아래 칸 중 넓은 쪽 */
+function estimateBox(p: Pin, unit: 'total' | 'ppy', sel: boolean): { w: number; h: number } {
+  const amount = (unit === 'ppy' ? (ppy(p.ppy) ?? won(p.amount)) : won(p.amount)) ?? '';
+  const band = `${KIND_SHORT[p.kind]} · ${ymPin(p.ym) ?? ''}`;
+  return { w: Math.max(band.length * 7 + 14, amount.length * (sel ? 10 : 9) + 18), h: (sel ? 26 : 22) + 16 + 2 };
+}
+
+function stationHtml(s: StationMarker): string {
+  return `<span class="o-station" role="img" aria-label="${esc(s.name)}"><span class="ring" style="background:var(${lineToken(s.lines)})">${TRAIN_SVG}</span>${esc(s.name)}</span>`;
+}
+
 const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
-  const { initial, areas, pins, level, unit, showRent, selectedId, selectedPin, favs, compact } = props;
+  const { initial, areas, pins, level, unit, showRent, selectedId, selectedPin, favs } = props;
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<any>(null);
   const cad = useRef<any>(null);
   const cb = useRef(props);
   cb.current = props;
   const areaMarkers = useRef(new Map<string, { marker: any; sig: string }>());
-  const pinObjs = useRef(new Map<number, { marker: any; polygon: any | null; sig: string }>());
+  const pinObjs = useRef(new Map<number, { marker: any; polygon: any | null; sig: string; pin: Pin; dot: boolean; box: { w: number; h: number } | null }>());
+  const stationObjs = useRef(new Map<string, { marker: any }>());
+  const layoutRef = useRef<() => void>(() => {});
   const finObjs = useRef(new Map<string, { marker: any; sig: string }>());
   const radiusObj = useRef<{ circle: any; label: any } | null>(null);
   const [ready, setReady] = useState(false);
@@ -111,6 +130,7 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
       listeners.push(nm.Event.addListener(m, 'idle', () => {
         if (timer) clearTimeout(timer);
         timer = setTimeout(emit, MAP.idleDebounceMs);
+        layoutRef.current();   // 확대 단계가 바뀌면 겹침을 다시 본다
       }));
       listeners.push(nm.Event.addListener(m, 'dragstart', () => cb.current.onUserMove()));
       listeners.push(nm.Event.addListener(m, 'pinch', () => cb.current.onUserMove()));
@@ -190,6 +210,41 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
   }, [ready, areas, level, showRent]);
 
   // ── 건물 핀과 건물 영역 ──
+  // 그리는 순서: 건물 영역 < 금융 지점·지하철역 < 건물 핀(최근 거래가 위) < 선택한 핀
+  const pinZ = (p: Pin, sel: boolean) => (sel ? 3_000_000 : 1_000_000 + p.ym);
+  const draw = (o: { marker: any; pin: Pin; dot: boolean; sig: string }, sel: boolean) => {
+    const html = pinHtml(o.pin, { unit, sel, fav: favs.has(o.pin.id), rent: showRent && o.pin.hasRent, dot: o.dot && !sel });
+    if (html === o.sig) return;
+    o.marker.setIcon({ content: html, anchor: new window.naver.maps.Point(0, 0) });
+    o.marker.setZIndex(o.dot && !sel ? 500_000 + o.pin.ym : pinZ(o.pin, sel));
+    o.sig = html;
+  };
+  /** 핀끼리 겹치면 최근 거래가 이긴다. 진 핀은 점으로 줄이고, 확대해서 자리가 생기면 다시 핀으로 (기획서 8-4) */
+  const layout = () => {
+    const m = map.current, have = pinObjs.current;
+    if (!m || !have.size) return;
+    const proj = m.getProjection();
+    const order = [...have.values()].sort((a, b) =>
+      Number(b.pin.id === selectedId) - Number(a.pin.id === selectedId) || b.pin.ym - a.pin.ym || b.pin.amount - a.pin.amount);
+    const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
+    for (const o of order) {
+      const sel = o.pin.id === selectedId;
+      if (!o.dot) {
+        // 지금 그려진 핀은 실제 크기를 재 둔다 (줄였다가 다시 펼칠 때 쓴다)
+        const node = el.current?.querySelector(`[data-pin="${o.pin.id}"] .o-pin`) as HTMLElement | null;
+        if (node && node.offsetWidth) o.box = { w: node.offsetWidth, h: node.offsetHeight };
+      }
+      const box = o.box ?? estimateBox(o.pin, unit, sel);
+      const pt = proj.fromCoordToOffset(o.marker.getPosition());
+      const r = { x0: pt.x - box.w / 2 - 2, x1: pt.x + box.w / 2 + 2, y0: pt.y - box.h - 8, y1: pt.y };
+      const hit = !sel && placed.some((q) => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0);
+      o.dot = hit;
+      if (!hit) placed.push(r);
+      draw(o, sel);
+    }
+  };
+  layoutRef.current = layout;
+
   useEffect(() => {
     if (!ready) return;
     const nm = window.naver.maps, have = pinObjs.current;
@@ -201,31 +256,40 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
     for (const [id, o] of have) if (!keep.has(id)) { o.marker.setMap(null); o.polygon?.setMap(null); have.delete(id); }
     for (const p of list) {
       const sel = p.id === selectedId;
-      const html = pinHtml(p, { unit, sel, fav: favs.has(p.id), rent: showRent && p.hasRent, compact });
-      const sig = `${html}|${sel}`;
-      const cur = have.get(p.id);
       const tok = POLYGON_TOKENS(p.kind as Kind);
       const style = { fillColor: token(tok.fill), fillOpacity: 0.75, strokeColor: token(tok.selectedStroke), strokeWeight: sel ? 2 : 0, strokeOpacity: 1 };
-      // 겹치면 최근 거래가 위로, 선택한 건물이 맨 위로
-      const z = sel ? 999_999 : p.ym;
-      if (cur) {
-        if (cur.sig !== sig) {
-          cur.marker.setIcon({ content: html, anchor: new nm.Point(0, 0) });
-          cur.marker.setZIndex(z);
-          cur.polygon?.setOptions(style);
-          cur.sig = sig;
-        }
-        continue;
-      }
+      const cur = have.get(p.id);
+      if (cur) { cur.pin = p; cur.polygon?.setOptions(style); draw(cur, sel); continue; }
       const polygon = p.polygon && p.polygon.length > 3
-        ? new nm.Polygon({ map: map.current, paths: [p.polygon.map(([lng, lat]) => new nm.LatLng(lat, lng))], clickable: false, ...style })
+        ? new nm.Polygon({ map: map.current, paths: [p.polygon.map(([lng, lat]) => new nm.LatLng(lat, lng))], clickable: false, zIndex: 1, ...style })
         : null;
-      const marker = new nm.Marker({
-        map: map.current, position: new nm.LatLng(p.lat, p.lng), icon: { content: html, anchor: new nm.Point(0, 0) }, zIndex: z, clickable: false,
-      });
-      have.set(p.id, { marker, polygon, sig });
+      const marker = new nm.Marker({ map: map.current, position: new nm.LatLng(p.lat, p.lng), clickable: false, zIndex: pinZ(p, sel) });
+      const o = { marker, polygon, sig: '', pin: p, dot: false, box: null };
+      draw(o, sel);
+      have.set(p.id, o);
     }
-  }, [ready, pins, level, unit, showRent, selectedId, selectedPin, favs, compact]);
+    // 새로 그린 핀의 실제 크기를 잰 뒤 겹침을 본다
+    const raf = requestAnimationFrame(() => layout());
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, pins, level, unit, showRent, selectedId, selectedPin, favs]);
+
+  // ── 지하철역 마커 (금융 지점 레이어) ──
+  const { stations } = props;
+  useEffect(() => {
+    if (!ready) return;
+    const nm = window.naver.maps, have = stationObjs.current;
+    const list = level === 'parcel' ? stations : [];
+    const keep = new Set(list.map((s) => s.name));
+    for (const [k, o] of have) if (!keep.has(k)) { o.marker.setMap(null); have.delete(k); }
+    for (const s of list) {
+      if (have.has(s.name)) continue;
+      have.set(s.name, {
+        marker: new nm.Marker({ map: map.current, position: new nm.LatLng(s.lat, s.lng), clickable: false, zIndex: 120,
+          icon: { content: stationHtml(s), anchor: new nm.Point(0, 0) } }),
+      });
+    }
+  }, [ready, stations, level]);
 
   // ── 금융 지점 마커: 금액 없이 아이콘과 이름만 (건물 핀과 헷갈리지 않게) ──
   const { branches, radiusAt, highlightBranch } = props;
@@ -241,12 +305,12 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
         <span class="o-fin-pin ${b.kind}${hl ? ' hl' : ''}">${LANDMARK_SVG}${esc(b.brand)}</span></button>`;
       const cur = have.get(b.id);
       if (cur) {
-        if (cur.sig !== html) { cur.marker.setIcon({ content: html, anchor: new nm.Point(0, 0) }); cur.marker.setZIndex(hl ? 999_998 : 100); cur.sig = html; }
+        if (cur.sig !== html) { cur.marker.setIcon({ content: html, anchor: new nm.Point(0, 0) }); cur.marker.setZIndex(hl ? 150 : 100); cur.sig = html; }
         continue;
       }
       have.set(b.id, {
         sig: html,
-        marker: new nm.Marker({ map: map.current, position: new nm.LatLng(b.lat, b.lng), icon: { content: html, anchor: new nm.Point(0, 0) }, zIndex: hl ? 999_998 : 100, clickable: false }),
+        marker: new nm.Marker({ map: map.current, position: new nm.LatLng(b.lat, b.lng), icon: { content: html, anchor: new nm.Point(0, 0) }, zIndex: hl ? 150 : 100, clickable: false }),
       });
     }
   }, [ready, branches, level, highlightBranch]);

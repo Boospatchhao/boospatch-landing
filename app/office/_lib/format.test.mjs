@@ -15,6 +15,8 @@ test('거래금액과 범위', () => {
   assert.equal(won(4_750_000_000), '47.5억');
   assert.equal(won(920_000_000), '9.2억');
   assert.equal(won(85_000_000), '8,500만');
+  assert.equal(won(1_234_000_000_000), '1.2조');
+  assert.equal(won(999_900_000_000), '9,999억');
   assert.equal(range(won(18_000_000_000), won(21_200_000_000)), '180억 ~ 212억');
   assert.equal(range(null, '1억'), null);
 });

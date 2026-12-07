@@ -7,7 +7,7 @@
    ========================================================================== */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Logo from '@/components/Logo';
-import { FINANCE, HOME, ZOOM, levelOf, type Level } from '../_lib/constants';
+import { FINANCE, HOME, ZOOM, levelOf, type Level, type StationMarker } from '../_lib/constants';
 import {
   buildingIdOf, buildingPath, filterCount, parseDisplay, parseFilter, parseView, serializeDisplay, serializeFilter, serializeView,
   type DisplayOpts, type OfficeFilter,
@@ -60,6 +60,7 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
   const [layerBranches, setLayerBranches] = useState<Branch[]>([]);     // 금융 지점 레이어 (지도 중심 기준)
   const [detailBranches, setDetailBranches] = useState<Branch[] | null>(null);   // 선택한 건물의 반경 500m
   const [hlBranch, setHlBranch] = useState<string | null>(null);
+  const [stations, setStations] = useState<StationMarker[]>([]);
   const [vh, setVh] = useState(844);
 
   const level: Level = ms?.level ?? levelOf(initialView.zoom);
@@ -138,6 +139,13 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
       .catch(() => {});
     return () => ac.abort();
   }, [ms, display.fin, showToast]);
+  // 지하철역 마커: 금융 지점 레이어를 켰을 때 (기획서 8-4 범례)
+  useEffect(() => {
+    if (!ms || ms.level !== 'parcel' || !display.fin) { setStations([]); return; }
+    const ac = new AbortController();
+    api.stations(ms.bbox, ac.signal).then((r) => setStations(r.stations)).catch(() => {});
+    return () => ac.abort();
+  }, [ms, display.fin]);
   const mapBranches = useMemo(() => {
     const out = [...(detailBranches ?? [])];
     for (const b of layerBranches) if (!out.some((x) => x.id === b.id)) out.push(b);
@@ -196,7 +204,7 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
   useEffect(() => { if (buildingId == null) movedFor.current = null; }, [buildingId]);
 
   const selectedPin: Pin | null = useMemo(() => (detail && detail.lastDeal ? {
-    id: detail.id, lat: detail.lat, lng: detail.lng, kind: detail.kind, amount: detail.lastDeal.amount, ppy: detail.lastDeal.landPpy,
+    id: detail.id, jibun: detail.jibun, lat: detail.lat, lng: detail.lng, kind: detail.kind, amount: detail.lastDeal.amount, ppy: detail.lastDeal.landPpy,
     ym: detail.lastDeal.ym, hasRent: detail.rent.state === 'own', polygon: detail.polygon,
   } : null), [detail]);
 
@@ -272,7 +280,7 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
     );
   const map = (
     <OfficeMap ref={mapRef} initial={initialView} areas={areas} pins={pins} level={level} unit={display.unit} showRent={display.rent}
-      selectedId={buildingId} selectedPin={selectedPin} favs={favs} compact={!wide}
+      selectedId={buildingId} selectedPin={selectedPin} favs={favs} stations={stations}
       onState={onMapState} onPickArea={onPickArea} onPickPin={openBuilding}
       onUserMove={() => { setLayerMenu(false); if (!wide && buildingId == null) setSnap('collapsed'); }}
       branches={mapBranches} highlightBranch={hlBranch} onPickBranch={(id) => setHlBranch((cur) => (cur === id ? null : id))}
@@ -325,7 +333,7 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
               <button type="button" aria-label={UI.map.zoomOut} onClick={() => mapRef.current?.zoomBy(-1)}><Icon name="minus" /></button>
             </div>
           </div>
-          {level === 'parcel' && !outside && <div className="o-map-bl"><TypeLegend /></div>}
+          {level === 'parcel' && !outside && <div className="o-map-bl"><TypeLegend finance={display.fin} /></div>}
           {toastEl}
         </main>
         {buildingId != null && (
@@ -389,7 +397,7 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
           <div style={{ position: 'absolute', right: 'var(--space-3)', bottom: sheetH + 12, zIndex: 15 }}>
             <button type="button" className="o-icon-btn boxed s44" aria-label={UI.map.locate} onClick={onLocate}><Icon name="locate" /></button>
           </div>
-          {level === 'parcel' && !outside && <div style={{ position: 'absolute', left: 'var(--space-3)', bottom: sheetH + 12, zIndex: 15 }}><TypeLegend /></div>}
+          {level === 'parcel' && !outside && <div style={{ position: 'absolute', left: 'var(--space-3)', bottom: sheetH + 12, zIndex: 15 }}><TypeLegend finance={display.fin} /></div>}
         </>
       )}
       <div className={`o-m-sheet${dragH == null ? ' snap' : ''}`} style={{ height: sheetH }}>

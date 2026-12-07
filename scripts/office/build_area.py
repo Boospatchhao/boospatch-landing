@@ -32,6 +32,15 @@ def dist_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     return math.hypot((lat2 - lat1) * 111_000, (lng2 - lng1) * 111_000 * math.cos(math.radians(lat1)))
 
 
+def _grid_days(con) -> dict[str, int]:
+    from ._area_db import daytype
+    periods = [r[0] for r in con.execute("SELECT period FROM area_ingest_log WHERE dataset='living_grid' ORDER BY period DESC LIMIT 28")]
+    out = {"wd": 0, "we": 0}
+    for p in periods:
+        out[daytype(p)] += 1
+    return out
+
+
 def top_pct(values: dict[str, float]) -> dict[str, float]:
     """값이 큰 순서로 상위 몇 % 인지 (1등이면 100/n)"""
     order = sorted(values.items(), key=lambda kv: -kv[1])
@@ -131,7 +140,7 @@ def main() -> None:
     for k, p in top_pct(ride).items():
         con.execute("INSERT INTO area_percentile VALUES('station',?,?,?,?,?)", (k, "daily", days[0] if days else None, ride[k], p))
 
-    grid_days = dict(con.execute("SELECT daytype, MAX(days) FROM living_pop_grid GROUP BY daytype").fetchall())
+    grid_days = _grid_days(con)   # 최근 28일 중 격자 자료가 있는 날 (평일, 주말)
     set_meta(con, "area_built_at", date.today().isoformat())
     set_meta(con, "living_grid_days", grid_days)
     con.commit()

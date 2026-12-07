@@ -105,9 +105,25 @@ export const AREA_RULES = {
   /** 생활인구 시간 구분 (12-4) */
   dayHours: [9, 10, 11, 12, 13, 14, 15, 16, 17, 18],
   nightHours: [19, 20, 21, 22, 23, 0, 1, 2, 3, 4, 5, 6, 7, 8],
+  livingWeeks: 4,             // 생활인구는 최근 4주 (12-4 '최근 1개월')
   minStoresForSales: 3,        // 점포 수가 3개 미만인 업종은 점포당 매출을 보여주지 않는다
   mixTop: 5,
 } as const;
+
+/** 지하철역 마커 (기획서 8-4). 호선 고유 색은 디자인 시스템 토큰에 없어서 가장 가까운 토큰으로 대신한다 (11장 13번) */
+export interface StationMarker { name: string; lines: string[]; lat: number; lng: number }
+const LINE_TOKENS: [RegExp, string][] = [
+  [/^1호선|경부선|경인선|경원선|장항선/, '--blue-700'], [/^2호선/, '--emerald-600'], [/^3호선|일산선/, '--amber-600'],
+  [/^4호선|안산선|과천선|진접선/, '--cyan-600'], [/^5호선/, '--indigo-600'], [/^6호선/, '--amber-900'], [/^7호선/, '--emerald-900'],
+  [/^8호선/, '--rose-600'], [/^9호선/, '--amber-700'], [/신분당/, '--rose-700'], [/경의|중앙선|경춘선/, '--cyan-900'],
+  [/분당선|수인/, '--amber-600'], [/공항철도/, '--blue-600'], [/우이신설|신림선/, '--emerald-700'],
+];
+/** 환승역은 숫자 호선을 먼저 본다 */
+export function lineToken(lines: string[]): string {
+  const sorted = [...lines].sort((a, b) => Number(!/^\d호선/.test(a)) - Number(!/^\d호선/.test(b)));
+  for (const l of sorted) for (const [re, t] of LINE_TOKENS) if (re.test(l)) return t;
+  return '--muted-foreground';
+}
 
 /** 주변 금융 지점 (기획서 12-6). 카카오 로컬 API */
 export const FINANCE = {
