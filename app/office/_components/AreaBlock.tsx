@@ -135,10 +135,11 @@ function evidence(c: Condition, area: Area): string {
   switch (c.key) {
     case 'workers': return t?.workers != null ? A.ev.workers(A.people(t.workers), t.workersTopPct != null ? A.top(t.workersTopPct) : null) : A.none;
     case 'daytime': {
+      // 13-3: 근거는 22자 안쪽. 서울 상업지 평균 대비(12-13)가 있으면 그 숫자 하나만
+      const x14 = l?.compare ? multipleOf(l.weekday[14], l.compare.seoul.wd[14]) : null;
+      if (x14 != null) return A.ev.daytimeRef(timesText(x14));
       if (l?.dayNight == null) return A.none;
-      const base = A.ev.dayNight(times(l.dayNight >= 1 ? l.dayNight : 1 / l.dayNight), l.dayNight >= 1);
-      const x14 = l.compare ? multipleOf(l.weekday[14], l.compare.seoul.wd[14]) : null;   // 12-13: 평일 14시 서울 상업지 평균 대비
-      return x14 != null ? `${base} · ${A.ev.daytimeRef(timesText(x14))}` : base;
+      return A.ev.dayNight(times(l.dayNight >= 1 ? l.dayNight : 1 / l.dayNight), l.dayNight >= 1);
     }
     case 'income': return A.none;
     case 'station': return !s ? A.none : !s.within ? A.ev.noStation : A.ev.station(s.name, distText(s.distM), s.topPct != null ? A.top(s.topPct) : null);
@@ -161,8 +162,8 @@ function Conclusion({ area }: { area: Area }) {
             <span className={`o-cond-mark ${x.state}`} role="img" aria-label={A.condState[x.state]}>
               <Icon name={x.state === 'met' ? 'check' : 'minus'} size={14} />
             </span>
-            <span className="o-grow"><span className={`o-sm ${x.state === 'met' ? 'o-b6' : 'o-mf'}`}>{A.cond[x.key][x.state === 'met' ? 0 : 1]}</span></span>
-            <span className="o-xs o-mf o-num" style={{ textAlign: 'right' }}>{evidence(x, area)}</span>
+            <span className={`lab o-sm ${x.state === 'met' ? 'o-b6' : 'o-mf'}`}>{A.cond[x.key][x.state === 'met' ? 0 : 1]}</span>
+            <span className="ev o-xs o-mf o-num">{evidence(x, area)}</span>
           </li>
         ))}
       </ul>
@@ -209,7 +210,7 @@ function Trade({ t }: { t: TradeBlock }) {
           <tbody>
             {t.rows.map((r, i) => (
               <tr key={r.name}>
-                <td className="l"><span className="o-row" style={{ display: 'inline-flex', gap: 6 }}><span aria-hidden="true" className={`o-sw c${i}`} />{r.name}</span></td>
+                <td className="l ell" title={r.name}><span aria-hidden="true" className={`o-sw c${i}`} style={{ marginRight: 6, verticalAlign: 'middle' }} />{r.name}</td>
                 <td>{T.storeCount(r.stores)}</td>
                 <td>{r.perStore != null ? (
                   <><span className="o-b7">{T.month} {monthly(r.perStore)}</span>
@@ -381,7 +382,8 @@ function LivingCompared({ l, t, time }: { l: LivingBlock; t: TradeBlock | null; 
               {c.nearby.map((n) => {
                 const nv = n[time.dt][h];
                 const nx = multipleOf(nv, seoulV);
-                return <tr key={n.name}><td className="l">{L.tradeName(n.name, distText(n.distM))}</td><td>{bare(nv)}</td><td>{nx != null ? `${timesText(nx)}배` : A.none}</td></tr>;
+                return <tr key={n.name}><td className="l" title={L.tradeName(n.name, distText(n.distM))}>
+                  <span className="o-row" style={{ gap: 4 }}><span className="o-ell">{L.tradeName(n.name, '')}</span><span className="o-nw o-mf o-xs">{distText(n.distM)}</span></span></td><td>{bare(nv)}</td><td>{nx != null ? `${timesText(nx)}배` : A.none}</td></tr>;
               })}
             </tbody>
           </table>
@@ -418,11 +420,11 @@ function Subway({ stations, hourlyYm }: { stations: StationBlock[]; hourlyYm: st
   const S = A.subway;
   if (!stations.length) return <p className="o-sm o-mf">{S.none}</p>;
   const head = (s: StationBlock) => (
-    <div className="o-row" style={{ gap: 'var(--space-2)' }}>
+    <div className="o-row o-sub-head" style={{ gap: 'var(--space-2)' }}>
       <span className="o-line-badge" aria-hidden="true" style={{ background: `var(${lineToken(s.lines)})`, color: `var(${lineIconOnLight(lineToken(s.lines)) ? '--foreground' : '--background'})` }}>{lineBadge(s.lines)}</span>
-      <span className="o-base o-b7">{s.name}</span>
-      <span className="o-xs o-mf o-num">{distText(s.distM)}</span>
-      <span style={{ marginLeft: 'auto', textAlign: 'right' }}>
+      <span className="o-base o-b7 o-nw">{s.name}</span>
+      <span className="o-xs o-mf o-num o-nw">{distText(s.distM)}</span>
+      <span className="o-nw" style={{ marginLeft: 'auto', textAlign: 'right' }}>
         <span className="o-base o-b7 o-num" style={{ display: 'block' }}>{s.dailyAvg != null ? S.daily(A.people(s.dailyAvg)) : A.none}</span>
         {s.topPct != null && <span className="o-xs o-mf" style={{ display: 'block' }}>{S.rank(A.top(s.topPct))}</span>}
       </span>
@@ -511,12 +513,14 @@ function Finance({ f, highlight, onHighlight }: { f: FinanceResponse | null; hig
               <tbody>
                 {rows.map((b) => (
                   <tr key={b.id} className={highlight === b.id ? 'hl' : undefined}>
-                    <td className="l">
-                      <button type="button" aria-pressed={highlight === b.id} onClick={() => onHighlight(highlight === b.id ? null : b.id)}>{b.name}</button>
-                      {b.url && <a href={b.url} target="_blank" rel="noopener noreferrer" aria-label={`${b.name} ${F.kakao}`}><Icon name="external" size={14} /></a>}
+                    <td className="l clamp2" title={b.name}>
+                      <span className="o-row" style={{ gap: 4 }}>
+                        <button type="button" aria-pressed={highlight === b.id} onClick={() => onHighlight(highlight === b.id ? null : b.id)}>{b.name}</button>
+                        {b.url && <a href={b.url} target="_blank" rel="noopener noreferrer" aria-label={`${b.name} ${F.kakao}`}><Icon name="external" size={14} /></a>}
+                      </span>
                     </td>
-                    <td><span className={`o-kind ${b.kind}`}>{b.kind === 'securities' ? F.kindSec : F.kindBank}</span></td>
-                    <td>{distText(b.distanceM)}</td>
+                    <td className="o-nw"><span className={`o-kind ${b.kind}`}>{b.kind === 'securities' ? F.kindSec : F.kindBank}</span></td>
+                    <td className="o-nw">{distText(b.distanceM)}</td>
                   </tr>
                 ))}
               </tbody>

@@ -195,6 +195,26 @@ npm run test:office && npm run check:office && npm run typecheck && npm run buil
 - 금융 지점 조건 2번 근거에 "평일 14시 서울 상업지 평균의 N배"를 같이 보여줘요. 판정 기준(낮과 밤 1.5배)은 그대로
 - 캡처: `shots/d-c18-all-pins.png`, `d-c18-quick-filter.png`, `d-c16-pop-dong.png`, `d-c16-pop-cell.png`, `d-c17-pop-block-1.png`, `d-c17-pop-block-2.png`, `m-c16-pop-cell.png`, `m-c18-pins.png`
 
+## 13장 1차 구현 수정 (기획서 13-9 순서) — 2026-12-07
+
+기획서 사본 `spec.md` 를 13장이 들어간 최신본으로 바꿨어요. 13장이 앞 장과 다르면 13장이 우선이에요.
+
+### 1. 글자 깨짐 (13-3) — 완료
+
+- 검사 도구 `scripts/office/check_wrap.mjs`: 1440, 768, 390, 360 폭에서 목록, 필터, 유동인구, 건물 상세(모바일은 반 높이와 전체 화면, 접힌 영역 모두 펼침)를 띄우고, 3줄 이상인데 줄마다 글자 1.6개 폭보다 좁은 글을 '세로로 깨짐'으로 셉니다
+- 긴 테스트 값: `python -m scripts.office.make_fixture --long` (긴 건물명·도로명, 긴 상권·행정동 이름, 12.3조·9.88조 같은 큰 금액, 55.5억·88.3억). `OFFICE_DB_FILE=office.fixture.db` 로 띄워요
+- 고치기 전: 390, 360 폭 건물 상세에서 "평일 낮 중심이에요"가 세로로 깨짐 2곳 (첨부 화면과 같은 문제)
+- 고친 것
+  - 입지 결론 조건: 이름 칸 nowrap·줄지 않음, 근거 칸 min-width 0·keep-all, 좁으면 근거가 아래 줄로. 근거 "평일 14시 서울 상업지 평균의 3.7배" → "서울 상업지 평균의 3.7배"
+  - 요약 숫자 3칸: 라벨·큰 숫자는 nowrap, 보조 줄과 비교 배지만 줄바꿈
+  - 표 첫 열(업종, 지번, 층별 업종, 가까운 상권): 말줄임 + title 로 전체 이름. 가까운 상권은 이름만 줄이고 거리는 남김
+  - 건물 행: 지번 말줄임, 금액 nowrap, 유형·대지·연면적 줄은 두 줄까지
+  - 금융 지점 목록: 지점 이름 두 줄까지, 구분 배지·거리 nowrap, 카카오맵 아이콘은 이름 옆
+  - 지하철 카드 머리: 역 이름·거리·하루 인원 nowrap, 좁으면 하루 인원이 다음 줄로
+  - 칩, 배지, 핀, 범례, 건물 수 알림: nowrap
+- **완료 기준 확인: 19개 화면 모두 세로로 깨진 글 0곳**
+- 캡처 (긴 값 픽스처, 건물 4): `shots/13-3/w1440-list.jpg`, `w1440-filter.jpg`, `w1440-pop.jpg`, `w1440-detail.jpg`, `w768-*.jpg`, `w390-*.jpg`, `w360-*.jpg` (각 폭마다 list, filter, pop, detail-peek, detail-full)
+
 ## 카카오 키 정리 — 2026-12-07
 
 - `1. Commercials from Kakaomap/` 세 스크립트의 소스에 적힌 키를 지우고, 환경변수 `KAKAO_REST_API_KEY` → 저장소 루트 `.env` 순서로 읽게 바꿨어요. 키 값은 그대로라 동작은 같아요(세 스크립트 모두 키를 읽고 카카오 호출 200 확인)

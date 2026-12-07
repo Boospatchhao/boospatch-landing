@@ -75,6 +75,8 @@
 .o-b5 { font-weight: 500; } .o-b6 { font-weight: 600; } .o-b7 { font-weight: 700; }
 .o-num { font-variant-numeric: tabular-nums; }
 .o-nw { white-space: nowrap; }
+.o-ell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.o-clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: keep-all; overflow-wrap: break-word; }
 .o-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .o-row { display: flex; align-items: center; }
 .o-col { display: flex; flex-direction: column; }
@@ -439,6 +441,10 @@
 .o-conds { list-style: none; margin: var(--space-3) 0 0; padding: 0 var(--space-3); background: var(--background); border-radius: var(--radius-lg); }
 .o-conds li { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; border-bottom: 1px solid var(--border); }
 .o-conds li:last-child { border-bottom: 0; }
+/* 기획서 13-3: 이름 칸은 줄바꿈 금지·줄지 않기, 값(근거) 칸은 min-width 0 과 단어 단위 줄바꿈. 좁으면 근거가 아래 줄로 */
+.o-conds li { flex-wrap: wrap; row-gap: 2px; padding: var(--space-2) 0; }
+.o-conds .lab { flex: 0 0 auto; white-space: nowrap; }
+.o-conds .ev { flex: 1 1 120px; min-width: 0; margin-left: auto; text-align: right; word-break: keep-all; overflow-wrap: break-word; }
 .o-cond-mark { width: 22px; height: 22px; border-radius: var(--radius-full); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .o-cond-mark.met { background: var(--primary); color: var(--primary-foreground); }
 .o-cond-mark.unmet, .o-cond-mark.na { border: 1px solid var(--border); color: var(--muted-foreground); }
@@ -488,3 +494,14 @@
 /* 칩이 셋이라 좌우 여백을 줄인다 (C-13) */
 .o-left .o-chip > span { padding: 0 10px; }
 .o-left .o-filter-btn { padding: 0 10px; }
+
+/* ── 기획서 13-3 글자 깨짐 공통 규칙 ── */
+.o-triple .sub { word-break: keep-all; overflow-wrap: break-word; }
+.o-table td.ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.o-table td.ell > button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.o-table td.clamp2 button { flex: 0 1 auto; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: keep-all; overflow-wrap: break-word; }
+.o-table td.clamp2 a { flex-shrink: 0; margin-left: 0; }
+/* 요약 숫자 3칸의 비교 배지는 보조 줄이라 좁으면 줄바꿈 */
+.o-triple .o-cmp { white-space: normal; height: auto; min-height: 20px; max-width: 100%; word-break: keep-all; padding: 1px 6px; }
+.o-sub-head { flex-wrap: wrap; row-gap: 4px; }
+.o-kind, .o-brand, .o-chip > span, .o-badge, .o-cmp, .o-legend > span, .o-qchip > span, .o-count-pill, .o-pin, .o-pin-s, .o-cluster { white-space: nowrap; }

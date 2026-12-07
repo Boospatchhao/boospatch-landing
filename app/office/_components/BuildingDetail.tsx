@@ -373,7 +373,7 @@ function DealsSection({ d, onPickComp }: { d: Detail; onPickComp: (id: number) =
             <tbody>
               {d.comps.map((c) => (
                 <tr key={c.id}>
-                  <td className="l"><button type="button" onClick={() => onPickComp(c.id)}>{c.jibun}</button></td>
+                  <td className="l ell" title={c.jibun}><button type="button" onClick={() => onPickComp(c.id)}>{c.jibun}</button></td>
                   <td>{distText(c.distanceM)}</td><td>{ppy(c.landPpy)}</td><td>{ymText(c.ym)}</td>
                 </tr>
               ))}
@@ -425,7 +425,7 @@ function InfoSection({ d }: { d: Detail }) {
               <th scope="col" className="l" style={{ width: '34%' }}>{I.colCategory}</th>
               <th scope="col" className="l" style={{ width: '46%' }}>{I.colName}</th>
             </tr></thead>
-            <tbody>{d.tenants.map((t, k) => <tr key={k}><td className="l">{t.floor}</td><td className="l">{t.category}</td><td className="l">{t.name}</td></tr>)}</tbody>
+            <tbody>{d.tenants.map((t, k) => <tr key={k}><td className="l ell" title={t.floor}>{t.floor}</td><td className="l ell" title={t.category ?? ''}>{t.category}</td><td className="l ell" title={t.name ?? ''}>{t.name}</td></tr>)}</tbody>
           </table>
           <p className="o-xs o-mf" style={{ marginTop: 'var(--space-2)' }}>{I.tenantsNote}</p>
         </>

@@ -175,7 +175,7 @@ export const UI = {
     ev: {
       workers: (n: string, pct: string | null) => `직장인 ${n}` + (pct ? ` · ${pct}` : ''),
       dayNight: (x: string, more: boolean) => (more ? `낮이 밤의 ${x}배` : `밤이 낮의 ${x}배`),
-      daytimeRef: (x: string) => `평일 14시 서울 상업지 평균의 ${x}배`,
+      daytimeRef: (x: string) => `서울 상업지 평균의 ${x}배`,   // 평일 14시 기준 (13-3: 근거는 짧게)
       income: (pct: string) => `월평균 소득 ${pct}`,
       station: (name: string, dist: string, pct: string | null) => `${name} ${dist}` + (pct ? ` · ${pct}` : ''),
       noStation: '500m 안에 역이 없어요',
@@ -244,7 +244,7 @@ export const UI = {
       rowHere: '이 주변', rowDong: (n: string) => `${n} 평균`, rowGu: (n: string) => `${n} 상업지`, rowSeoul: '서울 상업지',
       sameNote: '오른쪽 숫자는 이 주변이 각 평균의 몇 배인지예요',
       colNearby: '가까운 상권', colRatio: '서울 평균 대비', nearHere: '이 건물 주변',
-      tradeName: (name: string, dist: string) => `${/(상권|시장|특구)$/.test(name) ? name : `${name} 상권`} ${dist}`,
+      tradeName: (name: string, dist: string) => `${/(상권|시장|특구)$/.test(name) ? name : `${name} 상권`}${dist ? ` ${dist}` : ''}`,
       refNote: '서울 상업지 평균은 상업지역과 상권 안 250m 격자의 같은 시각 평균이에요. 산, 강, 주거지만 있는 격자는 빼고 계산했어요',
       chartAria2: (h: number, here: string, ref: string) => `시간대별 인구. 이 주변은 ${h}시에 ${here}, 서울 상업지 평균은 같은 시각 ${ref}이에요`,
     },
