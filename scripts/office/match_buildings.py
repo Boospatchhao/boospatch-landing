@@ -10,10 +10,17 @@
   **확인된 후보가 정확히 한 곳일 때만** 건물에 붙인다. 여러 곳이면 버린다 —
   남의 건물에 거래가를 붙이는 것보다 핀을 안 찍는 쪽이 낫다.
 
-순서
-  1. 필지 후보: VWorld 연속지적도에서 동 + 본번 앞자리로 시작하는 필지 (도형 면적 ±4%)
-  2. 확인: 건물은 건축물대장 표제부 연면적(±1㎡ 또는 0.5%), 토지는 토지특성 면적(±0.5㎡)·지목
-  3. 건물 정보: 표제부, 층별개요, 토지특성(용도지역·도로접면·면적·공시지가)
+순서 (2026-12-07 매칭률 개선, 다음 작업 [3])
+  일반건물
+    1. 동 전체 표제부(건축물대장, 동 단위로 한 번 받아 캐시)에서 본번 앞자리·자릿수가 맞는 필지 중
+       연면적(±1㎡ 또는 0.5%)과 사용승인 연도가 맞는 필지. 여러 필지에 걸친 건물도 찾는다
+    2. 후보가 여럿이면 표제부 대지면적(±1%), 주용도(근린생활·업무 등)로 좁힌다
+    3. 그래도 여럿이면 고르지 않고 'ambiguous'(매칭 불확실). 후보 필지는 deal.match_cands 에 남긴다
+    4. 표제부로 못 찾으면 예전 방식(연속지적도 도형 면적 → 토지특성 면적 → 표제부 연면적)으로 한 번 더
+  토지 (지목 '대')
+    1. 연속지적도에서 본번 앞자리가 맞는 필지 중 도형 면적 ±8%, 토지특성 면적 ±0.5㎡·지목 '대'
+    2. 여럿이면 용도지역(신고와 토지특성), 공시지가 대비 거래가(0.6~8배)로 좁힌다. 그래도 여럿이면 'ambiguous'
+  건물 정보: 표제부, 층별개요, 토지특성(용도지역·도로접면·면적·공시지가)
 
 대상
   · 상업업무용 '일반' 거래 (지분 거래 제외) — 집합(호 단위)은 건물 값이 아니라서 붙이지 않는다
@@ -34,7 +41,11 @@ from ._rules import bonbun_digits_ok, classify, far_limit, mask_prefix, norm_zon
 
 sys.stdout.reconfigure(encoding="utf-8")
 
-AREA_TOL = 0.03          # 도형 면적과 신고 대지면적의 허용 차이
+AREA_TOL = 0.03          # 도형 면적과 신고 대지면적의 허용 차이 (일반건물 예전 방식)
+LAND_AREA_TOL = 0.08     # 토지: 도형 면적은 넓게 보고 토지특성 면적(±0.5㎡)으로 확인한다
+LAND_AREA_MIN_WIN = 10.0 # 토지: 면적 창의 최소 폭(㎡)
+LAND_EXTRA_CHECK = 72    # 토지: 후보가 하나만 남으면 면적이 가까운 순으로 여기까지 더 확인해 같은 조건의 필지가 없는지 본다
+PRICE_RATIO = (0.6, 8.0) # 토지: 거래 ㎡당 가격 ÷ 공시지가 가 이 범위 밖이면 다른 필지
 MAX_CONFIRM = 8          # 한 거래에서 대장으로 확인해 볼 후보 수
 
 
@@ -94,6 +105,113 @@ def land_char(raw, pnu: str) -> tuple[dict | None, str]:
     return None, ""
 
 
+def dong_titles(raw, dong10: str) -> tuple[list[dict] | None, str]:
+    """동 전체 표제부 (100건씩 끝까지, raw.db 캐시). 실패는 None + 사유"""
+    key = portal_key("BLDRGST_API_KEY")
+    items: list[dict] = []
+    page = 1
+    while True:
+        url = (f"{HUB}/getBrTitleInfo?serviceKey={key}&sigunguCd={dong10[:5]}&bjdongCd={dong10[5:10]}"
+               f"&numOfRows=100&pageNo={page}&_type=json")
+        body, err = cached(raw, "hub_dong_title", f"{dong10}:{page}", url, quota="bldrgst", max_age_days=60,
+                           ok=lambda b: '"resultCode":"00"' in b)
+        if err:
+            return None, err
+        b = json.loads(body)["response"]["body"]
+        it = (b.get("items") or {}).get("item") if isinstance(b.get("items"), dict) else None
+        got = it if isinstance(it, list) else ([it] if it else [])
+        items += got
+        if len(items) >= int(b.get("totalCount") or 0) or not got:
+            return items, ""
+        page += 1
+
+
+_TITLE_CACHE: dict[str, dict[str, list[dict]]] = {}
+
+
+def titles_by_pnu(raw, dong10: str) -> dict[str, list[dict]] | None:
+    """동 표제부를 필지(PNU)별로. 대지구분 0(대지)→1, 1(산)→2"""
+    if dong10 in _TITLE_CACHE:
+        return _TITLE_CACHE[dong10]
+    rows, err = dong_titles(raw, dong10)
+    if rows is None:
+        return None
+    out: dict[str, list[dict]] = {}
+    for r in rows:
+        if "집합" in str(r.get("regstrKindCdNm") or ""):
+            continue
+        bun, ji = str(r.get("bun") or "").zfill(4), str(r.get("ji") or "").zfill(4)
+        if not bun.strip("0"):
+            continue
+        san = "2" if str(r.get("platGbCd") or "0") == "1" else "1"
+        out.setdefault(f"{dong10}{san}{bun}{ji}", []).append(r)
+    _TITLE_CACHE[dong10] = out
+    return out
+
+
+PURPOSE_WORDS = ("근린생활", "업무", "판매", "숙박", "의료", "교육", "주택", "공장", "창고", "위락", "문화", "종교", "노유자", "자동차")
+
+
+def purpose_ok(deal_use: str | None, titles: list[dict]) -> bool:
+    """신고 용도와 표제부 주용도가 같은 계열인지 (모르면 통과)"""
+    d = str(deal_use or "")
+    words = [w for w in PURPOSE_WORDS if w in d]
+    if not words:
+        return True
+    return any(w in str(t.get("mainPurpsCdNm") or "") for t in titles for w in words)
+
+
+def find_by_titles(raw, deal, dong10: str, stats: Counter) -> tuple[str | None, str, list[str]]:
+    """일반건물: 동 표제부로 필지 찾기. (pnu, note, 후보들)"""
+    mp = mask_prefix(deal["jibun_mask"])
+    if not mp:
+        return None, "skipped:mask", []
+    prefix, digits = mp
+    bld_area = deal["bld_area"] or 0
+    if bld_area <= 0:
+        return None, "no_candidate", []
+    by = titles_by_pnu(raw, dong10)
+    if by is None:
+        stats["dong_title_fail"] += 1
+        return None, "error:dong_title", []
+    tol = max(1.0, bld_area * 0.005)
+    cands = []
+    for pnu, ts in by.items():
+        if not pnu[10:].startswith(prefix) or not bonbun_digits_ok(pnu[11:15], digits):
+            continue
+        areas = [num(t.get("totArea")) or 0 for t in ts]
+        if not (any(abs(a - bld_area) <= tol for a in areas) or abs(sum(areas) - bld_area) <= tol):
+            continue
+        years = {str(t.get("useAprDay") or "").strip()[:4] for t in ts}
+        if deal["build_year"] and str(deal["build_year"]) not in years:
+            continue
+        cands.append((pnu, ts))
+    if len(cands) > 1 and deal["land_area"]:
+        la = deal["land_area"]
+        near = [(p, ts) for p, ts in cands if any(abs((num(t.get("platArea")) or 0) - la) <= max(1.0, la * 0.01) for t in ts)]
+        cands = near or cands
+    if len(cands) > 1:
+        same = [(p, ts) for p, ts in cands if purpose_ok(deal["use_name"], ts)]
+        cands = same or cands
+    if not cands:
+        return None, "no_candidate", []
+    if len(cands) > 1:
+        return None, "ambiguous", [p for p, _ in cands][:10]
+    return cands[0][0], "matched", []
+
+
+def parcel_by_pnu(raw, pnu: str) -> dict | None:
+    """연속지적도에서 필지 하나 (지도 도형, 본번·부번)"""
+    feats, err = vworld_data(raw, "LP_PA_CBND_BUBUN", f"pnu:=:{pnu}", geometry=True, cache_key=f"pnu:{pnu}")
+    for f in feats:
+        p, g = f["properties"], f.get("geometry") or {}
+        ring = outer_ring(g)
+        if len(ring) >= 4:
+            return {"pnu": p["pnu"], "bonbun": p.get("bonbun", ""), "bubun": p.get("bubun", ""), "addr": p.get("addr", ""),
+                    "area": geom_area_m2(g), "ring": ring}
+    return None
+
+
 # ── 확인 ──────────────────────────────────────────────────────────────
 def title_matches(rows: list[dict], bld_area: float, build_year: int | None) -> tuple[bool, bool]:
     """(연면적 일치, 준공연도 일치)"""
@@ -119,12 +237,17 @@ def find_parcel(raw, deal, dong10: str, stats: Counter) -> tuple[dict | None, st
     if err:
         stats["parcel_fail"] += 1
         return None, "error:parcels"
+    is_land = deal["src"] == "land"
+    # 토지: 작은 필지는 도형 면적이 대장 면적과 10㎡ 가까이 벌어지기도 해서 창을 최소 10㎡ 로 연다
+    win = max(land_area * LAND_AREA_TOL, LAND_AREA_MIN_WIN) if is_land else land_area * AREA_TOL
     cands = [p for p in ps if bonbun_digits_ok(p["bonbun"], digits)
-             and abs(p["area"] - land_area) <= land_area * AREA_TOL]
+             and abs(p["area"] - land_area) <= win]
     if not cands:
         return None, "no_candidate"
     cands.sort(key=lambda p: abs(p["area"] - land_area))
-    cands = cands[:MAX_CONFIRM]
+    limit = MAX_CONFIRM * (3 if is_land else 1)
+    rest = cands[limit:LAND_EXTRA_CHECK] if is_land else []
+    cands = cands[:limit]
     confirmed = []
     for p in cands:
         # 먼저 토지특성의 필지 면적이 신고 대지면적과 같은지 본다 (±0.5㎡).
@@ -149,10 +272,41 @@ def find_parcel(raw, deal, dong10: str, stats: Counter) -> tuple[dict | None, st
             if area_ok:
                 confirmed.append((p, year_ok))
         elif lc.get("lndcgrCodeNm") == "대":
-            confirmed.append((p, True))
+            confirmed.append((p, lc))
     if not confirmed:
         return None, "no_candidate"
+    if is_land:
+        # 토지는 정답률을 먼저 본다. 후보가 하나여도 용도지역·공시지가 대비 거래가가 어긋나면 고르지 않는다
+        loose = [c[0]["pnu"] for c in confirmed][:10]
+        zone = norm_zoning(deal["land_use"])
+        per = deal["amount"] / land_area if deal["amount"] and land_area else None
+
+        def fits(lc: dict) -> bool:
+            if lc.get("lndcgrCodeNm") != "대" or abs((num(lc.get("lndpclAr")) or 0) - land_area) > 0.5:
+                return False
+            if zone and norm_zoning(lc.get("prposArea1Nm")) != zone:
+                return False
+            pc = num(lc.get("pblntfPclnd")) or 0
+            return per is None or (pc > 0 and PRICE_RATIO[0] <= per / pc <= PRICE_RATIO[1])
+
+        confirmed = [c for c in confirmed if fits(c[1])]
+        # 하나만 남았는데 면적 창 안에 아직 보지 못한 후보가 있으면, 같은 조건에 맞는 필지가 또 있는지 더 본다
+        if len(confirmed) == 1:
+            for p in rest:
+                lc, err = land_char(raw, p["pnu"])
+                if err:
+                    stats["landchar_fail"] += 1
+                    return None, "error:landchar"
+                if lc and fits(lc):
+                    confirmed.append((p, lc))
+                    loose.append(p["pnu"])
+                    break
+        if not confirmed:
+            stats["_cands"] = loose
+            return None, "ambiguous"
     if len(confirmed) > 1:
+        deal_cands = [c[0]["pnu"] for c in confirmed][:10]
+        stats["_cands"] = deal_cands   # run_gu 가 deal.match_cands 에 남긴다
         return None, "ambiguous"
     return confirmed[0][0], "matched"
 
@@ -238,13 +392,27 @@ def upsert_building(con, raw, p: dict, dong: dict, gu: str, stats: Counter) -> i
     return bid
 
 
-def run_gu(con, raw, gu: str, limit: int | None, retry: bool, since: int | None = None) -> dict:
+def con_parcel(con, pnu: str) -> dict | None:
+    """이미 building 에 있는 필지면 도형을 다시 받지 않는다"""
+    r = con.execute("SELECT pnu, polygon FROM building WHERE pnu=?", (pnu,)).fetchone()
+    if not r or not r["polygon"]:
+        return None
+    ring = json.loads(r["polygon"])
+    return {"pnu": pnu, "bonbun": pnu[11:15], "bubun": pnu[15:19], "addr": "", "area": 0, "ring": ring}
+
+
+def run_gu(con, raw, gu: str, limit: int | None, retry: bool, since: int | None = None,
+           src: str | None = None, redo: bool = False) -> dict:
     dongs = {d["name"]: d for d in dongs_of_gu(raw, gu)}
     stats: Counter = Counter()
     for name, d in dongs.items():
         con.execute("UPDATE deal SET dong_code=? WHERE gu_code=? AND dong_name=?", (d["code"], gu, name))
-    where = ("gu_code=? AND building_id IS NULL AND is_share=0 AND "
+    where = ("gu_code=? AND is_share=0 AND "
              "((src='nrg' AND bld_type='일반') OR (src='land' AND use_name='대'))")
+    if not redo:   # redo: 이미 맞춘 거래도 지금 규칙으로 다시 본다 (규칙을 좁혔을 때). 못 고르면 건물 연결을 푼다
+        where += " AND building_id IS NULL"
+    if src:
+        where += f" AND src='{'land' if src == 'land' else 'nrg'}'"
     if not retry:
         where += " AND (match_note IS NULL OR match_note LIKE 'error:%')"
     if since:
@@ -257,10 +425,22 @@ def run_gu(con, raw, gu: str, limit: int | None, retry: bool, since: int | None 
         if not dong:
             note, bid = "skipped:dong", None
         else:
-            p, note = find_parcel(raw, deal, dong["code"], stats)
+            p, cands = None, []
+            stats.pop("_cands", None)
+            note = ""
+            if deal["src"] == "nrg":
+                pnu, note, cands = find_by_titles(raw, deal, dong["code"], stats)
+                if pnu:
+                    p = con_parcel(con, pnu) or parcel_by_pnu(raw, pnu)
+                    if not p:
+                        note = "error:parcel"
+            if not p and note not in ("ambiguous",) and not note.startswith("error"):
+                p, note = find_parcel(raw, deal, dong["code"], stats)   # 예전 방식으로 한 번 더
+                cands = stats.pop("_cands", []) if note == "ambiguous" else cands
             bid = upsert_building(con, raw, p, dong, gu, stats) if p else None
             if p and bid is None:
                 note = "error:building"
+            con.execute("UPDATE deal SET match_cands=? WHERE id=?", (json.dumps(cands) if cands else None, deal["id"]))
         con.execute("UPDATE deal SET building_id=?, match_note=? WHERE id=?", (bid, note, deal["id"]))
         stats[f"{deal['src']}_{note.split(':')[0]}"] += 1
         con.commit()   # 거래마다 커밋 — 여러 구를 동시에 돌려도 서로 오래 잠그지 않는다
@@ -277,14 +457,18 @@ def main() -> None:
     ap.add_argument("--limit", type=int)
     ap.add_argument("--retry", action="store_true", help="못 맞춘 거래도 다시 본다")
     ap.add_argument("--since", type=int, help="이 연월(YYYYMM) 이후 거래만")
+    ap.add_argument("--src", choices=["nrg", "land"], help="한 종류만")
+    ap.add_argument("--redo", action="store_true", help="이미 맞춘 거래도 지금 규칙으로 다시 본다 (--retry 와 같이)")
     a = ap.parse_args()
     gus = list(SEOUL_GU) if a.all else a.gu
     if not gus:
         raise SystemExit("--gu 11680 또는 --all")
     raw, con = raw_db(), office_db()
+    if "match_cands" not in [r[1] for r in con.execute("PRAGMA table_info(deal)")]:
+        con.execute("ALTER TABLE deal ADD COLUMN match_cands TEXT")   # 매칭 불확실일 때 후보 필지들
     try:
         for gu in gus:
-            st = run_gu(con, raw, gu, a.limit, a.retry, a.since)
+            st = run_gu(con, raw, gu, a.limit, a.retry or a.redo, a.since, a.src, a.redo)
             log(f"{SEOUL_GU[gu]}: {st}")
     except QuotaExceeded as e:
         con.commit()
