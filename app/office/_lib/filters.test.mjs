@@ -39,10 +39,11 @@ test('지도 위치와 표시 옵션', () => {
   assert.deepEqual(parseView(sp), { lat: 37.49794, lng: 127.02761, zoom: 17 });
   assert.equal(parseView(new URLSearchParams('lat=0&lng=0')), null);
   assert.equal(parseView(new URLSearchParams('')), null);
-  assert.deepEqual(parseDisplay(new URLSearchParams('')), { unit: 'total', deals: true, rent: true });
-  const d = serializeDisplay({ unit: 'ppy', deals: false, rent: true }, new URLSearchParams());
+  assert.deepEqual(parseDisplay(new URLSearchParams('')), { unit: 'total', deals: true, rent: true, fin: false });
+  const d = serializeDisplay({ unit: 'ppy', deals: false, rent: true, fin: false }, new URLSearchParams());
   assert.equal(d.toString(), 'unit=ppy&tx=0');
-  assert.deepEqual(parseDisplay(d), { unit: 'ppy', deals: false, rent: true });
+  assert.deepEqual(parseDisplay(d), { unit: 'ppy', deals: false, rent: true, fin: false });
+  assert.equal(serializeDisplay({ unit: 'total', deals: true, rent: true, fin: true }, new URLSearchParams()).toString(), 'fin=1');
 });
 test('건물 고유 주소', () => {
   assert.equal(buildingPath(12), '/office/b/12');

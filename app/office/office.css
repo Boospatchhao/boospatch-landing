@@ -25,6 +25,9 @@
   --amber-600: rgb(217,119,6); --amber-700: rgb(180,83,9); --amber-900: rgb(120,53,15);
   --rose-100: rgb(255,228,230); --rose-200: rgb(254,205,211); --rose-300: rgb(253,164,175);
   --rose-600: rgb(225,29,72); --rose-700: rgb(190,18,60); --rose-900: rgb(136,19,55);
+  /* 주변 상권: 증권사 indigo, 은행 cyan */
+  --indigo-100: rgb(224,231,255); --indigo-300: rgb(165,180,252); --indigo-600: rgb(79,70,229); --indigo-900: rgb(49,46,129);
+  --cyan-100: rgb(207,250,254); --cyan-300: rgb(103,232,249); --cyan-600: rgb(8,145,178); --cyan-900: rgb(22,78,99);
 
   --radius-sm: 2px; --radius-md: 6px; --radius-lg: 8px; --radius-xl: 12px; --radius-2xl: 16px; --radius-full: 9999px;
   --focus-ring: 0 0 0 3px color-mix(in srgb, var(--ring) 50%, transparent);
@@ -301,3 +304,59 @@
 .office-root.m .o-list { margin: 0; padding: 0; }
 .office-root.m .o-banner { min-height: 44px; position: relative; border-top: 1px solid var(--border); }
 .office-root.m .o-filter-top .o-icon-btn, .office-root.m .o-sheet-head .o-icon-btn { margin-right: -10px; }
+
+/* ── 주변 상권 (C-13, C-14) ── */
+.o-area-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin: var(--space-8) 0 var(--space-3); }
+.o-conc { background: var(--primary-tint); border-radius: var(--radius-xl); padding: var(--space-4); }
+.o-conds { list-style: none; margin: var(--space-3) 0 0; padding: 0 var(--space-3); background: var(--background); border-radius: var(--radius-lg); }
+.o-conds li { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; border-bottom: 1px solid var(--border); }
+.o-conds li:last-child { border-bottom: 0; }
+.o-cond-mark { width: 22px; height: 22px; border-radius: var(--radius-full); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.o-cond-mark.met { background: var(--primary); color: var(--primary-foreground); }
+.o-cond-mark.unmet, .o-cond-mark.na { border: 1px solid var(--border); color: var(--muted-foreground); }
+.o-mix { display: flex; gap: 2px; height: 14px; margin-top: var(--space-2); border-radius: var(--radius-full); overflow: hidden; }
+.o-mix-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px var(--space-5); margin-top: var(--space-3); }
+.o-mix-legend > span { display: flex; align-items: center; gap: 6px; font-size: var(--text-xs); line-height: var(--leading-xs); }
+.o-sw { display: inline-block; width: 8px; height: 8px; border-radius: var(--radius-full); flex-shrink: 0; border: 1px solid; }
+.c0 { background: var(--emerald-300); border-color: var(--emerald-600); } .c1 { background: var(--amber-300); border-color: var(--amber-600); }
+.c2 { background: var(--blue-300); border-color: var(--blue-600); } .c3 { background: var(--rose-300); border-color: var(--rose-600); }
+.c4 { background: var(--indigo-300); border-color: var(--indigo-600); } .cx { background: var(--border); border-color: var(--ring); }
+.o-mix > span { border: 0; }
+.o-meter { display: block; height: 4px; margin-top: 4px; border-radius: var(--radius-full); background: var(--input); }
+.o-meter > span { display: block; height: 4px; border-radius: var(--radius-full); border: 0; }
+.o-table.h52 td { height: 52px; }
+.o-hours { display: flex; align-items: flex-end; gap: 3px; height: 104px; margin-top: var(--space-3); border-bottom: 1px solid var(--border); }
+.o-hours > span { position: relative; flex: 1 1 0; height: 104px; }
+.o-hours .bar { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 2px 2px 0 0; background: var(--blue-300); }
+.o-hours .line { position: absolute; left: -1px; right: -1px; height: 2px; background: var(--foreground); }
+.o-card { border: 1px solid var(--border); border-radius: var(--radius-xl); padding: var(--space-4); }
+.o-card + .o-card { margin-top: var(--space-2); }
+.o-line-badge { width: 22px; height: 22px; border-radius: var(--radius-full); background: var(--emerald-600); color: var(--background); font-size: var(--text-xs);
+  line-height: var(--leading-xs); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.o-hbar { flex: 1 1 0; height: 10px; border-radius: var(--radius-full); background: var(--input); }
+.o-hbar > span { display: block; height: 10px; border-radius: var(--radius-full); }
+.o-fin-card { flex: 1 1 0; min-width: 0; border-radius: var(--radius-xl); padding: var(--space-3) var(--space-4); }
+.o-fin-card.securities, .o-kind.securities { background: var(--indigo-100); color: var(--indigo-900); }
+.o-fin-card.bank, .o-kind.bank { background: var(--cyan-100); color: var(--cyan-900); }
+.o-kind { display: inline-flex; align-items: center; height: 22px; padding: 0 var(--space-2); border-radius: var(--radius-md); font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: 600; }
+.o-brand { display: inline-flex; align-items: center; height: 26px; padding: 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-full);
+  font-size: var(--text-xs); line-height: var(--leading-xs); font-variant-numeric: tabular-nums; }
+.o-table tr.hl { background: var(--muted); }
+.o-table td a { color: var(--muted-foreground); display: inline-flex; vertical-align: middle; margin-left: 4px; }
+.o-fold { width: 100%; padding: 0; border: 0; background: none; text-align: left; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  min-height: 56px; border-top: 1px solid var(--border); }
+.o-fold:last-of-type { border-bottom: 1px solid var(--border); }
+/* 지도: 금융 지점 마커와 반경 */
+.o-fin-pin { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 var(--space-2); border-radius: var(--radius-full); border: 1px solid;
+  font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: 600; white-space: nowrap; }
+.o-fin-pin.securities { background: var(--indigo-100); border-color: var(--indigo-300); color: var(--indigo-900); }
+.o-fin-pin.bank { background: var(--cyan-100); border-color: var(--cyan-300); color: var(--cyan-900); }
+.o-fin-pin.hl.securities { background: var(--indigo-600); border-color: var(--indigo-600); color: var(--background); }
+.o-fin-pin.hl.bank { background: var(--cyan-600); border-color: var(--cyan-600); color: var(--background); }
+.o-radius-label { transform: translate(-50%, -50%); padding: 0 var(--space-2); height: 20px; display: flex; align-items: center; border-radius: var(--radius-full);
+  background: var(--background); border: 1px solid var(--emerald-600); color: var(--emerald-900); font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: 600; white-space: nowrap; }
+.office-root.m .o-fin-pin-btn { min-height: 44px; }
+
+/* 칩이 셋이라 좌우 여백을 줄인다 (C-13) */
+.o-left .o-chip > span { padding: 0 10px; }
+.o-left .o-filter-btn { padding: 0 10px; }

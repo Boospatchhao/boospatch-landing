@@ -1,0 +1,125 @@
+/* 주변 상권 조회 (기획서 12-3 ~ 12-5, 12-9) — 임시 DB 로. 자료 없음 처리를 본다 */
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { queryArea } from './queries_area.ts';
+
+const Database = createRequire(import.meta.url)('better-sqlite3');
+let db;
+const NOFIN = { available: false, securities: null, banks: null };
+
+before(() => {
+  db = new Database(':memory:');
+  db.exec(`
+    CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+    CREATE TABLE building(id INTEGER PRIMARY KEY, lat REAL, lng REAL);
+    CREATE TABLE area_ingest_log(dataset TEXT, period TEXT, rows INTEGER, source_total INTEGER, fetched_at TEXT);
+    CREATE TABLE trade_area(code TEXT PRIMARY KEY, name TEXT, kind TEXT, lat REAL, lng REAL, area_m2 REAL, radius_m REAL, gu_code TEXT, adong_code TEXT, adong_name TEXT);
+    CREATE TABLE trade_area_store(code TEXT, quarter TEXT, ind_code TEXT, ind_name TEXT, stores INTEGER, open_n INTEGER, close_n INTEGER);
+    CREATE TABLE trade_area_sales(code TEXT, quarter TEXT, ind_code TEXT, ind_name TEXT, amount INTEGER, cnt INTEGER, weekday INTEGER, weekend INTEGER,
+      t00 INTEGER, t06 INTEGER, t11 INTEGER, t14 INTEGER, t17 INTEGER, t21 INTEGER, male INTEGER, female INTEGER,
+      a10 INTEGER, a20 INTEGER, a30 INTEGER, a40 INTEGER, a50 INTEGER, a60 INTEGER);
+    CREATE TABLE trade_area_pop(code TEXT, quarter TEXT, flpop INTEGER, flpop_json TEXT, workers INTEGER, workers_json TEXT, income INTEGER, change_ix TEXT, change_name TEXT);
+    CREATE TABLE living_pop_grid(cell TEXT, daytype TEXT, hour INTEGER, pop_sum REAL, days INTEGER);
+    CREATE TABLE living_pop_dong(adong_code TEXT, daytype TEXT, hour INTEGER, pop_sum REAL, days INTEGER, ages_json TEXT);
+    CREATE TABLE subway_station(name TEXT PRIMARY KEY, lines TEXT, lat REAL, lng REAL);
+    CREATE TABLE subway_stat(name TEXT PRIMARY KEY, period TEXT, daily_avg REAL, weekday_avg REAL, weekend_avg REAL, am_ride REAL, am_alight REAL,
+      pm_ride REAL, pm_alight REAL, hourly_ym TEXT, monthly_json TEXT, yoy REAL);
+    CREATE TABLE building_area_link(building_id INTEGER PRIMARY KEY, trade_code TEXT, trade_basis TEXT, trade_dist_m REAL, cell TEXT, cells_json TEXT, adong_code TEXT, stations_json TEXT);
+    CREATE TABLE area_percentile(target TEXT, key TEXT, metric TEXT, period TEXT, value REAL, top_pct REAL);
+  `);
+  db.prepare("INSERT INTO meta VALUES('area_built_at', '\"2026-12-07\"')").run();
+  for (const id of [1, 2, 3]) db.prepare('INSERT INTO building VALUES(?, 37.5, 127.036)').run(id);
+  db.prepare("INSERT INTO trade_area VALUES('T1','역삼역','발달상권',37.5,127.036,100000,178,'11680','11680640','역삼1동')").run();
+  const st = db.prepare('INSERT INTO trade_area_store VALUES(?,?,?,?,?,?,?)');
+  const sa = db.prepare('INSERT INTO trade_area_sales VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+  const inds = [['CS100001', '한식음식점', 60, 6_000], ['CS100010', '커피-음료', 20, 1_200], ['CS200006', '일반의원', 10, 2_400],
+    ['CS300002', '편의점', 8, 900], ['CS100009', '호프-간이주점', 2, 300], ['CS200001', '일반교습학원', 2, 100]];
+  for (const [code, name, n, amt] of inds) {
+    st.run('T1', '20262', code, name, n, Math.round(n * 0.05), Math.round(n * 0.1));
+    const a = amt * 1_000_000;
+    sa.run('T1', '20262', code, name, a, 1000, a * 0.75, a * 0.25, 0, a * 0.1, a * 0.4, a * 0.2, a * 0.25, a * 0.05, a * 0.5, a * 0.5, 0, a * 0.1, a * 0.3, a * 0.3, a * 0.2, a * 0.1);
+    sa.run('T1', '20252', code, name, a / 1.1, 900, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+  }
+  db.prepare("INSERT INTO trade_area_pop VALUES('T1','20262',900000,'{}',42000,'{\"quarter\":\"20251\"}',NULL,'HL','상권확장')").run();
+  db.prepare("INSERT INTO area_percentile VALUES('trade','T1','workers','20262',42000,4), ('trade','T1','sales','20262',1,8), ('station','역삼','daily','20261203',98000,6)").run();
+  const cells = ['c0', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8'];
+  const dong = db.prepare('INSERT INTO living_pop_dong VALUES(?,?,?,?,?,?)');
+  const ages = JSON.stringify({ u20: 5, a20: 15, a30: 30, a40: 28, a50: 12, a60: 10 });
+  for (let h = 0; h < 24; h++) {
+    const day = h >= 9 && h <= 18;
+    dong.run('D1', 'wd', h, (day ? 32000 : 10000) * 20, 20, ages);
+    dong.run('D1', 'we', h, (day ? 16000 : 9000) * 8, 8, ages);
+    for (const c of cells) db.prepare('INSERT INTO living_pop_grid VALUES(?,?,?,?,?)').run(c, 'wd', h, (day ? 1400 : 400) * 2, 2);
+  }
+  db.prepare("INSERT INTO subway_station VALUES('역삼','[\"2호선\"]',37.5006,127.0364)").run();
+  db.prepare(`INSERT INTO subway_stat VALUES('역삼','20261104~20261203',98000,110000,45000,7600,31000,28000,10000,'202611',
+    '[{"ym":"202512","avg":95000},{"ym":"202611","avg":98000}]',0.0316)`).run();
+  db.prepare("INSERT INTO area_ingest_log VALUES('living_dong','20261101',1,1,''), ('living_dong','20261203',1,1,''), ('living_grid','20261203',1,1,'')").run();
+  const link = db.prepare('INSERT INTO building_area_link VALUES(?,?,?,?,?,?,?,?)');
+  link.run(1, 'T1', 'in', 0, 'c4', JSON.stringify(cells), 'D1', JSON.stringify([{ name: '역삼', dist: 280 }]));
+  link.run(2, null, null, null, 'zz', JSON.stringify(['zz']), null, JSON.stringify([{ name: '없는역', dist: 900 }]));
+});
+
+test('상권 구조: 점포, 업종 구성, 점포당 추정 매출, 전년 같은 분기 대비', () => {
+  const t = queryArea(db, 1, NOFIN).trade;
+  assert.equal(t.name, '역삼역'); assert.equal(t.quarter, '20262'); assert.equal(t.basis, 'in');
+  assert.equal(t.stores, 102);
+  assert.equal(t.salesMonthly, Math.round(10_900_000_000 / 3));
+  assert.ok(Math.abs(t.salesYoy - 0.1) < 1e-6);
+  assert.deepEqual(t.mix.map((m) => m.name), ['한식음식점', '커피-음료', '일반의원', '편의점', '호프-간이주점', '그 외']);
+  assert.ok(Math.abs(t.mix[0].share - 60 / 102) < 1e-9);
+  assert.equal(t.rows[0].perStore, Math.round(6_000_000_000 / 60 / 3));
+  assert.equal(t.changeName, '상권확장');
+  assert.equal(t.workers, 42000); assert.equal(t.workersTopPct, 4); assert.equal(t.workersQuarter, '20251');
+  assert.ok(Math.abs(t.foodRetailShare - 90 / 102) < 1e-9);
+  assert.equal(t.peakSlot.label, '11~14시'); assert.ok(Math.abs(t.peakSlot.share - 0.4) < 1e-9);
+  assert.ok(Math.abs(t.weekdayShare - 0.75) < 1e-9);
+  assert.equal(t.ages.label, '30~40대');
+});
+test('점포 수가 3개 미만인 업종은 점포당 평균 매출을 보여주지 않는다', () => {
+  const t = queryArea(db, 1, NOFIN).trade;
+  assert.equal(t.rows.find((r) => r.name === '호프-간이주점').perStore, null);
+});
+test('유동인구: 격자는 평일·주말이 모두 쌓였을 때만. 그 전에는 행정동 단위', () => {
+  const l = queryArea(db, 1, NOFIN).living;
+  assert.equal(l.scope, 'dong');
+  assert.equal(l.weekday[14], 32000); assert.equal(l.weekend[14], 16000);
+  assert.equal(l.dayNight, 3.2); assert.equal(l.weekdayWeekend, 2);
+  assert.deepEqual(l.days, { wd: 20, we: 8 });
+  assert.equal(l.ages.label, '30~40대'); assert.equal(l.ages.share, 0.58);
+  assert.equal(l.period, '20261101~20261203');
+  for (let h = 0; h < 24; h++) for (let i = 0; i < 9; i++) db.prepare('INSERT INTO living_pop_grid VALUES(?,?,?,?,?)').run(`c${i}`, 'we', h, 300, 1);
+  const g = queryArea(db, 1, NOFIN).living;
+  assert.equal(g.scope, 'grid');
+  assert.equal(g.weekday[14], 1400 * 9); assert.equal(g.weekend[14], 300 * 9);
+  assert.equal(g.dayNight, 3.5);
+});
+test('지하철: 일평균, 서울 내 위치, 출근 시간 하차 ÷ 승차, 추이', () => {
+  const s = queryArea(db, 1, NOFIN).subway;
+  assert.equal(s.hourlyYm, '202611');
+  const st = s.stations[0];
+  assert.equal(st.name, '역삼역'); assert.equal(st.distM, 280); assert.equal(st.within, true);
+  assert.equal(st.dailyAvg, 98000); assert.equal(st.topPct, 6);
+  assert.ok(Math.abs(st.amRatio - 31000 / 7600) < 1e-9);
+  assert.equal(st.pmRatio, 2.8);
+  assert.ok(Math.abs(st.weekdayWeekend - 110000 / 45000) < 1e-9);
+  assert.equal(st.series.length, 2);
+});
+test('결론: 금융 지점 자료와 소득 자료가 없으면 분모에서 빠진다', () => {
+  const c = queryArea(db, 1, NOFIN).conclusion;
+  assert.equal(c.type, 'office');
+  assert.equal(c.met, 3); assert.equal(c.total, 3);
+  const withFin = queryArea(db, 1, { available: true, securities: 3, banks: 11 }).conclusion;
+  assert.equal(withFin.met, 4); assert.equal(withFin.total, 4); assert.equal(withFin.bonus, true);
+});
+test('자료가 없는 건물: 영역은 null, 숫자를 지어내지 않는다', () => {
+  const a = queryArea(db, 2, NOFIN);
+  assert.equal(a.trade, null); assert.equal(a.living, null);
+  assert.equal(a.subway.stations[0].dailyAvg, null); assert.equal(a.subway.stations[0].within, false);
+  assert.equal(a.conclusion.type, null);
+  assert.deepEqual(a.conclusion.conditions.map((x) => x.state), ['na', 'na', 'na', 'unmet', 'na']);
+  const none = queryArea(db, 3, NOFIN);
+  assert.equal(none.trade, null); assert.deepEqual(none.subway.stations, []); assert.equal(none.conclusion.total, 0);
+  assert.equal(queryArea(db, 999, NOFIN), null);
+});

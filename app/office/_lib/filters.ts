@@ -96,15 +96,17 @@ export function serializeView(v: MapView, into: URLSearchParams): URLSearchParam
 }
 
 /** 표시 옵션: 총액/단가, 레이어 칩 (기본 둘 다 켜짐) */
-export interface DisplayOpts { unit: 'total' | 'ppy'; deals: boolean; rent: boolean }
+/** fin: 금융 지점 레이어 (기본 꺼짐, 기획서 12-2) */
+export interface DisplayOpts { unit: 'total' | 'ppy'; deals: boolean; rent: boolean; fin: boolean }
 export function parseDisplay(sp: URLSearchParams): DisplayOpts {
-  return { unit: sp.get('unit') === 'ppy' ? 'ppy' : 'total', deals: sp.get('tx') !== '0', rent: sp.get('rent') !== '0' };
+  return { unit: sp.get('unit') === 'ppy' ? 'ppy' : 'total', deals: sp.get('tx') !== '0', rent: sp.get('rent') !== '0', fin: sp.get('fin') === '1' };
 }
 export function serializeDisplay(d: DisplayOpts, into: URLSearchParams): URLSearchParams {
-  for (const k of ['unit', 'tx', 'rent']) into.delete(k);
+  for (const k of ['unit', 'tx', 'rent', 'fin']) into.delete(k);
   if (d.unit === 'ppy') into.set('unit', 'ppy');
   if (!d.deals) into.set('tx', '0');
   if (!d.rent) into.set('rent', '0');
+  if (d.fin) into.set('fin', '1');
   return into;
 }
 

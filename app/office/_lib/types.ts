@@ -78,3 +78,56 @@ export interface BuildingDetail {
   registerDate: string | null;        // 건축물대장 조회일
   surveyRequested: number;            // 이 동의 조사 요청 수
 }
+
+/* ── 주변 상권 (기획서 12-9). 모든 숫자에 단위, 기준 시점, 출처가 붙는다 ── */
+import type { Conclusion } from './area.ts';
+import type { Branch, BranchKind } from './finance.ts';
+
+export interface TradeBlock {
+  code: string; name: string; kind: string | null;
+  basis: 'in' | 'near'; distM: number | null;          // 속한 상권 / 가까운 상권(300m 이내)
+  quarter: string;                                     // '20262'
+  salesMonthly: number | null; salesYoy: number | null; salesTopPct: number | null;
+  stores: number; openRate: number | null; closeRate: number | null;
+  changeName: string | null;
+  mix: { name: string; share: number }[];              // 상위 5개 + 그 외
+  rows: { name: string; stores: number; perStore: number | null }[];
+  foodRetailShare: number | null;
+  peakSlot: { label: string; share: number } | null;   // 매출이 가장 몰리는 시간대
+  weekdayShare: number | null;
+  ages: { label: string; share: number } | null;
+  workers: number | null; workersTopPct: number | null; workersQuarter: string | null;
+}
+export interface LivingBlock {
+  scope: 'grid' | 'dong';                              // 250m 격자 9칸(약 750m) / 행정동 전체
+  period: string | null;                               // '20261103~20261203'
+  days: { wd: number; we: number };
+  weekday: number[]; weekend: number[] | null;         // 시간대별 평균 인구 (0~23시)
+  peakHour: number; peakPop: number;
+  dayNight: number | null; weekdayWeekend: number | null;
+  ages: { label: string; share: number } | null;
+}
+export interface StationBlock {
+  name: string; lines: string[]; distM: number; within: boolean;
+  dailyAvg: number | null; topPct: number | null;
+  amRide: number | null; amAlight: number | null; amRatio: number | null;   // 출근 시간 하차 ÷ 승차
+  pmRatio: number | null;                                                   // 퇴근 시간 승차 ÷ 하차
+  weekdayWeekend: number | null;
+  yoy: number | null; series: { ym: string; avg: number }[];
+}
+export interface AreaBlock {
+  builtAt: string | null;
+  conclusion: Conclusion;
+  trade: TradeBlock | null;
+  living: LivingBlock | null;
+  subway: { period: string | null; hourlyYm: string | null; stations: StationBlock[] };
+  finance: { available: boolean; securities: number | null; banks: number | null };
+}
+export interface FinanceResponse {
+  available: boolean;                  // 카카오 키가 없거나 호출이 실패하면 false
+  radiusM: number; fetchedAt: string | null;
+  securities: number; banks: number;
+  nearestSecuritiesM: number | null; nearestBankM: number | null;
+  brands: { brand: string; kind: BranchKind; count: number }[];
+  branches: Branch[];
+}

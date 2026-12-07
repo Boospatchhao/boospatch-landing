@@ -11,6 +11,8 @@ import { UI } from '../_lib/labels.ui';
 import { api } from '../_lib/api';
 import type { BuildingDetail as Detail, RentBlock as Rent } from '../_lib/types';
 import { calcYield, yieldDefaults } from '../_lib/yield';
+import type { Branch } from '../_lib/finance';
+import AreaBlock, { typeSentence, useArea, type AreaState } from './AreaBlock';
 import { Chip, ErrorLine, EvidenceBadge, RangeSlider, Skel, SourceLine, StatTriple, Thumb } from './bits';
 import { DealMark, Icon } from './icons';
 
@@ -28,13 +30,22 @@ interface Props {
   onPickComp: (id: number) => void;
   onReport: () => void;
   onToast: (text: string) => void;
+  highlightBranch: string | null;
+  onBranches: (list: Branch[] | null) => void;
+  onHighlightBranch: (id: string | null) => void;
 }
 
 export default function BuildingDetail(p: Props) {
   const { detail: d, variant } = p;
   if (p.failed) return <div className="o-detail"><ErrorLine onRetry={p.onRetry} /></div>;
   if (!d) return <DetailSkeleton variant={variant} />;
-  const summary = <Summary d={d} size={variant === 'panel' ? 'xl' : 'lg'} />;
+  return <Loaded {...p} d={d} />;
+}
+
+function Loaded(p: Props & { d: Detail }) {
+  const { d, variant } = p;
+  const area = useArea(d.id);
+  const summary = <Summary d={d} size={variant === 'panel' ? 'xl' : 'lg'} area={area} />;
 
   if (variant === 'peek') {
     return (
@@ -79,6 +90,9 @@ export default function BuildingDetail(p: Props) {
       <hr className="o-hr" />
       <YieldCalculator key={`yield-${d.id}`} d={d} resultFirst={variant === 'full'} />
       <hr className="o-hr" />
+      <AreaBlock buildingId={d.id} state={area} foldable={variant === 'full'} highlight={p.highlightBranch}
+        onBranches={p.onBranches} onHighlight={p.onHighlightBranch} />
+      <hr className="o-hr" />
       <DealsSection d={d} onPickComp={p.onPickComp} />
       <hr className="o-hr" />
       <InfoSection d={d} />
@@ -102,7 +116,8 @@ function surfaceYield(d: Detail): number | null {
 }
 
 /* ── 요약 숫자 3개 + 한 줄 요약 + 추정가 고지 ─────────────────────────── */
-function Summary({ d, size }: { d: Detail; size: 'lg' | 'xl' }) {
+function Summary({ d, size, area }: { d: Detail; size: 'lg' | 'xl'; area: AreaState }) {
+  const place = typeSentence(area.area);
   const [info, setInfo] = useState(false);
   const r = d.rent;
   const y = r.state === 'own' ? pct(surfaceYield(d)) : null;
@@ -124,6 +139,7 @@ function Summary({ d, size }: { d: Detail; size: 'lg' | 'xl' }) {
       {y && <p className="o-base" style={{ marginTop: 'var(--space-3)' }}>{UI.detail.lineYield(y)[0]}<b className="o-b7">{y}</b>{UI.detail.lineYield(y)[2]}</p>}
       {r.state === 'nearby' && <p className="o-base" style={{ marginTop: 'var(--space-3)' }}>{UI.detail.lineNearby}</p>}
       {r.state === 'none' && <p className="o-base" style={{ marginTop: 'var(--space-3)' }}>{UI.detail.lineNone}</p>}
+      {place && <p className="o-base" style={{ marginTop: 'var(--space-1)' }}>{place}</p>}
       <p className="o-xs o-mf" style={{ marginTop: 'var(--space-2)' }}>{UI.detail.estimateNotice}</p>
     </>
   );

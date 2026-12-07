@@ -40,3 +40,32 @@
 ## 주의
 
 `1. Commercials from Kakaomap/` 아래 파이썬 세 파일(`kakao_local_category_search.py:16`, `kakao_local_search.py:20`, `kakao_unified_collect.py:16`)에 카카오 REST 키가 소스에 직접 적혀 있어요. env 변수가 아니라서 이번 작업에는 쓰지 않았어요.
+
+## 12장(주변 상권) 추가 키 — 2026-12-07
+
+| 용도 | 변수 이름 | 찾은 파일 | 쓰이는 코드 위치 | 브라우저 노출 | 호출 확인 |
+| --- | --- | --- | --- | --- | --- |
+| 서울 열린데이터광장 (상권분석서비스, 생활인구, 지하철 승하차) | `SEOUL_OPENAPI_KEY` | `boospatch-landing/.env.local` | `scripts/office/_area_db.py`, `app/office/_data/geosearch.ts` | 서버만 | 성공 (12개 서비스 전부) |
+| 카카오 로컬 API | `KAKAO_REST_API_KEY` | **env 파일에 없음** | `app/office/_data/kakao.ts` | 서버만 | 확인 불가 |
+| 카카오 JavaScript 키 | 필요 없음 | | 기존 지도가 네이버 지도라 그대로 써요 | | |
+
+- 카카오 REST 키는 env 파일 어디에도 없어요. `1. Commercials from Kakaomap/` 의 파이썬 파일에 키가 소스에 적혀 있지만, 소스에서 키를 꺼내 쓰는 것은 권한 검사에서 막혀서 쓰지 않았어요.
+- `.env.local` 에 `KAKAO_REST_API_KEY=` 를 넣으면 주변 금융 지점과 지도 레이어가 바로 동작해요. 그 전까지는 화면에 "주변 금융 지점을 지금 불러올 수 없어요"가 나오고, 조건 5번은 "자료 없음"이에요.
+- 화면 상태만 확인하려면 `OFFICE_FINANCE_FIXTURE=1 npx next start -p 3101` (가짜 지점, 실데이터 아님).
+
+### 확인한 서울 열린데이터광장 서비스 이름
+
+| 데이터 | 서비스 이름 | 비고 |
+| --- | --- | --- |
+| 상권 영역 | `TbgisTrdarRelm` | 도형 없음. 중심 좌표(EPSG:5181)와 면적만 |
+| 점포 | `VwsmTrdarStorQq` | 분기 조건 가능 |
+| 추정매출 | `VwsmTrdarSelngQq` | 분기 조건 가능 |
+| 길단위인구 | `VwsmTrdarFlpopQq` | 분기 조건 가능 |
+| 직장인구 | `VwsmTrdarWrcPopltnQq` | 분기 조건이 듣지 않아 전부 읽음. 최신이 2025년 1분기 |
+| 소득소비 | `trdarNcmCnsmp` | 지출 항목만 옴. 월평균 소득 항목 없음 |
+| 상권변화지표 | `VwsmTrdarIxQq` | 분기 조건 가능 |
+| 생활인구 250m 격자 | `Se250MSpopLocalResd` | 4일 전 하루 치만. 조건 없음. 하루 254,301건 |
+| 생활인구 행정동 | `Spop250mLocalResdDong` | 최근 2개월. 날짜 조건 가능 |
+| 지하철 일별 | `CardSubwayStatsNew` | 날짜 조건. 2026-03-01 부터 옴 |
+| 지하철 시간대별 | `CardSubwayTime` | 연월 조건. 달 합계(평일·주말 구분 없음) |
+| 역 좌표 | `subwayStationMaster` | |

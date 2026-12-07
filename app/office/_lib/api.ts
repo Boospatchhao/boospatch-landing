@@ -3,7 +3,7 @@
 import { MAP } from './constants.ts';
 import { serializeFilter, type OfficeFilter } from './filters.ts';
 import { deviceId } from '@/app/redev/_lib/device';
-import type { AreaItem, AreaSummary, BuildingDetail, ListResponse, PinsResponse, SearchItem } from './types.ts';
+import type { AreaBlock, AreaItem, AreaSummary, BuildingDetail, FinanceResponse, ListResponse, PinsResponse, SearchItem } from './types.ts';
 
 export interface Bbox { swLat: number; swLng: number; neLat: number; neLng: number }
 /** 범위를 조금 거칠게 맞춰 같은 화면의 재조회가 캐시에 걸리게 한다 */
@@ -40,6 +40,10 @@ export const api = {
     get<ListResponse>(`/api/office/buildings?${withFilter(f, { bbox: bboxParam(b), ...(cursor ? { cursor } : {}) })}`, s),
   count: (f: OfficeFilter, s?: AbortSignal) => get<{ count: number }>(`/api/office/buildings/count?${withFilter(f, {})}`, s),
   detail: (id: number, s?: AbortSignal) => get<BuildingDetail>(`/api/office/buildings/${id}`, s),
+  area: (id: number, s?: AbortSignal) => get<AreaBlock>(`/api/office/buildings/${id}/area`, s),
+  finance: (id: number, s?: AbortSignal) => get<FinanceResponse>(`/api/office/buildings/${id}/finance-branches`, s),
+  financeAt: (lat: number, lng: number, s?: AbortSignal) =>
+    get<FinanceResponse & { outOfService?: boolean }>(`/api/office/finance-branches?lat=${lat.toFixed(4)}&lng=${lng.toFixed(4)}`, s),
   search: (q: string, s?: AbortSignal) => get<{ items: SearchItem[]; partial?: boolean }>(`/api/office/search?q=${encodeURIComponent(q)}`, s),
 
   async rentReport(id: number, body: { floor: string; deposit: number | null; rent: number; fee: number | null; contractYm: string | null }) {

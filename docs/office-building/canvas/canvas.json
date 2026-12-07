@@ -211,6 +211,38 @@
    "h": 1500,
    "title": "C-12 컴포넌트 · 모바일 변형",
    "page": "mobile"
+  },
+  "D-C13-area-screen.dc.html": {
+   "x": 4560,
+   "y": 1020,
+   "w": 1440,
+   "h": 900,
+   "title": "C-13 주변 상권 · 지도와 상세",
+   "page": "desktop"
+  },
+  "D-C14-area-long.dc.html": {
+   "x": 3520,
+   "y": 2040,
+   "w": 420,
+   "h": 2860,
+   "title": "C-14 주변 상권 블록 (길게 한 장)",
+   "page": "desktop"
+  },
+  "M-C13-area-map.dc.html": {
+   "x": 1410,
+   "y": 964,
+   "w": 390,
+   "h": 844,
+   "title": "C-13 주변 상권 · 지도와 건물 시트",
+   "page": "mobile"
+  },
+  "M-C14-area-long.dc.html": {
+   "x": 2350,
+   "y": 1928,
+   "w": 390,
+   "h": 3060,
+   "title": "C-14 주변 상권 블록 (길게 한 장)",
+   "page": "mobile"
   }
  },
  "order": [
@@ -237,7 +269,11 @@
   "M-C06-detail-avg.dc.html",
   "M-C07-detail-empty.dc.html",
   "M-C08-yield-negative.dc.html",
-  "M-C12-components.dc.html"
+  "M-C12-components.dc.html",
+  "D-C13-area-screen.dc.html",
+  "D-C14-area-long.dc.html",
+  "M-C13-area-map.dc.html",
+  "M-C14-area-long.dc.html"
  ],
  "notes": {
   "t-desktop": {

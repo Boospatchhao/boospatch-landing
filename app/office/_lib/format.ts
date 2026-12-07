@@ -39,6 +39,7 @@ export function rentPpy(v: number | null | undefined, digits = 1): string | null
 /** 월 금액: 9,200만, 1.2억 */
 export function monthly(v: number | null | undefined): string | null {
   if (v == null || !Number.isFinite(v)) return null;
+  if (Math.abs(v) >= 100 * EOK) return `${comma(v / EOK)}억`;
   if (Math.abs(v) >= 10 * EOK) return `${trim((v / EOK).toFixed(1))}억`;
   return `${comma(v / MAN)}만`;
 }

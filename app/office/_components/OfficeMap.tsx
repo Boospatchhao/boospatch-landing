@@ -13,8 +13,9 @@ import type { MapView } from '../_lib/filters';
 import { ppy, rentPpy, won, ymPin } from '../_lib/format';
 import { KIND_LABEL, UI } from '../_lib/labels.ui';
 import type { AreaItem, Pin } from '../_lib/types';
+import type { Branch } from '../_lib/finance';
 import type { Bbox } from '../_lib/api';
-import { HEART_SVG } from './icons';
+import { HEART_SVG, LANDMARK_SVG } from './icons';
 
 export interface MapState { view: MapView; bbox: Bbox; level: Level }
 export interface MapHandle {
@@ -39,6 +40,10 @@ interface Props {
   onPickArea: (a: AreaItem) => void;
   onPickPin: (id: number) => void;
   onUserMove: () => void;        // 사용자가 지도를 움직이기 시작함 (모바일 시트 접기)
+  branches: Branch[];            // 금융 지점 (레이어를 켰거나, 선택한 건물의 주변 상권)
+  radiusAt: { lat: number; lng: number; meters: number } | null;   // 선택한 건물의 반경 500m
+  highlightBranch: string | null;
+  onPickBranch: (id: string) => void;
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -77,6 +82,8 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
   cb.current = props;
   const areaMarkers = useRef(new Map<string, { marker: any; sig: string }>());
   const pinObjs = useRef(new Map<number, { marker: any; polygon: any | null; sig: string }>());
+  const finObjs = useRef(new Map<string, { marker: any; sig: string }>());
+  const radiusObj = useRef<{ circle: any; label: any } | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -113,9 +120,10 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
 
     const node = el.current;
     const onClick = (e: MouseEvent) => {
-      const t = (e.target as HTMLElement).closest?.('[data-pin],[data-area]') as HTMLElement | null;
+      const t = (e.target as HTMLElement).closest?.('[data-pin],[data-area],[data-branch]') as HTMLElement | null;
       if (!t) return;
-      if (t.dataset.pin) cb.current.onPickPin(Number(t.dataset.pin));
+      if (t.dataset.branch) cb.current.onPickBranch(t.dataset.branch);
+      else if (t.dataset.pin) cb.current.onPickPin(Number(t.dataset.pin));
       else {
         const a = cb.current.areas.find((x) => x.code === t.dataset.area);
         if (a) cb.current.onPickArea(a);
@@ -218,6 +226,53 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
       have.set(p.id, { marker, polygon, sig });
     }
   }, [ready, pins, level, unit, showRent, selectedId, selectedPin, favs, compact]);
+
+  // ── 금융 지점 마커: 금액 없이 아이콘과 이름만 (건물 핀과 헷갈리지 않게) ──
+  const { branches, radiusAt, highlightBranch } = props;
+  useEffect(() => {
+    if (!ready) return;
+    const nm = window.naver.maps, have = finObjs.current;
+    const list = level === 'parcel' ? branches : [];
+    const keep = new Set(list.map((b) => b.id));
+    for (const [id, o] of have) if (!keep.has(id)) { o.marker.setMap(null); have.delete(id); }
+    for (const b of list) {
+      const hl = b.id === highlightBranch;
+      const html = `<button type="button" class="o-pin-btn o-fin-pin-btn" data-branch="${esc(b.id)}" aria-label="${esc(b.name)}" aria-pressed="${hl}">
+        <span class="o-fin-pin ${b.kind}${hl ? ' hl' : ''}">${LANDMARK_SVG}${esc(b.brand)}</span></button>`;
+      const cur = have.get(b.id);
+      if (cur) {
+        if (cur.sig !== html) { cur.marker.setIcon({ content: html, anchor: new nm.Point(0, 0) }); cur.marker.setZIndex(hl ? 999_998 : 100); cur.sig = html; }
+        continue;
+      }
+      have.set(b.id, {
+        sig: html,
+        marker: new nm.Marker({ map: map.current, position: new nm.LatLng(b.lat, b.lng), icon: { content: html, anchor: new nm.Point(0, 0) }, zIndex: hl ? 999_998 : 100, clickable: false }),
+      });
+    }
+  }, [ready, branches, level, highlightBranch]);
+
+  // ── 선택한 건물의 반경 500m ──
+  useEffect(() => {
+    if (!ready) return;
+    radiusObj.current?.circle.setMap(null);
+    radiusObj.current?.label.setMap(null);
+    radiusObj.current = null;
+    if (!radiusAt || level !== 'parcel') return;
+    const nm = window.naver.maps;
+    const css = getComputedStyle(el.current!);
+    const center = new nm.LatLng(radiusAt.lat, radiusAt.lng);
+    const circle = new nm.Circle({
+      map: map.current, center, radius: radiusAt.meters, clickable: false,
+      strokeColor: css.getPropertyValue('--emerald-600').trim(), strokeWeight: 1.5, strokeStyle: 'shortdash',
+      fillColor: css.getPropertyValue('--emerald-100').trim(), fillOpacity: 0.3,
+    });
+    const top = radiusAt.lat + radiusAt.meters / 111_000;
+    const label = new nm.Marker({
+      map: map.current, position: new nm.LatLng(top, radiusAt.lng), clickable: false, zIndex: 50,
+      icon: { content: `<span class="o-radius-label">${UI.area.finance.radius}</span>`, anchor: new nm.Point(0, 0) },
+    });
+    radiusObj.current = { circle, label };
+  }, [ready, radiusAt, level]);
 
   return (
     <>

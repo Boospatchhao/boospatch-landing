@@ -66,6 +66,18 @@ const query = (page) => new URL(page.url()).searchParams;
   await page.locator('.o-right >> text=처음 값으로').click();
   check('수익률: 처음 값으로', !(await page.locator('.o-right section').nth(2).innerText()).includes('직접 입력'));
 
+  // 주변 상권 (기획서 12장): 상세와 따로 불러 뒤에 채워진다
+  await page.waitForSelector('.o-conc', { timeout: 8000 }).catch(() => {});
+  const area = await page.locator('.o-right section[aria-label="주변 상권"]').innerText().catch(() => '');
+  check('주변 상권: 입지 유형과 조건 표가 나온다', area.includes('입지 유형') && (await page.locator('.o-conds li').count()) === 5);
+  check('주변 상권: 고지 한 줄이 항상 붙는다', area.includes('공공 통계로 계산한 참고 내용이에요. 실제 입지는 현장에서 확인해 주세요'));
+  check('주변 상권: 영역 순서 상권 구조 → 유동인구 → 지하철 → 주변 금융 지점',
+    area.indexOf('상권 구조') < area.indexOf('유동인구') && area.indexOf('유동인구') < area.indexOf('지하철') && area.indexOf('지하철') < area.indexOf('주변 금융 지점'));
+  check('주변 상권: 영역마다 출처가 있다', (area.match(/출처:/g) ?? []).length >= 4);
+  check('주변 상권: 점수·등급 표현이 없다', !/점수|등급|[0-9]+점/.test(area));
+  const whole = await page.locator('.o-right').innerText();
+  check('주변 상권: 수익률 계산 다음, 매매 앞', whole.indexOf('수익률 계산') < whole.indexOf('주변 상권') && whole.indexOf('주변 상권') < whole.indexOf('실거래 신고 기준'));
+
   await page.goBack();
   await page.waitForTimeout(800);
   check('뒤로 가기를 누르면 상세가 닫힌다', path(page) === '/office' && (await page.locator('.o-right').count()) === 0);
@@ -98,6 +110,14 @@ const query = (page) => new URL(page.url()).searchParams;
   await page.waitForTimeout(500);
   const after = await page.locator('[data-pin] .o-pin > span').first().innerText();
   check('단가를 고르면 핀 금액이 대지 평당가로 바뀐다', before !== after, `${before} → ${after}`);
+
+  // 금융 지점 레이어: 기본 꺼짐, 주소에 담긴다
+  check('금융 지점 레이어는 기본이 꺼짐', (await page.locator('.o-left .o-chip', { hasText: '금융 지점' }).getAttribute('aria-pressed')) === 'false');
+  await page.locator('.o-left .o-chip', { hasText: '금융 지점' }).click();
+  await page.waitForTimeout(1200);
+  check('금융 지점 레이어를 켜면 주소에 담긴다', query(page).get('fin') === '1');
+  await page.locator('.o-left .o-chip', { hasText: '금융 지점' }).click();
+  await page.waitForTimeout(400);
 
   // 키보드: 검색 → 결과 선택
   await page.locator('.o-search input').fill('강남역');
@@ -151,6 +171,12 @@ const query = (page) => new URL(page.url()).searchParams;
   check('모바일: 시트를 올리면 전체 화면 상세', await page.locator('.o-m-full').isVisible());
   const overflow = await page.evaluate(() => [...document.querySelectorAll('.o-m-full table')].some((t) => t.scrollWidth > t.parentElement.clientWidth + 1));
   check('모바일: 표에 가로 스크롤 없음', !overflow);
+  await page.waitForSelector('.o-m-full .o-conc', { timeout: 8000 }).catch(() => {});
+  const folds = page.locator('.o-m-full .o-fold');
+  check('모바일: 주변 상권의 영역 4개가 접혀 있다', (await folds.count()) === 4 && (await folds.first().getAttribute('aria-expanded')) === 'false');
+  await folds.nth(2).click();
+  await page.waitForTimeout(300);
+  check('모바일: 누르면 펼쳐진다', (await folds.nth(2).getAttribute('aria-expanded')) === 'true');
   const order = await page.locator('.o-m-full section').nth(2).innerText();
   check('모바일: 수익률 결과가 입력 위', order.indexOf('표면 수익률') < order.indexOf('매입가'));
   await page.locator('.o-m-bar [aria-label=뒤로]').click();

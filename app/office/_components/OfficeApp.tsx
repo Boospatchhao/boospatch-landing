@@ -7,7 +7,7 @@
    ========================================================================== */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Logo from '@/components/Logo';
-import { HOME, ZOOM, levelOf, type Level } from '../_lib/constants';
+import { FINANCE, HOME, ZOOM, levelOf, type Level } from '../_lib/constants';
 import {
   buildingIdOf, buildingPath, filterCount, parseDisplay, parseFilter, parseView, serializeDisplay, serializeFilter, serializeView,
   type DisplayOpts, type OfficeFilter,
@@ -15,6 +15,7 @@ import {
 import { api, clearApiCache, type Bbox } from '../_lib/api';
 import { useFavorites, useLocation, useWide } from '../_lib/hooks';
 import { UI } from '../_lib/labels.ui';
+import type { Branch } from '../_lib/finance';
 import type { AreaItem, AreaSummary as Summary, BuildingDetail as Detail, ListRow, Pin, SearchItem } from '../_lib/types';
 import { Chip, TypeLegend } from './bits';
 import BuildingDetail, { HeadActions, RentReportSheet } from './BuildingDetail';
@@ -56,6 +57,9 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
   const [snap, setSnap] = useState<Snap>('half');
   const [mFull, setMFull] = useState(false);          // 모바일: 건물 상세 전체 화면
   const [dragH, setDragH] = useState<number | null>(null);
+  const [layerBranches, setLayerBranches] = useState<Branch[]>([]);     // 금융 지점 레이어 (지도 중심 기준)
+  const [detailBranches, setDetailBranches] = useState<Branch[] | null>(null);   // 선택한 건물의 반경 500m
+  const [hlBranch, setHlBranch] = useState<string | null>(null);
   const [vh, setVh] = useState(844);
 
   const level: Level = ms?.level ?? levelOf(initialView.zoom);
@@ -124,6 +128,26 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
     api.pins(ms.bbox, filter, ac.signal).then((r) => setPins(r.pins)).catch(() => {});
     return () => ac.abort();
   }, [ms, filter, display.deals, retry]);
+
+  // ── 금융 지점 레이어: 필지 단계에서만. 지도 중심 기준으로 찾는다 (기획서 12-6) ──
+  useEffect(() => {
+    if (!ms || ms.level !== 'parcel' || !display.fin) { setLayerBranches([]); return; }
+    const ac = new AbortController();
+    api.financeAt(ms.view.lat, ms.view.lng, ac.signal)
+      .then((r) => { setLayerBranches(r.available ? r.branches : []); if (!r.available) showToast(UI.area.finance.unavailable); })
+      .catch(() => {});
+    return () => ac.abort();
+  }, [ms, display.fin, showToast]);
+  const mapBranches = useMemo(() => {
+    const out = [...(detailBranches ?? [])];
+    for (const b of layerBranches) if (!out.some((x) => x.id === b.id)) out.push(b);
+    return out;
+  }, [layerBranches, detailBranches]);
+  const onBranches = useCallback((list: Branch[] | null) => { setDetailBranches(list); setHlBranch(null); }, []);
+  const toggleFin = () => {
+    if (!display.fin && level !== 'parcel') { showToast(UI.area.finance.layerNeedZoom); return; }
+    setDisplay({ ...display, fin: !display.fin });
+  };
 
   // ── 목록 (필지 단계) ──
   const listKey = ms && ms.level === 'parcel' ? ms.bbox : null;
@@ -206,6 +230,7 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
     <>
       <Chip on={display.deals} onClick={() => setDisplay({ ...display, deals: !display.deals })}>{UI.layer.deals}</Chip>
       <Chip on={display.rent} onClick={() => setDisplay({ ...display, rent: !display.rent })}>{UI.layer.rent}</Chip>
+      <Chip on={display.fin} onClick={toggleFin}>{UI.area.layer}</Chip>
     </>
   );
   const unitSeg = (
@@ -249,12 +274,15 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
     <OfficeMap ref={mapRef} initial={initialView} areas={areas} pins={pins} level={level} unit={display.unit} showRent={display.rent}
       selectedId={buildingId} selectedPin={selectedPin} favs={favs} compact={!wide}
       onState={onMapState} onPickArea={onPickArea} onPickPin={openBuilding}
-      onUserMove={() => { setLayerMenu(false); if (!wide && buildingId == null) setSnap('collapsed'); }} />
+      onUserMove={() => { setLayerMenu(false); if (!wide && buildingId == null) setSnap('collapsed'); }}
+      branches={mapBranches} highlightBranch={hlBranch} onPickBranch={(id) => setHlBranch((cur) => (cur === id ? null : id))}
+      radiusAt={detail && detailBranches ? { lat: detail.lat, lng: detail.lng, meters: FINANCE.radiusM } : null} />
   );
   const detailProps = {
     detail, failed: detailFailed, fav: buildingId != null && favs.has(buildingId),
     onFav: () => buildingId != null && onFav(buildingId), onShare, onClose: () => openBuilding(null), onRetry: doRetry,
     onPickComp: (id: number) => openBuilding(id), onReport: () => setReportOpen(true), onToast: showToast,
+    highlightBranch: hlBranch, onBranches, onHighlightBranch: setHlBranch,
   };
   const report = reportOpen && detail && (
     <RentReportSheet buildingId={detail.id} jibun={detail.jibun} onClose={() => setReportOpen(false)}
@@ -278,7 +306,7 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
             <div className="o-row" style={{ gap: 'var(--space-2)' }}>
               {layerChips}
               <button type="button" className="o-filter-btn" style={{ marginLeft: 'auto' }} aria-expanded={filterOpen} onClick={() => setFilterOpen(true)}>
-                <Icon name="filter" size={16} />{UI.filter.button}{nFilter > 0 && <span className="o-count">{nFilter}</span>}
+                <Icon name="filter" size={16} /><span className="o-sr">{UI.filter.button}</span>{nFilter > 0 && <span className="o-count">{nFilter}</span>}
               </button>
             </div>
             <div className="o-col o-grow" style={{ marginTop: 'var(--space-1)', minHeight: 0, flex: '1 1 0' }}>{listBody}</div>

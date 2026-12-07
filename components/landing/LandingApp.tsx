@@ -5,7 +5,6 @@ import Link from "next/link";
 import { LandingProvider, useLanding, type TabKey } from "./LandingContext";
 import RegionModal from "./RegionModal";
 import { FF_REDEV_MAP } from "@/app/redev/_lib/flags";
-import { FF_OFFICE_MAP } from "@/app/office/_lib/flags";
 
 const MarketTab = lazy(() => import("./tabs/MarketTab"));
 const LeadingTab = lazy(() => import("./tabs/LeadingTab"));
@@ -67,12 +66,6 @@ function Header() {
           {FF_REDEV_MAP && (
             <div style={{ display: "flex", alignItems: "center", padding: "6px 10px 0", borderLeft: "1px solid #eceef2" }}>
               <Link href="/redev" style={{ ...tabBase, textDecoration: "none" }}>재개발</Link>
-            </div>
-          )}
-          {/* 오피스/건물 — NEXT_PUBLIC_FF_OFFICE_MAP on 일 때만 노출 */}
-          {FF_OFFICE_MAP && (
-            <div style={{ display: "flex", alignItems: "center", padding: "6px 10px 0", borderLeft: "1px solid #eceef2" }}>
-              <Link href="/office" style={{ ...tabBase, textDecoration: "none" }}>오피스/건물</Link>
             </div>
           )}
         </div>

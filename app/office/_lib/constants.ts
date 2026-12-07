@@ -82,3 +82,38 @@ export const SEOUL_GU: { code: string; name: string }[] = [
 
 /** 제보·요청 제한 (기획서 7-2) */
 export const LIMITS = { postPerMinute: 5 } as const;
+
+/* ── 주변 상권·입지 (기획서 12장). 기준 숫자는 여기 한 곳에만 둔다 ── */
+export const AREA_RULES = {
+  /** 입지 유형 (12-7). 위에서부터 처음 맞는 것 */
+  type: {
+    office: { dayNightMin: 2.0, amAlightRatioMin: 2.0 },          // 업무지구
+    station: { stationTopPctMax: 20, foodRetailShareMin: 0.6 },   // 역세권 상업지
+    residential: { dayNightMax: 1.0, amAlightRatioMax: 1.0 },     // 주거 배후지
+  },
+  /** 금융 지점 조건 5개 (12-7) */
+  finance: {
+    workersTopPctMax: 20,      // 상권 직장인구가 서울 상권 중 상위 20%
+    dayNightMin: 1.5,          // 주간·야간 비율 1.5 이상
+    incomeTopPctMax: 30,       // 월평균 소득이 서울 상위 30%
+    stationRadiusM: 500,       // 500m 안에 역이 있고
+    stationTopPctMax: 30,      // 일평균 승하차가 서울 역 중 상위 30%
+    securitiesMin: 2,          // 증권사 2곳 이상
+    banksMin: 5,               // 또는 은행 5곳 이상
+    bonusLineMin: 4,           // 4개 이상이면 한 줄을 더 붙인다
+  },
+  /** 생활인구 시간 구분 (12-4) */
+  dayHours: [9, 10, 11, 12, 13, 14, 15, 16, 17, 18],
+  nightHours: [19, 20, 21, 22, 23, 0, 1, 2, 3, 4, 5, 6, 7, 8],
+  minStoresForSales: 3,        // 점포 수가 3개 미만인 업종은 점포당 매출을 보여주지 않는다
+  mixTop: 5,
+} as const;
+
+/** 주변 금융 지점 (기획서 12-6). 카카오 로컬 API */
+export const FINANCE = {
+  radiusM: 500,
+  pageSize: 15, maxPages: 3,
+  cacheMs: 10 * 60_000,        // 12-12 3번 기본값: 저장하지 않고 캐시 10분
+  roundM: 50,                  // 같은 좌표로 보는 단위
+  listTop: 10,
+} as const;
