@@ -6,6 +6,15 @@
 export type Kind = 'nls' | 'office' | 'mixed' | 'land';
 export const KINDS: Kind[] = ['nls', 'office', 'mixed', 'land'];
 
+/** 종류 이름 (기획서 13-1): 약어와 풀네임을 여기 한 곳에 짝으로 둔다.
+    핀 위 띠와 작은 핀만 약어, 필터·빠른 필터·범례·건물 행·건물 정보·핀 aria-label 은 풀네임. URL 의 kind 값은 그대로 */
+export const KIND_NAMES: Record<Kind, { short: string; full: string }> = {
+  nls: { short: '근생', full: '근린생활' },
+  office: { short: '업무', full: '업무시설' },
+  mixed: { short: '상주', full: '상가주택' },
+  land: { short: '토지', full: '토지' },
+};
+
 /** 종류 → 색 계열 (기획서 8-4). 컴포넌트는 .o-pin.nls 같은 클래스로만 쓴다 */
 export const KIND_COLOR: Record<Kind, 'emerald' | 'blue' | 'amber' | 'rose'> = {
   nls: 'emerald', office: 'blue', mixed: 'amber', land: 'rose',

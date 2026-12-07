@@ -215,6 +215,12 @@ npm run test:office && npm run check:office && npm run typecheck && npm run buil
 - **완료 기준 확인: 19개 화면 모두 세로로 깨진 글 0곳**
 - 캡처 (긴 값 픽스처, 건물 4): `shots/13-3/w1440-list.jpg`, `w1440-filter.jpg`, `w1440-pop.jpg`, `w1440-detail.jpg`, `w768-*.jpg`, `w390-*.jpg`, `w360-*.jpg` (각 폭마다 list, filter, pop, detail-peek, detail-full)
 
+### 2. 종류 이름 (13-1) — 완료
+
+- `constants.ts` 의 `KIND_NAMES` 한 곳에 약어·풀네임 짝 (근생/근린생활, 업무/업무시설, 상주/상가주택, 토지/토지). `KIND_LABEL`(풀네임), `KIND_SHORT`(약어)는 여기서 만들어요. URL 의 kind 값은 그대로
+- 빠른 필터 칩과 "지금 지도에 … 숨김"을 풀네임으로 바꿨어요 (필터 시트, 범례, 건물 행, 건물 정보, 핀 aria-label 은 이미 풀네임 표에서 읽음)
+- **완료 기준 확인** (1440, 390 실제 화면에서 읽은 값): 빠른 필터·필터 시트·범례 `근린생활, 업무시설, 상가주택, 토지`, 건물 행 `근린생활, 업무시설`, 핀 위 띠·작은 핀 `근생, 업무`, 핀 aria-label `역삼동 647-4, 근린생활, 25년 9월 거래, 235억`. 테스트에 짝 검사 추가
+
 ## 카카오 키 정리 — 2026-12-07
 
 - `1. Commercials from Kakaomap/` 세 스크립트의 소스에 적힌 키를 지우고, 환경변수 `KAKAO_REST_API_KEY` → 저장소 루트 `.env` 순서로 읽게 바꿨어요. 키 값은 그대로라 동작은 같아요(세 스크립트 모두 키를 읽고 카카오 호출 200 확인)

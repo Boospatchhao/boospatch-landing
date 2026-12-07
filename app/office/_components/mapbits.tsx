@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { KINDS, PERIOD_OPTIONS, type Kind } from '../_lib/constants';
 import { cloneFilter, type OfficeFilter } from '../_lib/filters';
-import { KIND_LABEL, KIND_SHORT, UI } from '../_lib/labels.ui';
+import { KIND_LABEL, UI } from '../_lib/labels.ui';
 import { multipleOf, timesText, topPctOf, type DayType } from '../_lib/population';
 import type { PopulationGrid } from '../_lib/types';
 import { Icon } from './icons';
@@ -34,8 +34,8 @@ export function QuickFilter({ value, onChange, onToast }: { value: OfficeFilter;
   return (
     <div className="o-quick" role="group" aria-label={UI.quick.kinds}>
       {KINDS.map((k) => (
-        <button key={k} type="button" className={`o-qchip ${k}`} aria-pressed={on(k)} aria-label={KIND_LABEL[k]} onClick={() => toggle(k)}>
-          <span><span className="d" aria-hidden="true" />{KIND_SHORT[k]}</span>
+        <button key={k} type="button" className={`o-qchip ${k}`} aria-pressed={on(k)} onClick={() => toggle(k)}>
+          <span><span className="d" aria-hidden="true" />{KIND_LABEL[k]}</span>
         </button>
       ))}
       <span className="o-qsep" aria-hidden="true" />
@@ -61,7 +61,7 @@ export function QuickFilter({ value, onChange, onToast }: { value: OfficeFilter;
 
 /** 지금 지도에 79개 건물 · 토지 숨김 */
 export function CountPill({ total, filter }: { total: number; filter: OfficeFilter }) {
-  const hidden = filter.kinds.length ? KINDS.filter((k) => !filter.kinds.includes(k)).map((k) => KIND_SHORT[k]).join(', ') : '';
+  const hidden = filter.kinds.length ? KINDS.filter((k) => !filter.kinds.includes(k)).map((k) => KIND_LABEL[k]).join(', ') : '';
   const c = UI.quick.count(total);
   return (
     <div className="o-count-pill" role="status" aria-live="polite">

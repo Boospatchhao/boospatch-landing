@@ -4,7 +4,7 @@
    · 이름은 "추정가" 하나만
    · 금지어는 scripts/office/check_copy.mjs 가 막는다
    ========================================================================== */
-import type { Kind } from './constants.ts';
+import { KIND_NAMES, KINDS, type Kind } from './constants.ts';
 import type { FloorBand, RentBasis } from './types.ts';
 
 export const UI = {
@@ -296,6 +296,7 @@ export const UI = {
   },
 } as const;
 
-export const KIND_LABEL: Record<Kind, string> = { nls: '근린생활', office: '업무', mixed: '상가주택', land: '토지' };
+/** 종류 이름은 constants.ts 의 KIND_NAMES 한 곳에서 온다 (기획서 13-1). 풀네임 */
+export const KIND_LABEL = Object.fromEntries(KINDS.map((k) => [k, KIND_NAMES[k].full])) as Record<Kind, string>;
 /** 핀 위 띠의 종류 약어 (기획서 8-4) */
-export const KIND_SHORT: Record<Kind, string> = { nls: '근생', office: '업무', mixed: '상주', land: '토지' };
+export const KIND_SHORT = Object.fromEntries(KINDS.map((k) => [k, KIND_NAMES[k].short])) as Record<Kind, string>;

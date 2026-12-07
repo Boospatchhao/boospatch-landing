@@ -64,3 +64,12 @@ test('확대 단계', () => {
   assert.equal(levelOf(14), 'dong');
   assert.equal(levelOf(ZOOM.dongMax + 1), 'parcel');
 });
+
+test('종류 이름 (기획서 13-1): 약어와 풀네임은 한 곳에서 짝으로. URL 값은 그대로', async () => {
+  const { KIND_NAMES } = await import('./constants.ts');
+  const { KIND_LABEL, KIND_SHORT } = await import('./labels.ui.ts');
+  assert.deepEqual(Object.values(KIND_LABEL), ['근린생활', '업무시설', '상가주택', '토지']);
+  assert.deepEqual(Object.values(KIND_SHORT), ['근생', '업무', '상주', '토지']);
+  for (const k of Object.keys(KIND_NAMES)) assert.equal(KIND_LABEL[k], KIND_NAMES[k].full);
+  assert.deepEqual(parseFilter(new URLSearchParams('kind=nls,office')).kinds, ['nls', 'office']);
+});
