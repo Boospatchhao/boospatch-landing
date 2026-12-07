@@ -9,13 +9,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { FINANCE, lineIconOnLight, lineToken } from '../_lib/constants';
 import type { Condition } from '../_lib/area';
-import type { Branch } from '../_lib/finance';
+import type { Branch, BranchKind } from '../_lib/finance';
 import { distText, mdText, monthly, pct } from '../_lib/format';
 import { UI } from '../_lib/labels.ui';
 import { api } from '../_lib/api';
 import type { AreaBlock as Area, FinanceResponse, LivingBlock, StationBlock, TradeBlock } from '../_lib/types';
 import { dayNight as dayNightOf, diffSummary, multipleOf, timesText, topPctOf, type DayType } from '../_lib/population';
-import { ErrorLine, Skel, SourceLine, StatTriple } from './bits';
+import { Chip, ErrorLine, Skel, SourceLine, StatTriple } from './bits';
 import { Icon } from './icons';
 
 const A = UI.area;
@@ -143,7 +143,12 @@ function evidence(c: Condition, area: Area): string {
     }
     case 'income': return A.none;
     case 'station': return !s ? A.none : !s.within ? A.ev.noStation : A.ev.station(s.name, distText(s.distM), s.topPct != null ? A.top(s.topPct) : null);
-    case 'cluster': return area.finance.available ? A.ev.cluster(area.finance.securities ?? 0, area.finance.banks ?? 0) : A.none;
+    case 'cluster': {
+      const f = area.finance;
+      if (!f.available) return A.none;
+      // 조건은 증권사·은행으로만 판정하고, 저축은행·상호금융은 근거에만 같이 (13-5)
+      return f.savings != null || f.coops != null ? A.ev.clusterAll(f.securities ?? 0, f.banks ?? 0, f.savings ?? 0, f.coops ?? 0) : A.ev.cluster(f.securities ?? 0, f.banks ?? 0);
+    }
   }
 }
 function Conclusion({ area }: { area: Area }) {
@@ -475,27 +480,30 @@ function Subway({ stations, hourlyYm }: { stations: StationBlock[]; hourlyYm: st
   );
 }
 
-/* ── 5. 주변 금융 지점 ── */
+/* ── 5. 주변 금융 지점 (12-6, 13-5): 개수 타일 4개, 구분 필터 칩, 목록 ── */
+const FIN_ORDER: BranchKind[] = ['bank', 'securities', 'savings', 'coop'];
 function Finance({ f, highlight, onHighlight }: { f: FinanceResponse | null; highlight: string | null; onHighlight: (id: string | null) => void }) {
   const F = A.finance;
   const [all, setAll] = useState(false);
+  const [kind, setKind] = useState<BranchKind | null>(null);
   if (!f) return <Skel h={120} />;
   if (!f.available) return <><p className="o-sm o-mf">{F.unavailable}</p><SourceLine>{F.source(null)}</SourceLine></>;
-  const rows = all ? f.branches : f.branches.slice(0, FINANCE.listTop);
+  const list = kind ? f.branches.filter((b) => b.kind === kind) : f.branches;
+  const rows = all ? list : list.slice(0, FINANCE.listTop);
   const topBrands = f.brands.slice(0, 7);
   const etc = f.brands.slice(7).reduce((s, b) => s + b.count, 0);
-  const card = (kind: 'securities' | 'bank', n: number, near: number | null) => (
-    <div className={`o-fin-card ${kind}`}>
-      <div className="o-row o-xs o-b6" style={{ gap: 6 }}><Icon name="landmark" size={14} />{kind === 'securities' ? F.securities : F.bank}</div>
-      <div className="o-2xl o-b7 o-num" style={{ marginTop: 2 }}>{F.count(n)}</div>
-      <div className="o-xs">{near != null ? F.nearest(distText(near)) : F.noneNear}</div>
-    </div>
-  );
+  const counts = f.counts ?? { bank: f.banks, securities: f.securities, savings: 0, coop: 0 };
+  const near = f.nearest ?? { bank: f.nearestBankM, securities: f.nearestSecuritiesM, savings: null, coop: null };
   return (
     <>
-      <div className="o-row" style={{ gap: 'var(--space-2)', alignItems: 'stretch' }}>
-        {card('securities', f.securities, f.nearestSecuritiesM)}
-        {card('bank', f.banks, f.nearestBankM)}
+      <div className="o-fin-tiles">
+        {FIN_ORDER.map((k) => (
+          <div key={k} className={`o-fin-card ${k}`}>
+            <div className="o-row o-xs o-b6 o-nw" style={{ gap: 6 }}><Icon name="landmark" size={14} />{F.kinds[k]}</div>
+            <div className="o-2xl o-b7 o-num" style={{ marginTop: 2 }}>{F.count(counts[k])}</div>
+            <div className="o-xs">{near[k] != null ? F.nearest(distText(near[k]!)) : F.noneNear}</div>
+          </div>
+        ))}
       </div>
       {!f.branches.length ? <p className="o-sm o-mf" style={{ marginTop: 'var(--space-3)' }}>{F.empty}</p> : (
         <>
@@ -503,31 +511,40 @@ function Finance({ f, highlight, onHighlight }: { f: FinanceResponse | null; hig
             {topBrands.map((b) => <span key={`${b.kind}-${b.brand}`} className="o-brand">{b.brand} {b.count}</span>)}
             {etc > 0 && <span className="o-brand">{F.etc(etc)}</span>}
           </div>
-          <div style={{ marginTop: 'var(--space-4)' }}>
-            <table className="o-table">
-              <thead><tr>
-                <th scope="col" className="l" style={{ width: '62%' }}>{F.colName}</th>
-                <th scope="col" style={{ width: '19%' }}>{F.colKind}</th>
-                <th scope="col" style={{ width: '19%' }}>{F.colDist}</th>
-              </tr></thead>
-              <tbody>
-                {rows.map((b) => (
-                  <tr key={b.id} className={highlight === b.id ? 'hl' : undefined}>
-                    <td className="l clamp2" title={b.name}>
-                      <span className="o-row" style={{ gap: 4 }}>
-                        <button type="button" aria-pressed={highlight === b.id} onClick={() => onHighlight(highlight === b.id ? null : b.id)}>{b.name}</button>
-                        {b.url && <a href={b.url} target="_blank" rel="noopener noreferrer" aria-label={`${b.name} ${F.kakao}`}><Icon name="external" size={14} /></a>}
-                      </span>
-                    </td>
-                    <td className="o-nw"><span className={`o-kind ${b.kind}`}>{b.kind === 'securities' ? F.kindSec : F.kindBank}</span></td>
-                    <td className="o-nw">{distText(b.distanceM)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="o-chips scroll" role="group" aria-label={F.filterAria} style={{ marginTop: 'var(--space-4)' }}>
+            <Chip on={kind == null} onClick={() => setKind(null)}>{F.allKinds} {f.branches.length}</Chip>
+            {FIN_ORDER.filter((k) => counts[k] > 0).map((k) => <Chip key={k} on={kind === k} onClick={() => setKind(kind === k ? null : k)}>{F.kinds[k]} {counts[k]}</Chip>)}
           </div>
-          {!all && f.branches.length > FINANCE.listTop && (
-            <div style={{ marginTop: 'var(--space-1)' }}><button type="button" className="o-link" onClick={() => setAll(true)}>{F.all(f.branches.length)}</button></div>
+          {!list.length ? <p className="o-sm o-mf" style={{ marginTop: 'var(--space-3)' }}>{F.emptyKind(F.kinds[kind!])}</p> : (
+            <div style={{ marginTop: 'var(--space-2)' }}>
+              <table className="o-table">
+                <thead><tr>
+                  <th scope="col" className="l" style={{ width: '58%' }}>{F.colName}</th>
+                  <th scope="col" style={{ width: '23%' }}>{F.colKind}</th>
+                  <th scope="col" style={{ width: '19%' }}>{F.colDist}</th>
+                </tr></thead>
+                <tbody>
+                  {rows.map((b) => (
+                    <tr key={b.id} className={highlight === b.id ? 'hl' : undefined}>
+                      <td className="l clamp2" title={b.name}>
+                        <span className="o-row" style={{ gap: 4 }}>
+                          <button type="button" aria-pressed={highlight === b.id} onClick={() => onHighlight(highlight === b.id ? null : b.id)}>{b.name}</button>
+                          {b.url && <a href={b.url} target="_blank" rel="noopener noreferrer" aria-label={`${b.name} ${F.kakao}`}><Icon name="external" size={14} /></a>}
+                        </span>
+                      </td>
+                      <td className="o-nw">
+                        <span className={`o-kind ${b.kind}`}>{F.kindShort[b.kind]}</span>
+                        {b.composite && <span className="o-kind composite" style={{ marginLeft: 4 }}>{F.composite}</span>}
+                      </td>
+                      <td className="o-nw">{distText(b.distanceM)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {!all && list.length > FINANCE.listTop && (
+            <div style={{ marginTop: 'var(--space-1)' }}><button type="button" className="o-link" onClick={() => setAll(true)}>{F.all(list.length)}</button></div>
           )}
         </>
       )}

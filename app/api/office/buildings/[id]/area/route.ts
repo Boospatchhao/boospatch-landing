@@ -15,6 +15,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const b = db.prepare('SELECT lat, lng FROM building WHERE id=?').get(Number(id)) as { lat: number; lng: number } | undefined;
   if (!b) return bad('not_found', 404);
   const f = await financeBranches(b.lat, b.lng);
-  const area = queryArea(db, Number(id), { available: f.available, securities: f.available ? f.securities : null, banks: f.available ? f.banks : null });
+  // 조건 5번은 증권사·은행만 본다. 저축은행·상호금융은 근거 문구에만 (13-5)
+  const area = queryArea(db, Number(id), {
+    available: f.available, securities: f.available ? f.securities : null, banks: f.available ? f.banks : null,
+    savings: f.available ? f.counts.savings : null, coops: f.available ? f.counts.coop : null,
+  });
   return ok(area, 300);
 }

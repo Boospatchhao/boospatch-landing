@@ -101,22 +101,26 @@ export function serializeView(v: MapView, into: URLSearchParams): URLSearchParam
 
 /** 표시 옵션: 총액/단가, 레이어 칩 (기본 둘 다 켜짐) */
 /** fin: 금융 지점 레이어 (기본 꺼짐, 기획서 12-2). pop: 유동인구 레이어 (기본 꺼짐, 12-13) */
-export interface DisplayOpts { unit: 'total' | 'ppy'; deals: boolean; rent: boolean; fin: boolean; pop: boolean }
+/** finOff: 금융 지점 레이어에서 끈 종류 (기본 모두 켜짐, 13-5) */
+export interface DisplayOpts { unit: 'total' | 'ppy'; deals: boolean; rent: boolean; fin: boolean; pop: boolean; finOff?: string[] }
+const FIN_KINDS = ['bank', 'securities', 'savings', 'coop'];
 export function parseDisplay(sp: URLSearchParams): DisplayOpts {
   const pop = sp.get('pop') === '1';
   return {
     unit: sp.get('unit') === 'ppy' ? 'ppy' : 'total', deals: sp.get('tx') !== '0',
     rent: !pop && sp.get('rent') !== '0',   // 유동인구를 켜면 임대 조사는 꺼진다
     fin: sp.get('fin') === '1', pop,
+    ...(sp.get('fx') ? { finOff: list(sp.get('fx')).filter((k) => FIN_KINDS.includes(k)) } : {}),
   };
 }
 export function serializeDisplay(d: DisplayOpts, into: URLSearchParams): URLSearchParams {
-  for (const k of ['unit', 'tx', 'rent', 'fin', 'pop']) into.delete(k);
+  for (const k of ['unit', 'tx', 'rent', 'fin', 'pop', 'fx']) into.delete(k);
   if (d.unit === 'ppy') into.set('unit', 'ppy');
   if (!d.deals) into.set('tx', '0');
   if (!d.rent && !d.pop) into.set('rent', '0');
   if (d.fin) into.set('fin', '1');
   if (d.pop) into.set('pop', '1');
+  if (d.finOff?.length) into.set('fx', d.finOff.join(','));
   return into;
 }
 

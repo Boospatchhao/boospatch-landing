@@ -34,6 +34,8 @@
   --indigo-100: rgb(224,231,255); --indigo-300: rgb(165,180,252); --indigo-600: rgb(79,70,229); --indigo-900: rgb(49,46,129);
   --cyan-100: rgb(207,250,254); --cyan-300: rgb(103,232,249); --cyan-600: rgb(8,145,178); --cyan-900: rgb(22,78,99);
   /* 유동인구 레이어 (기획서 12-13). 건물 종류 4색, 금융 지점 색과 겹치지 않는 orange 하나만 */
+  /* 저축은행 violet (13-5). AI 리포트 전용 보라(--ai)와 다른 토큰 */
+  --violet-100: rgb(237,233,254); --violet-300: rgb(196,181,253); --violet-600: rgb(124,58,237); --violet-900: rgb(76,29,149);
   /* 묶음 핀과 금융 묶음 (기획서 13-4). 검정은 선택한 건물 핀에만 쓴다 */
   --slate-100: rgb(241,245,249); --slate-200: rgb(226,232,240); --slate-300: rgb(203,213,225); --slate-500: rgb(100,116,139);
   --slate-600: rgb(71,85,105); --slate-700: rgb(51,65,85);
@@ -240,6 +242,12 @@
 .o-station .ring { width: 18px; height: 18px; border-radius: var(--radius-full); color: var(--background); display: flex; align-items: center; justify-content: center; }
 .o-dot.securities { background: var(--indigo-300); border-color: var(--indigo-600); }
 .o-dot.bank { background: var(--cyan-300); border-color: var(--cyan-600); }
+.o-dot.savings { background: var(--violet-300); border-color: var(--violet-600); }
+.o-dot.coop { background: var(--slate-300); border-color: var(--slate-600); }
+.o-legend button { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; padding: 0; border: 0; background: none; font: inherit; color: inherit; min-height: 28px; }
+.o-legend button[aria-pressed='false'] { color: var(--muted-foreground); text-decoration: line-through; }
+.o-legend button[aria-pressed='false'] .o-dot { opacity: .35; }
+.office-root.m .o-legend button { min-height: 44px; }
 .o-dot.station { background: var(--emerald-300); border-color: var(--emerald-600); }
 .o-bubble { transform: translate(-50%, -50%); background: var(--background); border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--foreground);
   display: flex; flex-direction: column; align-items: center; justify-content: center; }
@@ -473,6 +481,10 @@
 .o-hbar { flex: 1 1 0; height: 10px; border-radius: var(--radius-full); background: var(--input); }
 .o-hbar > span { display: block; height: 10px; border-radius: var(--radius-full); }
 .o-fin-card { flex: 1 1 0; min-width: 0; border-radius: var(--radius-xl); padding: var(--space-3) var(--space-4); }
+.o-fin-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.o-fin-card.savings, .o-kind.savings { background: var(--violet-100); color: var(--violet-900); }
+.o-fin-card.coop, .o-kind.coop { background: var(--slate-100); color: var(--slate-700); }
+.o-kind.composite { background: var(--background); color: var(--muted-foreground); border: 1px solid var(--border); }
 .o-fin-card.securities, .o-kind.securities { background: var(--indigo-100); color: var(--indigo-900); }
 .o-fin-card.bank, .o-kind.bank { background: var(--cyan-100); color: var(--cyan-900); }
 .o-kind { display: inline-flex; align-items: center; height: 22px; padding: 0 var(--space-2); border-radius: var(--radius-md); font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: 600; }
@@ -489,6 +501,10 @@
 .o-fin-pin.securities { background: var(--indigo-100); border-color: var(--indigo-300); color: var(--indigo-900); }
 .o-fin-pin.bank { background: var(--cyan-100); border-color: var(--cyan-300); color: var(--cyan-900); }
 .o-fin-pin.hl.securities { background: var(--indigo-600); border-color: var(--indigo-600); color: var(--background); }
+.o-fin-pin.savings { background: var(--violet-100); border-color: var(--violet-300); color: var(--violet-900); }
+.o-fin-pin.coop { background: var(--slate-100); border-color: var(--slate-300); color: var(--slate-700); }
+.o-fin-pin.hl.savings { background: var(--violet-600); border-color: var(--violet-600); color: var(--background); }
+.o-fin-pin.hl.coop { background: var(--slate-700); border-color: var(--slate-700); color: var(--background); }
 .o-fin-pin.group { background: var(--slate-100); border-color: var(--slate-300); color: var(--slate-700); font-weight: 600; }
 .o-fin-pin.small { width: 20px; height: 20px; padding: 0; justify-content: center; }
 .o-fin-pin.small svg { width: 12px; height: 12px; }

@@ -1,0 +1,610 @@
+{
+  "_설명": "주변 금융 지점 이름 사전 (기획서 13-5). 카카오 카테고리 이름만 믿지 않고 장소 이름으로 구분한다. 운영에서 이 파일만 고치면 된다. rules 는 위에서부터 처음 맞는 것을 쓴다 (match 중 하나가 장소 이름에 들어 있으면 맞음). kind: bank 은행, securities 증권사, savings 저축은행, coop 상호금융. 이름이 바뀐 회사는 옛 이름도 match 에 넣고 brand 는 지금 이름으로 쓴다. 카테고리 이름에 '금융'이 없는 곳(마트, 보험, 주유소 등)은 사전과 상관없이 뺀다. compositeBrands 는 은행·증권 복합점포 이름이며 증권사로 세고 '복합'을 붙인다. 사전에 없는 증권사는 이름에 '…증권'으로 끝나는 낱말이 있으면 그 낱말을 브랜드로 증권사에 넣는다 (securitiesFallback)",
+  "exclude": [
+    "ATM",
+    "atm",
+    "자동화",
+    "365",
+    "무인",
+    "STM",
+    "현금지급기",
+    "디지털라운지",
+    "디지털 라운지",
+    "투자자문",
+    "선물",
+    "연구소",
+    "아카데미",
+    "학원",
+    "보험대리점",
+    "하나로마트",
+    "하나로클럽",
+    "바다마트",
+    "생명",
+    "손해보험",
+    "주유소",
+    "목우촌",
+    "캐피탈",
+    "공판장",
+    "한우",
+    "정육",
+    "중앙회 연수원",
+    "증권금융",
+    "방송",
+    "증권거래소",
+    "예탁결제"
+  ],
+  "composite": [
+    "복합점포",
+    "복합 점포",
+    "금융센터 복합",
+    "BWMC"
+  ],
+  "compositeBrands": [
+    {
+      "brand": "신한투자증권",
+      "match": [
+        "신한PWM",
+        "신한 PWM",
+        "신한프리미어"
+      ]
+    },
+    {
+      "brand": "KB증권",
+      "match": [
+        "KB골드앤와이즈",
+        "골드앤와이즈",
+        "GOLD&WISE"
+      ]
+    },
+    {
+      "brand": "NH투자증권",
+      "match": [
+        "NH농협 복합점포",
+        "NH금융플러스"
+      ]
+    }
+  ],
+  "securitiesFallback": true,
+  "rules": [
+    {
+      "kind": "savings",
+      "brand": "저축은행",
+      "match": [
+        "저축은행",
+        "상호저축"
+      ]
+    },
+    {
+      "kind": "coop",
+      "brand": "새마을금고",
+      "match": [
+        "새마을금고",
+        "MG새마을"
+      ]
+    },
+    {
+      "kind": "coop",
+      "brand": "신협",
+      "match": [
+        "신협",
+        "신용협동조합"
+      ]
+    },
+    {
+      "kind": "bank",
+      "brand": "농협은행",
+      "match": [
+        "NH농협은행",
+        "농협은행"
+      ]
+    },
+    {
+      "kind": "coop",
+      "brand": "축협",
+      "match": [
+        "축협",
+        "축산업협동조합"
+      ]
+    },
+    {
+      "kind": "coop",
+      "brand": "지역농협",
+      "match": [
+        "농협",
+        "농업협동조합"
+      ]
+    },
+    {
+      "kind": "bank",
+      "brand": "수협은행",
+      "match": [
+        "Sh수협은행",
+        "수협은행"
+      ]
+    },
+    {
+      "kind": "coop",
+      "brand": "지역수협",
+      "match": [
+        "수협",
+        "수산업협동조합"
+      ]
+    },
+    {
+      "kind": "coop",
+      "brand": "산림조합",
+      "match": [
+        "산림조합"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "미래에셋증권",
+      "match": [
+        "미래에셋증권",
+        "미래에셋대우",
+        "대우증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "NH투자증권",
+      "match": [
+        "NH투자증권",
+        "엔에이치투자증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "우리투자증권",
+      "match": [
+        "우리투자증권",
+        "우리종합금융"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "삼성증권",
+      "match": [
+        "삼성증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "한국투자증권",
+      "match": [
+        "한국투자증권",
+        "한국투자"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "KB증권",
+      "match": [
+        "KB증권",
+        "KB투자증권",
+        "현대증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "신한투자증권",
+      "match": [
+        "신한투자증권",
+        "신한금융투자",
+        "굿모닝신한증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "하나증권",
+      "match": [
+        "하나증권",
+        "하나금융투자",
+        "하나대투증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "키움증권",
+      "match": [
+        "키움증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "대신증권",
+      "match": [
+        "대신증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "메리츠증권",
+      "match": [
+        "메리츠증권",
+        "메리츠종금증권",
+        "메리츠종합금융증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "유안타증권",
+      "match": [
+        "유안타증권",
+        "동양증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "한화투자증권",
+      "match": [
+        "한화투자증권",
+        "한화증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "교보증권",
+      "match": [
+        "교보증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "유진투자증권",
+      "match": [
+        "유진투자증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "iM증권",
+      "match": [
+        "iM증권",
+        "아이엠증권",
+        "하이투자증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "DB증권",
+      "match": [
+        "DB증권",
+        "DB금융투자",
+        "동부증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "SK증권",
+      "match": [
+        "SK증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "현대차증권",
+      "match": [
+        "현대차증권",
+        "HMC투자증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "IBK투자증권",
+      "match": [
+        "IBK투자증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "신영증권",
+      "match": [
+        "신영증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "부국증권",
+      "match": [
+        "부국증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "LS증권",
+      "match": [
+        "LS증권",
+        "이베스트투자증권",
+        "이트레이드증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "다올투자증권",
+      "match": [
+        "다올투자증권",
+        "KTB투자증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "상상인증권",
+      "match": [
+        "상상인증권",
+        "골든브릿지투자증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "한양증권",
+      "match": [
+        "한양증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "케이프투자증권",
+      "match": [
+        "케이프투자증권",
+        "LIG투자증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "BNK투자증권",
+      "match": [
+        "BNK투자증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "흥국증권",
+      "match": [
+        "흥국증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "리딩투자증권",
+      "match": [
+        "리딩투자증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "코리아에셋투자증권",
+      "match": [
+        "코리아에셋투자증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "KR투자증권",
+      "match": [
+        "KR투자증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "DS투자증권",
+      "match": [
+        "DS투자증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "넥스트증권",
+      "match": [
+        "넥스트증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "토스증권",
+      "match": [
+        "토스증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "카카오페이증권",
+      "match": [
+        "카카오페이증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "골드만삭스증권",
+      "match": [
+        "골드만삭스"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "모간스탠리증권",
+      "match": [
+        "모간스탠리",
+        "모건스탠리"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "JP모간증권",
+      "match": [
+        "JP모간",
+        "제이피모간"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "씨티그룹글로벌마켓증권",
+      "match": [
+        "씨티그룹글로벌마켓"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "UBS증권",
+      "match": [
+        "UBS증권",
+        "유비에스증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "맥쿼리증권",
+      "match": [
+        "맥쿼리증권"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "노무라증권",
+      "match": [
+        "노무라"
+      ]
+    },
+    {
+      "kind": "securities",
+      "brand": "CLSA증권",
+      "match": [
+        "CLSA",
+        "씨엘에스에이"
+      ]
+    },
+    {
+      "kind": "bank",
+      "brand": "국민은행",
+      "match": [
+        "KB국민은행",
+        "국민은행"
+      ]
+    },
+    {
+      "kind": "bank",
+      "brand": "신한은행",
+      "match": [
+        "신한은행"
+      ]
+    },
+    {
+      "kind": "bank",
+      "brand": "우리은행",
+      "match": [
+        "우리은행"
+      ]
+    },
+    {
+      "kind": "bank",
+      "brand": "하나은행",
+      "match": [
+        "하나은행",
+        "KEB하나은행",
+        "외환은행"
+      ]
+    },
+    {
+      "kind": "bank",
+      "brand": "제일은행",
+      "match": [
+        "SC제일은행",
+        "제일은행"
+      ]
+    },
+    {
+      "kind": "bank",
+      "brand": "씨티은행",
+      "match": [
+        "한국씨티은행",
+        "씨티은행"
+      ]
+    },
+    {
+      "kind": "bank",
+      "brand": "기업은행",
+      "match": [
+        "IBK기업은행",
+        "기업은행"
+      ]
+    },
+    {
+      "kind": "bank",
+      "brand": "산업은행",
+      "match": [
+        "KDB산업은행",
+        "한국산업은행",
+        "산업은행"
+      ]
+    },
+    {
+      "kind": "bank",
+      "brand": "수출입은행",
+      "match": [
+        "한국수출입은행",
+        "수출입은행"
+      ]
+    },
+    {
+      "kind": "bank",
+      "brand": "부산은행",
+      "match": [
+        "BNK부산은행",
+        "부산은행"
+      ]
+    },
+    {
+      "kind": "bank",
+      "brand": "경남은행",
+      "match": [
+        "BNK경남은행",
+        "경남은행"
+      ]
+    },
+    {
+      "kind": "bank",
+      "brand": "iM뱅크",
+      "match": [
+        "iM뱅크",
+        "아이엠뱅크",
+        "대구은행",
+        "DGB대구은행"
+      ]
+    },
+    {
+      "kind": "bank",
+      "brand": "광주은행",
+      "match": [
+        "광주은행"
+      ]
+    },
+    {
+      "kind": "bank",
+      "brand": "전북은행",
+      "match": [
+        "전북은행"
+      ]
+    },
+    {
+      "kind": "bank",
+      "brand": "제주은행",
+      "match": [
+        "제주은행"
+      ]
+    }
+  ],
+  "keywords": [
+    "증권",
+    "투자증권",
+    "금융투자",
+    "WM",
+    "PB",
+    "저축은행",
+    "새마을금고",
+    "신협",
+    "농협",
+    "수협",
+    "축협"
+  ]
+}

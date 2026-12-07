@@ -36,14 +36,18 @@ export function EvidenceBadge({ basis, stale = false }: { basis: RentBasis; stal
 export function KindDot({ kind }: { kind: Kind }) {
   return <span aria-hidden="true" className={`o-dot ${kind}`} />;
 }
-/** 범례 (기획서 8-4). 기본은 건물 종류 4가지, 금융 지점 레이어를 켜면 증권사, 은행, 지하철역 */
-export function TypeLegend({ finance = false }: { finance?: boolean }) {
+/** 범례 (기획서 8-4). 기본은 건물 종류 4가지. 금융 지점 레이어를 켜면 은행, 증권사, 저축은행, 상호금융(누르면 켜고 끄기, 13-5)과 지하철역 */
+export function TypeLegend({ finance = false, hidden = [], onToggle }: { finance?: boolean; hidden?: string[]; onToggle?: (k: string) => void }) {
   if (finance) {
+    const F = UI.area.finance;
     return (
-      <div className="o-legend">
-        <span><span aria-hidden="true" className="o-dot securities" />{UI.area.finance.securities}</span>
-        <span><span aria-hidden="true" className="o-dot bank" />{UI.area.finance.bank}</span>
-        <span><span aria-hidden="true" className="o-dot station" />{UI.area.finance.legendStation}</span>
+      <div className="o-legend" role="group" aria-label={F.layerKinds}>
+        {(['bank', 'securities', 'savings', 'coop'] as const).map((k) => (
+          <button key={k} type="button" aria-pressed={!hidden.includes(k)} onClick={() => onToggle?.(k)}>
+            <span aria-hidden="true" className={`o-dot ${k}`} />{F.kinds[k]}
+          </button>
+        ))}
+        <span><span aria-hidden="true" className="o-dot station" />{F.legendStation}</span>
       </div>
     );
   }

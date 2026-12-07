@@ -1,91 +1,83 @@
 /* ==========================================================================
-   주변 금융 지점 정리 (기획서 12-6). 카카오 로컬 API 응답을 받아 걸러내는 순수 함수.
-     · 은행: 카테고리 그룹 BK9. ATM 만 있는 곳은 이름과 카테고리 이름으로 거른다
-     · 증권사: 키워드 "증권". 카테고리 이름에 증권이 없는 결과는 버린다
-     · 자산관리 센터: 키워드 "PB센터", "WM센터". 장소 id 로 중복을 없앤다
-     · 브랜드 이름은 장소 이름에서 뽑는다: "삼성증권 강남금융센터" → 삼성증권
+   주변 금융 지점 정리 (기획서 12-6, 13-5). 카카오 로컬 API 응답을 받아 걸러내는 순수 함수.
+     · 찾기: 카테고리 BK9 + 키워드 (증권, 투자증권, 금융투자, WM, PB, 저축은행, 새마을금고, 신협, 농협, 수협, 축협)
+     · 구분: 카카오 카테고리 이름은 '금융'인지만 보고, 은행 / 증권사 / 저축은행 / 상호금융은 이름 사전으로 정한다
+     · ATM, 자동화, 365, 무인 이 들어간 곳은 뺀다. 같은 장소 id 는 한 번만. 은행·증권 복합점포는 증권사 + '복합'
    ========================================================================== */
 
 export interface KakaoPlace {
   id: string; place_name: string; category_name: string; category_group_code?: string;
   x: string; y: string; road_address_name?: string; address_name?: string; distance?: string; place_url?: string;
 }
-export type BranchKind = 'securities' | 'bank';
+export type BranchKind = 'bank' | 'securities' | 'savings' | 'coop';
+export const BRANCH_KINDS: BranchKind[] = ['bank', 'securities', 'savings', 'coop'];
 export interface Branch {
-  id: string; name: string; brand: string; kind: BranchKind;
+  id: string; name: string; brand: string; kind: BranchKind; composite: boolean;   // composite: 은행·증권 복합점포 (증권사로 센다)
   lat: number; lng: number; address: string | null; distanceM: number; url: string | null;
 }
 export interface BranchSummary {
   branches: Branch[];
-  securities: number; banks: number;
+  counts: Record<BranchKind, number>;
+  nearest: Record<BranchKind, number | null>;
+  securities: number; banks: number;                       // 입지 결론 조건 5번은 이 둘만 본다 (13-5)
   nearestSecuritiesM: number | null; nearestBankM: number | null;
   brands: { brand: string; kind: BranchKind; count: number }[];
 }
 
-const ATM = /ATM|365\s*코너|자동화\s*(기기|코너|점)|현금\s*지급기|무인\s*점포|디지털\s*라운지|STM/i;
-const path = (c: string) => c.split('>').map((x) => x.trim()).filter(Boolean);
-
-/** 은행 지점인지. 카카오 카테고리 '금융서비스 > 은행 > {은행 이름}' 기준.
-    ATM·무인 코너, 저축은행, 새마을금고, 신협은 뺀다 (증권사·은행 지점이 모인 곳인지를 보는 조건이라 시중·지방·특수·외국 은행만 센다) */
-export function isBankBranch(p: KakaoPlace): boolean {
-  const c = path(p.category_name);
-  const i = c.indexOf('은행');
-  if (i < 0) return false;
-  const rest = c.slice(i + 1).join(' ');
-  if (/ATM|저축은행|새마을금고|신협|신용협동/.test(rest) || /저축은행|새마을금고|신협/.test(p.place_name)) return false;
-  return !ATM.test(p.place_name);
-}
-/** 증권사 지점인지. '금융서비스 > 증권 > {증권사 이름}' 이면 증권사다.
-    증권사 이름 없이 '금융서비스 > 증권' 으로만 분류된 곳에는 투자자문, 선물, 가상자산 업체가 섞여 있어서
-    장소 이름에 '증권'이 들어간 곳만 받는다 (외국계 증권사 지점이 여기에 있다) */
-export function isSecuritiesBranch(p: KakaoPlace): boolean {
-  const c = path(p.category_name);
-  const i = c.indexOf('증권');
-  if (i < 0 || ATM.test(p.place_name)) return false;
-  if (c.length > i + 1) return true;
-  return /증권/.test(p.place_name) && !/자문|연구소|선물|아카데미|학원/.test(p.place_name);
+/** 이름 사전 (app/office/_data/finance-dictionary.json). 서버가 읽어 넘겨준다 */
+export interface FinanceDictionary {
+  exclude: string[]; composite: string[];
+  compositeBrands: { brand: string; match: string[] }[];
+  rules: { kind: BranchKind; brand: string; match: string[] }[];
+  keywords: string[];
+  securitiesFallback?: boolean;   // 사전에 없는 '…증권' 은 그 낱말을 브랜드로 증권사에 넣는다
 }
 
-const ALIAS: Record<string, string> = { 'KB국민은행': '국민은행', 'NH농협은행': '농협은행', 'IBK기업은행': '기업은행', 'KDB산업은행': '산업은행', '한국산업은행': '산업은행', 'SC제일은행': '제일은행', 'Sh수협은행': '수협은행', 'BNK부산은행': '부산은행', 'BNK경남은행': '경남은행' };
-const normalizeBrand = (b: string) => ALIAS[b] ?? b;
-const GENERIC = new Set(['은행', '증권', '외국은행', '금융서비스']);
-
-/** 브랜드: 카테고리 마지막 마디가 은행·증권사 이름이면 그것, 아니면 장소 이름에서 뽑는다 */
-export function brandOf(name: string, categoryName = ''): string {
-  const leaf = path(categoryName).pop() ?? '';
-  const c = path(categoryName);
-  if (leaf && !GENERIC.has(leaf) && (c.includes('은행') || c.includes('증권'))) return normalizeBrand(leaf);
-  const first = name.trim().split(/\s+/)[0] ?? name;
-  const m = /^(.*?(?:투자증권|금융투자|증권|은행))/.exec(first);
-  return normalizeBrand(m ? m[1] : first);
+/** 장소 하나를 구분한다 (기획서 13-5). 카테고리 이름은 '금융'인지만 보고, 구분은 이름 사전으로 정한다. 맞는 게 없으면 null */
+export function classify(p: KakaoPlace, dict: FinanceDictionary): { kind: BranchKind; brand: string; composite: boolean } | null {
+  const name = p.place_name ?? '';
+  if (!/금융/.test(p.category_name ?? '')) return null;
+  if (dict.exclude.some((w) => name.includes(w))) return null;
+  const has = (ws: string[]) => ws.some((w) => name.includes(w));
+  const cb = dict.compositeBrands.find((r) => has(r.match));
+  if (cb) return { kind: 'securities', brand: cb.brand, composite: true };
+  const hit = dict.rules.find((r) => has(r.match));
+  if (!hit) {
+    const word = dict.securitiesFallback ? name.split(/\s+/).find((w) => /증권$/.test(w) && w.length > 2) : undefined;
+    return word ? { kind: 'securities', brand: word, composite: false } : null;
+  }
+  // 은행·증권 복합점포: 이름에 은행과 증권사가 같이 있거나 '복합점포' 표시가 있으면 증권사로 센다
+  if (hit.kind === 'bank' || hit.kind === 'securities') {
+    const sec = dict.rules.find((r) => r.kind === 'securities' && has(r.match));
+    const bank = dict.rules.find((r) => r.kind === 'bank' && has(r.match));
+    if (sec && (bank || has(dict.composite))) return { kind: 'securities', brand: sec.brand, composite: true };
+  }
+  return { kind: hit.kind, brand: hit.brand, composite: false };
 }
 
-/** 여러 검색 결과를 합쳐 정리한다. center 는 거리 계산 기준 */
-export function summarizeBranches(input: { banks: KakaoPlace[]; securities: KakaoPlace[]; wealth: KakaoPlace[] },
+/** 여러 검색 결과를 합쳐 정리한다. 같은 장소 id 는 한 번만. center 는 거리 계산 기준 */
+export function summarizeBranches(places: KakaoPlace[], dict: FinanceDictionary,
   center: { lat: number; lng: number }, radiusM: number): BranchSummary {
   const seen = new Set<string>();
   const out: Branch[] = [];
-  const add = (p: KakaoPlace, kind: BranchKind) => {
-    if (seen.has(p.id)) return;
+  for (const p of places) {
+    if (seen.has(p.id)) continue;
     const lat = Number(p.y), lng = Number(p.x);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
     const d = distanceM(center.lat, center.lng, lat, lng);
-    if (d > radiusM) return;
+    if (d > radiusM) continue;
+    const c = classify(p, dict);
+    if (!c) continue;
     seen.add(p.id);
     out.push({
-      id: p.id, name: p.place_name, brand: brandOf(p.place_name, p.category_name), kind, lat, lng,
+      id: p.id, name: p.place_name, brand: c.brand, kind: c.kind, composite: c.composite, lat, lng,
       address: p.road_address_name || p.address_name || null, distanceM: Math.round(d), url: p.place_url || null,
     });
-  };
-  for (const p of input.securities) if (isSecuritiesBranch(p)) add(p, 'securities');
-  for (const p of input.banks) if (isBankBranch(p)) add(p, 'bank');
-  // 자산관리 센터는 은행이나 증권사 소속일 때만 넣는다
-  for (const p of input.wealth) {
-    if (isSecuritiesBranch(p)) add(p, 'securities');
-    else if (isBankBranch(p)) add(p, 'bank');
   }
   out.sort((a, b) => a.distanceM - b.distanceM);
   const of = (k: BranchKind) => out.filter((b) => b.kind === k);
+  const counts = Object.fromEntries(BRANCH_KINDS.map((k) => [k, of(k).length])) as Record<BranchKind, number>;
+  const nearest = Object.fromEntries(BRANCH_KINDS.map((k) => [k, of(k)[0]?.distanceM ?? null])) as Record<BranchKind, number | null>;
   const count = new Map<string, { brand: string; kind: BranchKind; count: number }>();
   for (const b of out) {
     const key = `${b.kind}:${b.brand}`;
@@ -93,12 +85,13 @@ export function summarizeBranches(input: { banks: KakaoPlace[]; securities: Kaka
     cur.count += 1;
     count.set(key, cur);
   }
+  const rank = (k: BranchKind) => ['securities', 'bank', 'savings', 'coop'].indexOf(k);
   return {
-    branches: out,
-    securities: of('securities').length, banks: of('bank').length,
-    nearestSecuritiesM: of('securities')[0]?.distanceM ?? null, nearestBankM: of('bank')[0]?.distanceM ?? null,
-    // 지점이 많은 브랜드부터. 같으면 증권사 먼저
-    brands: [...count.values()].sort((a, b) => b.count - a.count || (a.kind === b.kind ? 0 : a.kind === 'securities' ? -1 : 1)),
+    branches: out, counts, nearest,
+    securities: counts.securities, banks: counts.bank,
+    nearestSecuritiesM: nearest.securities, nearestBankM: nearest.bank,
+    // 지점이 많은 브랜드부터. 같으면 증권사, 은행, 저축은행, 상호금융 순
+    brands: [...count.values()].sort((a, b) => b.count - a.count || rank(a.kind) - rank(b.kind)),
   };
 }
 

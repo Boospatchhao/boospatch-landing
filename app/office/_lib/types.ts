@@ -143,13 +143,15 @@ export interface AreaBlock {
   trade: TradeBlock | null;
   living: LivingBlock | null;
   subway: { period: string | null; hourlyYm: string | null; stations: StationBlock[] };
-  finance: { available: boolean; securities: number | null; banks: number | null };
+  finance: { available: boolean; securities: number | null; banks: number | null; savings?: number | null; coops?: number | null };
 }
 export interface FinanceResponse {
   available: boolean;                  // 카카오 키가 없거나 호출이 실패하면 false
   radiusM: number; fetchedAt: string | null;
   securities: number; banks: number;
   nearestSecuritiesM: number | null; nearestBankM: number | null;
+  counts: Record<BranchKind, number>;            // 은행, 증권사, 저축은행, 상호금융 (13-5)
+  nearest: Record<BranchKind, number | null>;
   brands: { brand: string; kind: BranchKind; count: number }[];
   branches: Branch[];
 }

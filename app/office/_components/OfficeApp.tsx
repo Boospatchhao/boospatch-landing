@@ -185,11 +185,13 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
     setDisplay({ ...display, pop: !display.pop, rent: display.pop ? display.rent : false });
     if (!display.pop && !wide && buildingId == null) setSnap('collapsed');   // 모바일: 격자가 보이게 시트를 접는다
   };
+  const finOff = useMemo(() => display.finOff ?? [], [display.finOff]);
   const mapBranches = useMemo(() => {
     const out = [...(detailBranches ?? [])];
     for (const b of layerBranches) if (!out.some((x) => x.id === b.id)) out.push(b);
-    return out;
-  }, [layerBranches, detailBranches]);
+    return out.filter((b) => !finOff.includes(b.kind));   // 레이어 안 종류별 켜고 끄기 (13-5)
+  }, [layerBranches, detailBranches, finOff]);
+  const toggleFinKind = (k: string) => setDisplay({ ...display, finOff: finOff.includes(k) ? finOff.filter((x) => x !== k) : [...finOff, k] });
   const onBranches = useCallback((list: Branch[] | null) => { setDetailBranches(list); setHlBranch(null); }, []);
   const toggleFin = () => {
     if (!display.fin && level !== 'parcel') { showToast(UI.area.finance.layerNeedZoom); return; }
@@ -385,7 +387,7 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
             </div>
           </div>
           {popOn && !outside ? <div className="o-map-bl"><PopLegend /></div>
-            : level === 'parcel' && !outside && <div className="o-map-bl"><TypeLegend finance={display.fin} /></div>}
+            : level === 'parcel' && !outside && <div className="o-map-bl"><TypeLegend finance={display.fin} hidden={finOff} onToggle={toggleFinKind} /></div>}
           {timeCard && <div className="o-map-bc" style={{ marginLeft: 120 }}>{timeCard}</div>}
           {toastEl}
         </main>
@@ -456,7 +458,7 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
             <div className="o-col" style={{ position: 'absolute', left: 'var(--space-3)', right: 'var(--space-3)', bottom: sheetH + 12, zIndex: 15, gap: 'var(--space-2)', alignItems: 'center' }}>
               <PopLegend />{timeCard}
             </div>
-          ) : level === 'parcel' && !outside && <div style={{ position: 'absolute', left: 'var(--space-3)', bottom: sheetH + 12, zIndex: 15 }}><TypeLegend finance={display.fin} /></div>}
+          ) : level === 'parcel' && !outside && <div style={{ position: 'absolute', left: 'var(--space-3)', bottom: sheetH + 12, zIndex: 15 }}><TypeLegend finance={display.fin} hidden={finOff} onToggle={toggleFinKind} /></div>}
           {countPill && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: outside ? 172 : 132, zIndex: 14, pointerEvents: 'none' }}>{countPill}</div>}
         </>
       )}

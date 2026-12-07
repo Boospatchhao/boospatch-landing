@@ -5,7 +5,11 @@
    · 키가 없거나 호출이 실패하면 available:false — 화면은 '자료 없음', 조건 5번은 분모에서 빠진다
    ========================================================================== */
 import { FINANCE } from '../_lib/constants.ts';
-import { quadrantRects, roundCoord, summarizeBranches, type KakaoPlace } from '../_lib/finance.ts';
+import { quadrantRects, roundCoord, summarizeBranches, type FinanceDictionary, type KakaoPlace } from '../_lib/finance.ts';
+import dictJson from './finance-dictionary.json';
+
+/** 금융 지점 이름 사전 (13-5). 운영에서 이 JSON 만 고친다 */
+export const DICT = dictJson as unknown as FinanceDictionary;
 import type { FinanceResponse } from '../_lib/types.ts';
 
 const BASE = 'https://dapi.kakao.com/v2/local/search';
@@ -28,15 +32,36 @@ async function all(path: string, params: Record<string, string>, key: string): P
   for (let p = 1; p <= FINANCE.maxPages; p++) {
     const res = await page(path, { ...params, size: String(FINANCE.pageSize), page: String(p) }, key);
     docs.push(...res.documents);
-    if (res.meta.is_end) return { docs, capped: false };
-    if (p === FINANCE.maxPages) return { docs, capped: res.meta.total_count > FINANCE.pageSize * FINANCE.maxPages };
+    // 45건에서 잘려도 마지막 쪽은 is_end=true 로 온다. 잘렸는지는 전체 건수로 본다
+    const capped = res.meta.total_count > res.meta.pageable_count;
+    if (res.meta.is_end || p === FINANCE.maxPages) return { docs, capped };
   }
   return { docs, capped: false };
 }
 
+const ZERO = { bank: 0, securities: 0, savings: 0, coop: 0 };
+const NONE = { bank: null, securities: null, savings: null, coop: null };
 const unavailable = (radiusM: number): FinanceResponse => ({
-  available: false, radiusM, fetchedAt: null, securities: 0, banks: 0, nearestSecuritiesM: null, nearestBankM: null, brands: [], branches: [],
+  available: false, radiusM, fetchedAt: null, securities: 0, banks: 0, nearestSecuritiesM: null, nearestBankM: null,
+  counts: { ...ZERO }, nearest: { ...NONE }, brands: [], branches: [],
 });
+
+/** 한 검색 + 45건에서 잘렸으면 네 구역으로 나눠 다시 (12-6, 13-5: 키워드마다). 구역도 잘리면 또 나눈다 (최대 3번) */
+async function search(path: string, params: Record<string, string>, c: { lat: number; lng: number }, radiusM: number, key: string): Promise<KakaoPlace[]> {
+  const around = { x: String(c.lng), y: String(c.lat), radius: String(radiusM), sort: 'distance' };
+  const first = await all(path, { ...around, ...params }, key);
+  if (!first.capped) return first.docs;
+  const inRect = async (rect: string, depth: number): Promise<KakaoPlace[]> => {
+    const r = await all(path, { ...params, rect }, key);
+    if (!r.capped || depth >= 3) return r.docs;
+    const [x1, y1, x2, y2] = rect.split(',').map(Number);
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2, f = (v: number) => v.toFixed(6);
+    const subs = [[x1, y1, mx, my], [mx, y1, x2, my], [x1, my, mx, y2], [mx, my, x2, y2]].map((q) => q.map(f).join(','));
+    return [...r.docs, ...(await Promise.all(subs.map((q) => inRect(q, depth + 1)))).flat()];
+  };
+  const parts = await Promise.all(quadrantRects(c.lat, c.lng, radiusM).map((rect) => inRect(rect, 1)));
+  return [...first.docs, ...parts.flat()];
+}
 
 export async function financeBranches(lat: number, lng: number, radiusM: number = FINANCE.radiusM): Promise<FinanceResponse> {
   const key = process.env.KAKAO_REST_API_KEY;
@@ -45,22 +70,12 @@ export async function financeBranches(lat: number, lng: number, radiusM: number 
   const ck = `${c.lat.toFixed(5)},${c.lng.toFixed(5)},${radiusM}`;
   const hit = cache.get(ck);
   if (hit && Date.now() - hit.at < FINANCE.cacheMs) return hit.value;
-
-  const around = { x: String(c.lng), y: String(c.lat), radius: String(radiusM), sort: 'distance' };
   try {
-    const keyword = (q: string) => all('keyword.json', { ...around, query: q }, key).then((r) => r.docs);
-    const [bank, securities, pb, wm] = await Promise.all([
-      all('category.json', { ...around, category_group_code: 'BK9' }, key),
-      keyword('증권'), keyword('PB센터'), keyword('WM센터'),
+    const found = await Promise.all([
+      search('category.json', { category_group_code: 'BK9' }, c, radiusM, key),
+      ...DICT.keywords.map((q) => search('keyword.json', { query: q }, c, radiusM, key)),
     ]);
-    let banks = bank.docs;
-    if (bank.capped) {
-      // 은행이 45건을 넘는 지역: 네 구역으로 나눠 다시 찾는다
-      const parts = await Promise.all(quadrantRects(c.lat, c.lng, radiusM).map((rect) =>
-        all('category.json', { category_group_code: 'BK9', rect }, key).then((r) => r.docs)));
-      banks = parts.flat();
-    }
-    const s = summarizeBranches({ banks, securities, wealth: [...pb, ...wm] }, c, radiusM);
+    const s = summarizeBranches(found.flat(), DICT, c, radiusM);
     const value: FinanceResponse = { available: true, radiusM, fetchedAt: new Date().toISOString(), ...s };
     cache.set(ck, { at: Date.now(), value });
     if (cache.size > 500) cache.delete(cache.keys().next().value as string);
@@ -90,6 +105,10 @@ function fixture(c: { lat: number; lng: number }, radiusM: number): FinanceRespo
     at('s1', '삼성증권 [가짜]금융센터', `${SEC} > 삼성증권`, 90, -80), at('s2', '미래에셋증권 [가짜]WM', `${SEC} > 미래에셋증권`, -210, 150),
     at('s3', 'KB증권 [가짜]지점', `${SEC} > KB증권`, 300, 330), at('x1', '증권가 [가짜]식당', '음식점 > 한식', 50, 50),
   ];
-  const s = summarizeBranches({ banks, securities, wealth: [securities[1]] }, c, radiusM);
+  const extra = [
+    at('v1', 'OK저축은행 [가짜]지점', '금융,보험 > 금융서비스 > 저축은행', -330, 60), at('c1', '강남새마을금고 [가짜]본점', '금융,보험 > 금융서비스 > 새마을금고', 180, -300),
+    at('c2', '서울농협 [가짜]지점', `${BANK} > 농협`, -120, 260), at('c3', '하나로마트 [가짜]점', '가정,생활 > 슈퍼마켓', 10, 10),
+  ];
+  const s = summarizeBranches([...banks, ...securities, ...extra], DICT, c, radiusM);
   return { available: true, radiusM, fetchedAt: new Date().toISOString(), ...s };
 }

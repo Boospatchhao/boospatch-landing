@@ -252,7 +252,7 @@ function stationBlocks(db: Db, link: any): StationBlock[] {
   });
 }
 
-export function queryArea(db: Db, buildingId: number, finance: { available: boolean; securities: number | null; banks: number | null }): AreaBlock | null {
+export function queryArea(db: Db, buildingId: number, finance: AreaBlock['finance']): AreaBlock | null {
   if (!db.prepare('SELECT 1 FROM building WHERE id=?').get(buildingId)) return null;
   const ready = hasTable(db, 'building_area_link');
   const link = ready ? db.prepare('SELECT * FROM building_area_link WHERE building_id=?').get(buildingId) : null;
