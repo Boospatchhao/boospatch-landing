@@ -2,6 +2,7 @@ import { getUserDb } from '@/app/office/_data/db';
 import { queryDetail } from '@/app/office/_data/queries';
 import { surveyRequestCount } from '@/app/office/_data/submissions';
 import { primaryPhotos } from '@/app/office/_data/photos';
+import { userSurveySource } from '@/app/office/_data/rentAdmin';
 import { bad, ok, openDb } from '../../_util';
 
 export const runtime = 'nodejs';
@@ -13,7 +14,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (fail) return fail;
   const { id } = await params;
   if (!/^\d+$/.test(id)) return bad('id');
-  const detail = queryDetail(db, Number(id));
+  // 현장조사 원본은 관리자 화면이 쓰는 office_user.db. 화면 확인용 픽스처 DB(OFFICE_DB_FILE)는 픽스처 안의 조사를 그대로 쓴다
+  const detail = queryDetail(db, Number(id), process.env.OFFICE_DB_FILE ? {} : { userSurveys: userSurveySource(getUserDb()) });
   if (!detail) return bad('not_found', 404);
   detail.surveyRequested = surveyRequestCount(getUserDb(), detail.dongCode);
   // 관리자가 올린 대표 사진 (13-2): 상세 16:9, 반 높이 시트는 정사각 썸네일

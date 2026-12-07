@@ -221,7 +221,10 @@ const dealRow = (d: any, landArea: number | null): DealRow => ({
 });
 
 /** GET /buildings/{id} */
-export function queryDetail(db: Db, id: number, opts: { today?: Date; surveyRequested?: number } = {}): BuildingDetail | null {
+export function queryDetail(
+  db: Db, id: number,
+  opts: { today?: Date; surveyRequested?: number; userSurveys?: { of: (id: number) => any[]; near: (box: Bounds) => any[] } } = {},
+): BuildingDetail | null {
   const today = opts.today ?? new Date();
   const b = db.prepare('SELECT * FROM building WHERE id=?').get(id);
   if (!b) return null;
@@ -233,11 +236,14 @@ export function queryDetail(db: Db, id: number, opts: { today?: Date; surveyRequ
   const survey = (r: any): SurveyRow => ({
     buildingId: r.building_id, band: r.floor_band, rentPpy: r.rent_ppy, basis: r.basis, surveyDate: r.survey_date, method: r.method,
   });
-  const own: SurveyRow[] = db.prepare('SELECT * FROM rent_survey WHERE building_id=?').all(id).map(survey);
+  // 현장조사: 관리자 화면에서 넣은 조사(office_user.db, opts.userSurveys)가 원본이에요.
+  // office.db 의 rent_survey 는 매일 수집(build_stats)이 통계용으로 복사해 둔 것이라, 원본을 받으면 그쪽만 써요 (중복 방지)
   const box = boxAround(b.lat, b.lng, RENT.nearbyRadiusM), bw = inBounds(box);
-  const nearby: SurveyRow[] = db.prepare(
+  const us = opts.userSurveys;
+  const own: SurveyRow[] = (us ? us.of(id) : db.prepare('SELECT * FROM rent_survey WHERE building_id=?').all(id)).map(survey);
+  const nearby: SurveyRow[] = (us ? us.near(box).filter((r: any) => r.building_id !== id) : db.prepare(
     `SELECT s.*, b.lat, b.lng FROM rent_survey s JOIN building b ON b.id=s.building_id ${RTREE} WHERE ${bw.sql} AND s.building_id<>?`,
-  ).all(...bw.params, id).filter((r: any) => haversineM(b.lat, b.lng, r.lat, r.lng) <= RENT.nearbyRadiusM).map(survey);
+  ).all(...bw.params, id)).filter((r: any) => haversineM(b.lat, b.lng, r.lat, r.lng) <= RENT.nearbyRadiusM).map(survey);
   const area = db.prepare('SELECT vacancy, base_date FROM area_stat WHERE code=?').get(b.dong_code);
   const rent = buildRentBlock({
     buildingId: id, floors, floorsUp: b.floors_up, floorsDown: b.floors_down, own, nearby, vacancy: area?.vacancy ?? null, today,

@@ -545,6 +545,13 @@
 .o-admin-photos li.primary { border-color: var(--primary); }
 .o-admin-photos img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius-md); }
 @media (max-width: 640px) { .o-admin-form { grid-template-columns: 1fr; } }
+.o-admin-rows { list-style: none; padding: 0; margin: var(--space-3) 0 0; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.o-admin-rows > li { padding: var(--space-3); }
+.o-admin-rows > li + li { border-top: 1px solid var(--border); }
+.o-admin-rows p { margin: 2px 0 0; }
+.office-root.o-admin p { word-break: keep-all; overflow-wrap: break-word; }
+.o-admin .o-seg { height: auto; }
+.o-admin .o-seg button { min-height: 36px; white-space: nowrap; }
 .o-admin-form label.o-row { flex-direction: row; align-items: center; font-weight: 400; font-size: var(--text-sm); }
 
 /* ── 유동인구 상권 영역 (캔버스 C-21) ── */

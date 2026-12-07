@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { PHOTO_DDL } from './photos';
+import { RENT_SURVEY_DDL } from './rentAdmin';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const require = createRequire(import.meta.url);
@@ -61,5 +62,6 @@ export function getUserDb(): any {
   _user.pragma('journal_mode = WAL');
   _user.exec(USER_DDL);
   _user.exec(PHOTO_DDL);   // 건물 사진 (13-2)
+  _user.exec(RENT_SURVEY_DDL);   // 현장조사·검수한 제보 (다음 작업 [5])
   return _user;
 }

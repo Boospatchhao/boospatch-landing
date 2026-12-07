@@ -18,8 +18,10 @@
 """
 from __future__ import annotations
 
+import sqlite3
 import statistics
 import sys
+from pathlib import Path
 from datetime import date
 
 import json
@@ -78,6 +80,26 @@ def median_int(xs: list[float]) -> int | None:
     return int(round(statistics.median(xs))) if xs else None
 
 
+def sync_user_surveys(con) -> int:
+    """office_user.db rent_survey → office.db rent_survey (같은 id). 사용자 DB 가 없으면 건드리지 않는다"""
+    user = Path(__file__).resolve().parents[2] / "data" / "office" / "office_user.db"
+    if not user.exists():
+        return 0
+    u = sqlite3.connect(f"file:{user}?mode=ro", uri=True)
+    try:
+        rows = u.execute("""SELECT id, building_id, floor_band, area, deposit, rent, fee, rent_ppy, basis, survey_date, method, contract_ym
+                            FROM rent_survey""").fetchall()
+    except sqlite3.OperationalError:   # 아직 관리자 화면을 한 번도 열지 않아 표가 없다
+        return 0
+    finally:
+        u.close()
+    con.execute("DELETE FROM rent_survey")
+    con.executemany("""INSERT INTO rent_survey(id, building_id, floor_band, area, deposit, rent, fee, rent_ppy, basis, survey_date, method, contract_ym)
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""", rows)
+    log(f"현장조사 {len(rows)}건을 통계용으로 복사")
+    return len(rows)
+
+
 def main() -> None:
     con, raw = office_db(), raw_db()
     today = date.today()
@@ -115,6 +137,8 @@ def main() -> None:
     con.execute("INSERT INTO area_stat(code,level,name,gu_code,land_ppy,deal_n,base_date) VALUES('11','seoul','서울','11',?,?,?)",
                 (median_int(all_ppy) if len(all_ppy) >= MIN_AREA_SAMPLE else None, len(all_ppy), base))
 
+    # 현장조사 원본은 관리자 화면이 쓰는 office_user.db 의 rent_survey 다. 통계용으로 office.db 에 통째로 복사한다
+    sync_user_surveys(con)
     # 임대 조사 집계 (현장조사가 들어오면 채워진다. 없으면 NULL — 0 이 아니다)
     for r in con.execute("""SELECT b.dong_code code, COUNT(DISTINCT s.building_id) n FROM rent_survey s
                             JOIN building b ON b.id=s.building_id
