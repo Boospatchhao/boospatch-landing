@@ -30,12 +30,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
 import sys
 from collections import Counter
 from datetime import date
 
-from ._common import (HUB, SEOUL_GU, VWORLD, VWORLD_REFERER, QuotaExceeded, cached, env_key, log, num,
+from ._common import (DATA, HUB, SEOUL_GU, VWORLD, VWORLD_REFERER, QuotaExceeded, cached, env_key, log, num,
                       office_db, portal_key, raw_db, set_meta)
+from . import _bldrgst as br
 from ._geo import dongs_of_gu, geom_area_m2, outer_ring, ring_centroid, round_ring, vworld_data
 from ._rules import bonbun_digits_ok, classify, far_limit, mask_prefix, norm_zoning, road_class
 
@@ -47,6 +49,7 @@ LAND_AREA_MIN_WIN = 10.0 # 토지: 면적 창의 최소 폭(㎡)
 LAND_EXTRA_CHECK = 72    # 토지: 후보가 하나만 남으면 면적이 가까운 순으로 여기까지 더 확인해 같은 조건의 필지가 없는지 본다
 PRICE_RATIO = (0.6, 8.0) # 토지: 거래 ㎡당 가격 ÷ 공시지가 가 이 범위 밖이면 다른 필지
 MAX_CONFIRM = 8          # 한 거래에서 대장으로 확인해 볼 후보 수
+ZONE_CHECK_MAX = 10      # 일반건물: 후보가 이 수 이하로 여럿이면 용도지역(토지특성)으로 좁힌다
 
 
 # ── 원본 조회 (전부 raw.db 캐시) ───────────────────────────────────────
@@ -69,7 +72,15 @@ def parcels(raw, dong10: str, prefix: str) -> tuple[list[dict], str]:
 
 
 def hub_items(raw, op: str, pnu: str) -> tuple[list[dict] | None, str]:
-    """건축물대장. 실패는 None + 사유, 정말 없으면 []"""
+    """건축물대장. 실패는 None + 사유, 정말 없으면 [].
+    로컬 표(서울시 대장 전체, ingest_bldrgst_seoul.py)가 있으면 API 를 부르지 않는다"""
+    if br.available():
+        if op == "getBrTitleInfo":
+            return br.titles_of_pnu(pnu), ""
+        if op == "getBrFlrOulnInfo":
+            rows = br.floors_of_pnu(pnu)
+            if rows is not None:
+                return rows, ""
     key = portal_key("BLDRGST_API_KEY")
     items: list[dict] = []
     page = 1
@@ -107,6 +118,8 @@ def land_char(raw, pnu: str) -> tuple[dict | None, str]:
 
 def dong_titles(raw, dong10: str) -> tuple[list[dict] | None, str]:
     """동 전체 표제부 (100건씩 끝까지, raw.db 캐시). 실패는 None + 사유"""
+    if br.available():
+        return list(br.titles_of_dong(dong10)), ""
     key = portal_key("BLDRGST_API_KEY")
     items: list[dict] = []
     page = 1
@@ -138,7 +151,7 @@ def titles_by_pnu(raw, dong10: str) -> dict[str, list[dict]] | None:
         return None
     out: dict[str, list[dict]] = {}
     for r in rows:
-        if "집합" in str(r.get("regstrKindCdNm") or ""):
+        if "집합" in str(r.get("regstrKindCdNm") or "") or r.get("regstrGbCdNm") == "집합":
             continue
         bun, ji = str(r.get("bun") or "").zfill(4), str(r.get("ji") or "").zfill(4)
         if not bun.strip("0"):
@@ -193,6 +206,20 @@ def find_by_titles(raw, deal, dong10: str, stats: Counter) -> tuple[str | None, 
     if len(cands) > 1:
         same = [(p, ts) for p, ts in cands if purpose_ok(deal["use_name"], ts)]
         cands = same or cands
+    if 1 < len(cands) <= ZONE_CHECK_MAX and norm_zoning(deal["land_use"]):
+        # 신고 용도지역과 토지특성 용도지역이 같은 필지만 남긴다 (실거래 원본에 도로조건 항목은 없다)
+        zone = norm_zoning(deal["land_use"])
+        kept = []
+        for p, ts in cands:
+            lc, err = land_char(raw, p)
+            if err:
+                stats["landchar_fail"] += 1
+                return None, "error:landchar", []
+            if lc and norm_zoning(lc.get("prposArea1Nm")) == zone:
+                kept.append((p, ts))
+        if kept:
+            stats["zone_narrowed"] += len(kept) < len(cands)
+            cands = kept
     if not cands:
         return None, "no_candidate", []
     if len(cands) > 1:
@@ -402,19 +429,23 @@ def con_parcel(con, pnu: str) -> dict | None:
 
 
 def run_gu(con, raw, gu: str, limit: int | None, retry: bool, since: int | None = None,
-           src: str | None = None, redo: bool = False) -> dict:
+           src: str | None = None, redo: bool = False, pending: bool = False) -> dict:
     dongs = {d["name"]: d for d in dongs_of_gu(raw, gu)}
     stats: Counter = Counter()
     for name, d in dongs.items():
         con.execute("UPDATE deal SET dong_code=? WHERE gu_code=? AND dong_name=?", (d["code"], gu, name))
     where = ("gu_code=? AND is_share=0 AND "
              "((src='nrg' AND bld_type='일반') OR (src='land' AND use_name='대'))")
-    if not redo:   # redo: 이미 맞춘 거래도 지금 규칙으로 다시 본다 (규칙을 좁혔을 때). 못 고르면 건물 연결을 푼다
+    # 기본: 아직 안 본 거래만. pending: 오류 거래 + 재매칭 대기(rematch=1, 규칙을 바꿨을 때 --queue 로 넣는다)
+    # retry: 못 맞춘 거래 전부. redo: 이미 맞춘 거래도 지금 규칙으로 다시 본다. 못 고르면 건물 연결을 푼다
+    if pending:     # 매일 수집의 '오류 거래 재시도 + 대기 중인 재매칭' 단계
+        where += " AND ((building_id IS NULL AND match_note LIKE 'error:%') OR rematch=1)"
+    elif retry and not redo:
         where += " AND building_id IS NULL"
+    elif not redo:
+        where += " AND building_id IS NULL AND match_note IS NULL"
     if src:
         where += f" AND src='{'land' if src == 'land' else 'nrg'}'"
-    if not retry:
-        where += " AND (match_note IS NULL OR match_note LIKE 'error:%')"
     if since:
         where += f" AND deal_ym>={int(since)}"
     deals = con.execute(f"SELECT * FROM deal WHERE {where} ORDER BY deal_date DESC", (gu,)).fetchall()
@@ -441,13 +472,42 @@ def run_gu(con, raw, gu: str, limit: int | None, retry: bool, since: int | None 
             if p and bid is None:
                 note = "error:building"
             con.execute("UPDATE deal SET match_cands=? WHERE id=?", (json.dumps(cands) if cands else None, deal["id"]))
-        con.execute("UPDATE deal SET building_id=?, match_note=? WHERE id=?", (bid, note, deal["id"]))
+        # 오류로 끝나면 재매칭 대기를 그대로 둔다 (다음 실행에서 다시)
+        con.execute("UPDATE deal SET building_id=?, match_note=?, rematch=? WHERE id=?",
+                    (bid, note, 1 if deal["rematch"] and note.startswith("error") else 0, deal["id"]))
         stats[f"{deal['src']}_{note.split(':')[0]}"] += 1
         con.commit()   # 거래마다 커밋 — 여러 구를 동시에 돌려도 서로 오래 잠그지 않는다
         if i % 25 == 0:
             log(f"  {SEOUL_GU[gu]} {i}/{len(deals)} {dict(stats)}")
     con.commit()
     return dict(stats)
+
+
+def prune_orphans(con) -> int:
+    """다시 매칭에서 연결이 풀려 거래가 하나도 없는 건물을 지운다.
+    사진·임대료 제보·현장조사가 붙은 건물은 남긴다 (사람이 넣은 자료)"""
+    keep: set[int] = set()
+    user = DATA / "office_user.db"
+    if user.exists():
+        u = sqlite3.connect(user, timeout=60)
+        tables = {r[0] for r in u.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        for t in ("building_photo", "rent_report", "rent_survey"):
+            if t in tables:
+                keep |= {r[0] for r in u.execute(f"SELECT DISTINCT building_id FROM {t}") if r[0] is not None}
+        u.close()
+    keep |= {r[0] for r in con.execute("SELECT DISTINCT building_id FROM rent_survey")}
+    ids = [r[0] for r in con.execute(
+        "SELECT id FROM building b WHERE NOT EXISTS (SELECT 1 FROM deal d WHERE d.building_id=b.id)") if r[0] not in keep]
+    for bid in ids:
+        for t, col in (("building_floor", "building_id"), ("building_estimate", "building_id"), ("building_tenant", "building_id"),
+                       ("building_area_link", "building_id"), ("building_trade", "building_id"), ("building_rtree", "id"),
+                       ("building", "id")):
+            try:
+                con.execute(f"DELETE FROM {t} WHERE {col}=?", (bid,))
+            except sqlite3.OperationalError:   # 그 표가 없거나 열 이름이 다르면 넘어간다
+                pass
+    con.commit()
+    return len(ids)
 
 
 def main() -> None:
@@ -459,20 +519,35 @@ def main() -> None:
     ap.add_argument("--since", type=int, help="이 연월(YYYYMM) 이후 거래만")
     ap.add_argument("--src", choices=["nrg", "land"], help="한 종류만")
     ap.add_argument("--redo", action="store_true", help="이미 맞춘 거래도 지금 규칙으로 다시 본다 (--retry 와 같이)")
+    ap.add_argument("--pending", action="store_true", help="오류 거래와 재매칭 대기만 본다")
+    ap.add_argument("--queue",choices=["nrg", "land", "all"],
+                    help="이미 맞춘 거래를 재매칭 대기에 넣기만 한다 (규칙을 바꿨을 때). 매일 수집이 한도 안에서 조금씩 처리한다")
     a = ap.parse_args()
+    raw, con = raw_db(), office_db()
+    cols = [r[1] for r in con.execute("PRAGMA table_info(deal)")]
+    if "match_cands" not in cols:
+        con.execute("ALTER TABLE deal ADD COLUMN match_cands TEXT")   # 매칭 불확실일 때 후보 필지들
+    if "rematch" not in cols:
+        con.execute("ALTER TABLE deal ADD COLUMN rematch INTEGER NOT NULL DEFAULT 0")   # 1 = 재매칭 대기
+    if a.queue:
+        src = "" if a.queue == "all" else f" AND src='{a.queue}'"
+        n = con.execute(f"UPDATE deal SET rematch=1 WHERE building_id IS NOT NULL{src}").rowcount
+        con.commit()
+        log(f"재매칭 대기에 {n:,}건 넣었어요")
+        return
     gus = list(SEOUL_GU) if a.all else a.gu
     if not gus:
         raise SystemExit("--gu 11680 또는 --all")
-    raw, con = raw_db(), office_db()
-    if "match_cands" not in [r[1] for r in con.execute("PRAGMA table_info(deal)")]:
-        con.execute("ALTER TABLE deal ADD COLUMN match_cands TEXT")   # 매칭 불확실일 때 후보 필지들
     try:
         for gu in gus:
-            st = run_gu(con, raw, gu, a.limit, a.retry or a.redo, a.since, a.src, a.redo)
+            st = run_gu(con, raw, gu, a.limit, a.retry or a.redo, a.since, a.src, a.redo, a.pending)
             log(f"{SEOUL_GU[gu]}: {st}")
     except QuotaExceeded as e:
         con.commit()
         log(f"중단: {e}")
+    gone = prune_orphans(con)
+    if gone:
+        log(f"거래가 없어진 건물 {gone}곳을 지웠어요")
     set_meta(con, "matched_at", date.today().isoformat())
     con.commit()
     for r in con.execute("""SELECT gu_code, src, COALESCE(match_note,'미시도') note, COUNT(*) n FROM deal

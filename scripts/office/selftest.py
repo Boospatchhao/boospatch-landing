@@ -18,7 +18,8 @@ def main() -> None:
     assert mask_prefix("1*") == ("1001", 2)
     assert mask_prefix("1***") == ("11", 4)
     assert mask_prefix("산9**") == ("209", 3)
-    assert mask_prefix("*") is None and mask_prefix("") is None and mask_prefix("12-3") is None
+    assert mask_prefix("*") == ("1000", 1) and mask_prefix("산*") == ("2000", 1)   # 본번 한 자리(1~9)
+    assert mask_prefix("") is None and mask_prefix("12-3") is None
     assert bonbun_digits_ok("0649", 3) and not bonbun_digits_ok("0064", 3)
 
     # 건물 종류 (기획서 4-2)

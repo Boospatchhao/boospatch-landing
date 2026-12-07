@@ -5,7 +5,7 @@
 
 실거래 원본은 일반건물·토지의 지번을 항상 가려서 준다. 그래서 "지번이 공개된 거래"가 없어,
 정답 필지를 아는 공공 대장 기록을 거래처럼 만들어 지번을 가린 뒤 같은 매칭을 돌린다.
-  · 일반건물: 건축물대장 표제부 (이미 받아 둔 동). 신고값 = 대지면적·연면적·사용승인 연도·주용도
+  · 일반건물: 건축물대장 표제부 (이미 받아 둔 동). 신고값 = 대지면적·연면적·사용승인 연도·주용도·용도지역(토지특성)
   · 토지(지목 대): 토지특성 (이미 받아 둔 필지). 신고값 = 면적·용도지역, 거래가 = 공시지가 × 1.2~3.5배(무작위)
   · 가리기: 본번 첫 자리만 남기고 나머지를 '*' (실거래 원본과 같은 방식)
 결과: 맞음(정답 필지) / 틀림(다른 필지) / 불확실(후보 여럿) / 못 찾음
@@ -20,7 +20,7 @@ import sys
 from collections import Counter
 
 from ._common import log, num, raw_db
-from .match_buildings import find_by_titles, find_parcel, titles_by_pnu
+from .match_buildings import find_by_titles, find_parcel, land_char, titles_by_pnu
 
 sys.stdout.reconfigure(encoding="utf-8")
 COMMERCIAL = ("근린생활", "업무", "판매", "숙박", "의료", "교육연구", "위락", "문화")
@@ -28,6 +28,8 @@ COMMERCIAL = ("근린생활", "업무", "판매", "숙박", "의료", "교육연
 
 def mask_of(pnu: str) -> str:
     bun = pnu[11:15].lstrip("0")
+    if len(bun) == 1:   # 실거래 원본은 한 자리 본번을 '*' 로 통째로 가린다
+        return ("산" if pnu[10] == "2" else "") + "*"
     return ("산" if pnu[10] == "2" else "") + bun[0] + "*" * (len(bun) - 1)
 
 
@@ -49,7 +51,11 @@ def nrg_samples(raw, n: int, rnd: random.Random) -> list[dict]:
             pool.append({"truth": pnu, "dong": d, "src": "nrg", "jibun_mask": mask_of(pnu), "land_area": num(t.get("platArea")),
                          "bld_area": num(t.get("totArea")), "build_year": int(year), "use_name": use, "land_use": None, "amount": None})
     rnd.shuffle(pool)
-    return pool[:n]
+    out = pool[:n]
+    for p in out:   # 신고 용도지역 = 정답 필지의 토지특성 용도지역 (실거래 원본에도 용도지역이 있다)
+        lc, _ = land_char(raw, p["truth"])
+        p["land_use"] = (lc.get("prposArea1Nm") or "").replace("지역", "") if lc else None
+    return out
 
 
 def land_samples(raw, n: int, rnd: random.Random) -> list[dict]:

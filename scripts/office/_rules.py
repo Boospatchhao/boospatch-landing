@@ -76,9 +76,14 @@ def mask_prefix(mask: str | None) -> tuple[str, int] | None:
     """가려진 지번 → (PNU 의 대지구분 1자리 + 본번 앞자리, 본번 자릿수).
 
     '6**' 는 본번이 600~699 라는 뜻이다. 본번은 PNU 에서 4자리로 0 을 채우므로
-    '1' + '06' 으로 시작하는 필지가 후보다. 첫 자리까지 가려진 '*' 는 풀 수 없다.
+    '1' + '06' 으로 시작하는 필지가 후보다.
+    별표 하나뿐인 '*' 는 본번이 한 자리(1~9)라는 뜻이다 — 한 자리 본번은 보여 줄 앞자리가 곧 전부라 통째로 가린다.
+    (2026-12-08 확인: 대상 거래 중 '*' 비율 4.5%, 서울 일반건축물 대장 중 본번 한 자리 비율 4.58%)
     """
-    m = MASK_RE.match((mask or "").strip())
+    s = (mask or "").strip()
+    if s in ("*", "산*"):
+        return ("2" if s.startswith("산") else "1") + "000", 1
+    m = MASK_RE.match(s)
     if not m:
         return None
     san, known, stars = m.groups()

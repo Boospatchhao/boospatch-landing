@@ -82,6 +82,38 @@ def raw_db() -> sqlite3.Connection:
 _last_call: dict[str, float] = {}
 MIN_GAP = {"bldrgst": 0.35, "rtms": 0.25, "vworld": 0.12}
 
+# 하루 한도와 쓸 몫 (2026-12-07 대표 지시: API 는 하루 한도의 70% 까지만, 나머지는 다음 날로)
+# bldrgst 1만 건은 2026-12-07 실제로 10,207건째에 막혀 확인했다. 나머지는 포털 안내값
+DAILY_LIMIT = {"bldrgst": 10_000, "rtms": 10_000, "vworld": 40_000}
+BUDGET_SHARE = 0.7
+
+
+class BudgetReached(QuotaExceeded):
+    """오늘 쓸 몫(한도의 70%)을 다 썼다. 남은 일은 다음 실행에서 이어진다"""
+
+
+def _count_call(con: sqlite3.Connection, quota: str) -> None:
+    """오늘 이 API 를 몇 번 불렀는지 raw.db 에 센다 (여러 프로세스가 같이 써도 틀어지지 않게 SQL 로 더한다).
+    몫을 넘으면 부르기 전에 멈춘다"""
+    if quota not in DAILY_LIMIT:
+        return
+    day = datetime.now().date().isoformat()
+    con.execute("CREATE TABLE IF NOT EXISTS call_count(day TEXT, api TEXT, n INTEGER, PRIMARY KEY(day, api))")
+    row = con.execute("SELECT n FROM call_count WHERE day=? AND api=?", (day, quota)).fetchone()
+    budget = int(DAILY_LIMIT[quota] * BUDGET_SHARE)
+    if row and row[0] >= budget:
+        raise BudgetReached(f"{quota} 오늘 쓸 몫 {budget:,}건(한도의 {BUDGET_SHARE:.0%})을 다 썼어요")
+    con.execute("INSERT INTO call_count VALUES(?,?,1) ON CONFLICT(day, api) DO UPDATE SET n=n+1", (day, quota))
+    con.commit()
+
+
+def calls_today(quota: str) -> int:
+    con = raw_db()
+    con.execute("CREATE TABLE IF NOT EXISTS call_count(day TEXT, api TEXT, n INTEGER, PRIMARY KEY(day, api))")
+    r = con.execute("SELECT n FROM call_count WHERE day=? AND api=?",
+                    (datetime.now().date().isoformat(), quota)).fetchone()
+    return r[0] if r else 0
+
 
 def cached(con: sqlite3.Connection, api: str, key: str, url: str, *, quota: str,
            referer: str = "", max_age_days: float | None = None, ok=None) -> tuple[str | None, str]:
@@ -96,6 +128,7 @@ def cached(con: sqlite3.Connection, api: str, key: str, url: str, *, quota: str,
         age = (datetime.now() - datetime.fromisoformat(row[1])).total_seconds() / 86400
         if age <= max_age_days:
             return row[0], ""
+    _count_call(con, quota)
     gap = MIN_GAP.get(quota, 0.2)
     wait = _last_call.get(quota, 0) + gap - time.time()
     if wait > 0:
@@ -234,4 +267,4 @@ def log(*a) -> None:
 
 __all__ = ["ROOT", "DATA", "OFFICE_DB", "RAW_DB", "M2_PER_PY", "SEOUL_GU", "RTMS_BASE", "HUB", "VWORLD",
            "VWORLD_REFERER", "env_key", "portal_key", "raw_db", "cached", "office_db", "set_meta", "num",
-           "log", "QuotaExceeded"]
+           "log", "QuotaExceeded", "BudgetReached", "calls_today", "DAILY_LIMIT", "BUDGET_SHARE"]
