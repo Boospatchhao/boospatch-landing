@@ -75,7 +75,7 @@ export async function financeBranches(lat: number, lng: number, radiusM: number 
    실제 응답과 같은 모양으로 만들어 같은 정리 과정(ATM 제외, 중복 제거, 브랜드)을 그대로 탄다 */
 function fixture(c: { lat: number; lng: number }, radiusM: number): FinanceResponse {
   const BANK = '금융,보험 > 금융서비스 > 은행';
-  const SEC = '금융,보험 > 금융서비스 > 증권사';
+  const SEC = '금융,보험 > 금융서비스 > 증권';
   const at = (id: string, name: string, cat: string, dx: number, dy: number): KakaoPlace => ({
     id: `fx-${id}`, place_name: name, category_name: cat, road_address_name: '[가짜 주소]', place_url: '',
     x: String(c.lng + dx / (111_000 * Math.cos((c.lat * Math.PI) / 180))), y: String(c.lat + dy / 111_000),

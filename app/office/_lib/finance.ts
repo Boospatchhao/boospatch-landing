@@ -22,29 +22,43 @@ export interface BranchSummary {
   brands: { brand: string; kind: BranchKind; count: number }[];
 }
 
-const ATM = /ATM|365\s*코너|자동화\s*(기기|코너)|현금\s*지급기|무인\s*점포|디지털\s*라운지|STM/i;
+const ATM = /ATM|365\s*코너|자동화\s*(기기|코너|점)|현금\s*지급기|무인\s*점포|디지털\s*라운지|STM/i;
+const path = (c: string) => c.split('>').map((x) => x.trim()).filter(Boolean);
 
-/** 은행 지점인지 (ATM, 무인 코너 제외) */
+/** 은행 지점인지. 카카오 카테고리 '금융서비스 > 은행 > {은행 이름}' 기준.
+    ATM·무인 코너, 저축은행, 새마을금고, 신협은 뺀다 (증권사·은행 지점이 모인 곳인지를 보는 조건이라 시중·지방·특수·외국 은행만 센다) */
 export function isBankBranch(p: KakaoPlace): boolean {
-  if (!p.category_name.includes('은행')) return false;
-  return !ATM.test(p.place_name) && !ATM.test(p.category_name);
+  const c = path(p.category_name);
+  const i = c.indexOf('은행');
+  if (i < 0) return false;
+  const rest = c.slice(i + 1).join(' ');
+  if (/ATM|저축은행|새마을금고|신협|신용협동/.test(rest) || /저축은행|새마을금고|신협/.test(p.place_name)) return false;
+  return !ATM.test(p.place_name);
 }
-/** 증권사 지점인지: 카테고리 이름에 증권이 있어야 한다 */
+/** 증권사 지점인지. '금융서비스 > 증권 > {증권사 이름}' 이면 증권사다.
+    증권사 이름 없이 '금융서비스 > 증권' 으로만 분류된 곳에는 투자자문, 선물, 가상자산 업체가 섞여 있어서
+    장소 이름에 '증권'이 들어간 곳만 받는다 (외국계 증권사 지점이 여기에 있다) */
 export function isSecuritiesBranch(p: KakaoPlace): boolean {
-  return p.category_name.includes('증권') && !ATM.test(p.place_name);
+  const c = path(p.category_name);
+  const i = c.indexOf('증권');
+  if (i < 0 || ATM.test(p.place_name)) return false;
+  if (c.length > i + 1) return true;
+  return /증권/.test(p.place_name) && !/자문|연구소|선물|아카데미|학원/.test(p.place_name);
 }
 
-/** 장소 이름에서 브랜드를 뽑는다 */
+const ALIAS: Record<string, string> = { 'KB국민은행': '국민은행', 'NH농협은행': '농협은행', 'IBK기업은행': '기업은행', 'KDB산업은행': '산업은행', '한국산업은행': '산업은행', 'SC제일은행': '제일은행', 'Sh수협은행': '수협은행', 'BNK부산은행': '부산은행', 'BNK경남은행': '경남은행' };
+const normalizeBrand = (b: string) => ALIAS[b] ?? b;
+const GENERIC = new Set(['은행', '증권', '외국은행', '금융서비스']);
+
+/** 브랜드: 카테고리 마지막 마디가 은행·증권사 이름이면 그것, 아니면 장소 이름에서 뽑는다 */
 export function brandOf(name: string, categoryName = ''): string {
-  // 카테고리 마지막 마디가 브랜드인 경우가 많다: '금융,보험 > 금융서비스 > 은행 > 신한은행'
-  const leaf = categoryName.split('>').map((s) => s.trim()).filter(Boolean).pop() ?? '';
-  if (/(은행|증권|금융투자|투자증권)$/.test(leaf) && !/^(은행|증권|증권사|투자증권|금융서비스)$/.test(leaf)) return normalizeBrand(leaf);
+  const leaf = path(categoryName).pop() ?? '';
+  const c = path(categoryName);
+  if (leaf && !GENERIC.has(leaf) && (c.includes('은행') || c.includes('증권'))) return normalizeBrand(leaf);
   const first = name.trim().split(/\s+/)[0] ?? name;
-  const m = /^(.*?(?:투자증권|금융투자|증권|은행|금고|수협|농협|신협|새마을금고|우체국))/.exec(first);
+  const m = /^(.*?(?:투자증권|금융투자|증권|은행))/.exec(first);
   return normalizeBrand(m ? m[1] : first);
 }
-const ALIAS: Record<string, string> = { 'KB국민은행': '국민은행', 'NH농협은행': '농협은행', 'IBK기업은행': '기업은행', 'KDB산업은행': '산업은행', 'SC제일은행': '제일은행', 'Sh수협은행': '수협은행' };
-const normalizeBrand = (b: string) => ALIAS[b] ?? b;
 
 /** 여러 검색 결과를 합쳐 정리한다. center 는 거리 계산 기준 */
 export function summarizeBranches(input: { banks: KakaoPlace[]; securities: KakaoPlace[]; wealth: KakaoPlace[] },
@@ -83,7 +97,8 @@ export function summarizeBranches(input: { banks: KakaoPlace[]; securities: Kaka
     branches: out,
     securities: of('securities').length, banks: of('bank').length,
     nearestSecuritiesM: of('securities')[0]?.distanceM ?? null, nearestBankM: of('bank')[0]?.distanceM ?? null,
-    brands: [...count.values()].sort((a, b) => (a.kind === b.kind ? b.count - a.count : a.kind === 'securities' ? -1 : 1)),
+    // 지점이 많은 브랜드부터. 같으면 증권사 먼저
+    brands: [...count.values()].sort((a, b) => b.count - a.count || (a.kind === b.kind ? 0 : a.kind === 'securities' ? -1 : 1)),
   };
 }
 
