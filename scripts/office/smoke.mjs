@@ -34,7 +34,7 @@ const query = (page) => new URL(page.url()).searchParams;
   const band = await page.locator('[data-pin] .o-pin .band').first().innerText();
   check('핀: 위 띠는 종류 약어 · 거래연월', /^(근생|업무|상주|토지) · \d{2}\.\d{2}$/.test(band), band);
   const pinLabel = await page.locator('[data-pin] .o-pin').first().locator('..').getAttribute('aria-label');
-  check('핀: 읽어 주는 이름은 지번, 종류, 거래연월, 금액', /^.+동 .+, (근린생활|업무|상가주택|토지), \d{2}년 \d{1,2}월 거래, .+(억|만|조)$/.test(pinLabel ?? ''), pinLabel ?? '');
+  check('핀: 읽어 주는 이름은 지번, 종류, 거래연월, 금액', /^.+동 .+, (근린생활|업무시설|상가주택|토지), \d{2}년 \d{1,2}월 거래, .+(억|만|조)$/.test(pinLabel ?? ''), pinLabel ?? '');
   const tip = await page.evaluate(() => {   // 꼬리 끝이 건물 중심 좌표 (마커 기준점) 에 오는지
     const b = document.querySelector('[data-pin]:not(.dot)'); const host = b?.parentElement;
     if (!b || !host) return null;
@@ -132,7 +132,7 @@ const query = (page) => new URL(page.url()).searchParams;
   await page.locator('.o-left .o-chip', { hasText: '금융 지점' }).click();
   await page.waitForTimeout(1200);
   check('금융 지점 레이어를 켜면 주소에 담긴다', query(page).get('fin') === '1');
-  check('금융 지점 레이어: 범례가 증권사·은행·지하철역으로', (await page.locator('.o-legend').innerText()).replace(/\s+/g, '') === '증권사은행지하철역');
+  check('금융 지점 레이어: 범례가 은행·증권사·저축은행·상호금융(켜고 끄기)·지하철역으로 (13-5)', (await page.locator('.o-legend').innerText()).replace(/\s+/g, '') === '은행증권사저축은행상호금융지하철역');
   await page.locator('.o-left .o-chip', { hasText: '금융 지점' }).click();
   await page.waitForTimeout(400);
 

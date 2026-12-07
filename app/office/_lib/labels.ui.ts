@@ -162,7 +162,9 @@ export const UI = {
       mixed: '일하는 사람과 사는 사람이 섞인 곳이에요',
     },
     typeNone: '입지 유형을 가릴 자료가 아직 없어요',
-    metLine: (total: number, met: number) => [`금융 지점 조건 ${total}개 중 `, `${met}개`, '에 해당해요'] as const,
+    /** 13-7: 목록의 5줄과 숫자가 맞게 전체 개수로 쓰고, 자료 없는 조건은 괄호로 */
+    metLine: (all: number, met: number, na: number) =>
+      [`금융 지점 조건 ${all}개 중 `, `${met}개`, `에 해당해요${na > 0 ? ` (자료 없는 ${na}개 제외)` : ''}`] as const,
     bonus: '증권사, 은행 지점이 자리 잡기 좋은 조건을 갖춘 곳이에요',
     noConditions: '금융 지점 조건을 가릴 자료가 아직 없어요',
     notice: '공공 통계로 계산한 참고 내용이에요. 실제 입지는 현장에서 확인해 주세요',

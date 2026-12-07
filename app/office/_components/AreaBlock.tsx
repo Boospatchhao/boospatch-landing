@@ -153,7 +153,7 @@ function evidence(c: Condition, area: Area): string {
 }
 function Conclusion({ area }: { area: Area }) {
   const c = area.conclusion;
-  const line = A.metLine(c.total, c.met);
+  const line = A.metLine(c.conditions.length, c.met, c.conditions.length - c.total);
   return (
     <div className="o-conc">
       <div className="o-xs o-b6">{A.typeLabel}</div>

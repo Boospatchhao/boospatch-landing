@@ -223,10 +223,10 @@
   font-variant-numeric: tabular-nums; color: var(--foreground); }
 .o-pin-s .tail { position: absolute; left: 50%; bottom: -4px; width: 7px; height: 7px; box-sizing: border-box; transform: translateX(-50%) rotate(45deg);
   background: var(--background); border-right: 1px solid; border-bottom: 1px solid; border-color: inherit; }
-.o-pin-s.nls { border-color: var(--emerald-300); } .o-pin-s.nls .k { background: var(--emerald-100); color: var(--emerald-900); }
-.o-pin-s.office { border-color: var(--blue-300); } .o-pin-s.office .k { background: var(--blue-100); color: var(--blue-900); }
-.o-pin-s.mixed { border-color: var(--amber-300); } .o-pin-s.mixed .k { background: var(--amber-100); color: var(--amber-900); }
-.o-pin-s.land { border-color: var(--rose-300); } .o-pin-s.land .k { background: var(--rose-100); color: var(--rose-900); }
+.o-pin-s.nls { border-color: var(--emerald-600); } .o-pin-s.nls .k { background: var(--emerald-100); color: var(--emerald-900); }
+.o-pin-s.office { border-color: var(--blue-600); } .o-pin-s.office .k { background: var(--blue-100); color: var(--blue-900); }
+.o-pin-s.mixed { border-color: var(--amber-600); } .o-pin-s.mixed .k { background: var(--amber-100); color: var(--amber-900); }
+.o-pin-s.land { border-color: var(--rose-600); } .o-pin-s.land .k { background: var(--rose-100); color: var(--rose-900); }
 /* 3단계, 묶음 핀: 지름 34 원. 누르면 두 단계 확대 */
 .o-cluster-btn { min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; display: flex; align-items: center; justify-content: center;
   transform: translate(-50%, -50%); }
