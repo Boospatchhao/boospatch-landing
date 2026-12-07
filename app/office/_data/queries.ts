@@ -71,6 +71,11 @@ export function filterWhere(f: OfficeFilter, today: Date = new Date()): { sql: s
   }
   if (f.road.length) inList('b.road_class', f.road);
   if (f.zoning.length) inList('b.zoning', ZONING_OPTIONS.filter((z) => f.zoning.includes(z.key)).map((z) => z.match));
+  if (f.period != null) {
+    const d = new Date(today.getFullYear() - f.period, today.getMonth(), today.getDate());
+    w.push('b.last_deal_date >= ?');
+    p.push(isoToday(d));
+  }
   return { sql: w.join(' AND '), params: p };
 }
 
@@ -80,7 +85,7 @@ const inBounds = (b: Bounds) => ({ sql: 'r.max_lng>=? AND r.min_lng<=? AND r.max
 /** GET /buildings/pins — 한 번에 최대 300개, 넘으면 지도 중심에서 가까운 순 */
 export function queryPins(db: Db, b: Bounds, f: OfficeFilter, withPolygon = true): PinsResponse {
   const c = centerOf(b);
-  if (!inSeoul(db, c.lat, c.lng)) return { outOfService: true, pins: [], truncated: false };
+  if (!inSeoul(db, c.lat, c.lng)) return { outOfService: true, pins: [], truncated: false, total: 0 };
   const fw = filterWhere(f), bw = inBounds(b);
   const k = Math.cos((c.lat * Math.PI) / 180) ** 2;
   const rows = db.prepare(
@@ -94,7 +99,10 @@ export function queryPins(db: Db, b: Bounds, f: OfficeFilter, withPolygon = true
     id: r.id, jibun: r.jibun, lat: r.lat, lng: r.lng, kind: r.kind, amount: r.amount, ppy: r.ppy, ym: r.ym,
     hasRent: !!r.has_rent, polygon: r.polygon ? JSON.parse(r.polygon) : null,
   }));
-  return { outOfService: false, pins, truncated };
+  const total = truncated
+    ? db.prepare(`SELECT COUNT(*) n FROM building b ${RTREE} WHERE ${bw.sql} AND ${fw.sql}`).get(...bw.params, ...fw.params).n
+    : pins.length;
+  return { outOfService: false, pins, truncated, total };
 }
 
 /** GET /buildings — 지도 범위 안 건물을 최근 거래순, 20개씩 */

@@ -5,8 +5,8 @@
    ========================================================================== */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { conclude, dayMean, dayNightRatio, topAgePair, type AreaMetrics } from '../_lib/area.ts';
-import { AREA_RULES } from '../_lib/constants.ts';
-import type { AreaBlock, LivingBlock, StationBlock, TradeBlock } from '../_lib/types.ts';
+import { AREA_RULES, SEOUL_GU } from '../_lib/constants.ts';
+import type { AreaBlock, Hours, LivingBlock, LivingCompare, PopulationGrid, StationBlock, TradeBlock } from '../_lib/types.ts';
 
 type Db = any;
 const hasTable = (db: Db, name: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
@@ -138,6 +138,98 @@ function livingBlock(db: Db, link: any): LivingBlock | null {
     weekday: wd, weekend: we, peakHour, peakPop: wd[peakHour],
     dayNight: dayNightRatio(wd), weekdayWeekend: wdDay != null && weDay ? wdDay / weDay : null,
     ages: ages ? topAgePair(ages) : null,
+    compare: scope === 'grid' ? livingCompare(db, link) : null,
+  };
+}
+
+/* ── 유동인구 비교 (기획서 12-13) ── */
+function refHours(db: Db, scope: string): { wd: Hours; we: Hours } | null {
+  const rows: any[] = db.prepare('SELECT daytype, hour, avg FROM living_ref WHERE scope=?').all(scope);
+  const out = { wd: new Array(24).fill(NaN), we: new Array(24).fill(NaN) };
+  for (const r of rows) (out as any)[r.daytype][r.hour] = Math.round(r.avg);
+  return out.wd.every(Number.isFinite) && out.we.every(Number.isFinite) ? out : null;
+}
+function refQ(db: Db, scope: string): { wd: number[][]; we: number[][] } {
+  const out = { wd: Array.from({ length: 24 }, () => [] as number[]), we: Array.from({ length: 24 }, () => [] as number[]) };
+  for (const r of db.prepare('SELECT daytype, hour, q_json FROM living_ref WHERE scope=? AND q_json IS NOT NULL').all(scope) as any[]) {
+    (out as any)[r.daytype][r.hour] = JSON.parse(r.q_json);
+  }
+  return out;
+}
+function cellHours(db: Db, cell: string): { wd: Hours; we: Hours } | null {
+  const rows: any[] = db.prepare('SELECT daytype, hour, pop9 FROM living_cell WHERE cell=?').all(cell);
+  const out = { wd: new Array(24).fill(NaN), we: new Array(24).fill(NaN) };
+  for (const r of rows) if (r.pop9 != null) (out as any)[r.daytype][r.hour] = Math.round(r.pop9);
+  return out.wd.every(Number.isFinite) && out.we.every(Number.isFinite) ? out : null;
+}
+const distM = (lat1: number, lng1: number, lat2: number, lng2: number) =>
+  Math.hypot((lat2 - lat1) * 111_000, (lng2 - lng1) * 111_000 * Math.cos((lat1 * Math.PI) / 180));
+/** 큰 상권(발달상권, 관광특구)을 먼저 고르고, 모자라면 가까운 순으로 채운다 */
+const BIG_TRADE = new Set(['발달상권', '관광특구']);
+
+function livingCompare(db: Db, link: any): LivingCompare | null {
+  if (!hasTable(db, 'living_ref') || !hasTable(db, 'living_cell')) return null;
+  const seoul = refHours(db, 'seoul9');
+  if (!seoul) return null;
+  const adong: string | null = link.adong_code ?? null;
+  const guCode = adong ? adong.slice(0, 5) : null;
+  const gu = guCode ? refHours(db, `gu9:${guCode}`) : null;
+  const dong = adong ? refHours(db, `dong9:${adong}`) : null;
+  const b = db.prepare('SELECT lat, lng, dong_name FROM building WHERE id=?').get(link.building_id);
+  const dongName = adong ? db.prepare('SELECT adong_name FROM trade_area WHERE adong_code=? AND adong_name IS NOT NULL LIMIT 1').get(adong)?.adong_name : null;
+  let nearby: LivingCompare['nearby'] = [];
+  if (b && hasTable(db, 'trade_area_cell')) {
+    const R = AREA_RULES.pop.nearbyTradeM;
+    const dLat = R / 111_000, dLng = R / (111_000 * Math.cos((b.lat * Math.PI) / 180));
+    const cand = (db.prepare(`SELECT t.code, t.name, t.kind, t.lat, t.lng, c.cell FROM trade_area t JOIN trade_area_cell c ON c.code=t.code
+        WHERE t.lat BETWEEN ? AND ? AND t.lng BETWEEN ? AND ? AND t.code IS NOT ?`).all(b.lat - dLat, b.lat + dLat, b.lng - dLng, b.lng + dLng, link.trade_code ?? null) as any[])
+      .map((t) => ({ ...t, d: distM(b.lat, b.lng, t.lat, t.lng) }))
+      .filter((t) => t.d <= R && t.cell !== link.cell)
+      .sort((x, y) => Number(BIG_TRADE.has(y.kind)) - Number(BIG_TRADE.has(x.kind)) || x.d - y.d);
+    for (const t of cand) {
+      if (nearby.length >= AREA_RULES.pop.nearbyTradeN) break;
+      const h = cellHours(db, t.cell);
+      if (h) nearby.push({ name: t.name, distM: Math.round(t.d / 10) * 10, ...h });
+    }
+    nearby = nearby.sort((x, y) => x.distM - y.distM);
+  }
+  return {
+    seoul, seoulQ: refQ(db, 'seoul9'),
+    gu: gu && guCode ? { name: SEOUL_GU.find((g) => g.code === guCode)?.name ?? '', ...gu } : null,
+    dong: dong ? { name: dongName ?? b?.dong_name ?? '', ...dong } : null,
+    nearby,
+  };
+}
+
+/** GET /areas/population-grid — 지도 범위 안 격자의 시각별 인구 (1칸), 서울 상업지 1칸 평균과 분위값 */
+export function queryPopulationGrid(db: Db, b: { swLat: number; swLng: number; neLat: number; neLng: number }, daytype: 'wd' | 'we'): PopulationGrid {
+  const empty: PopulationGrid = { daytype, period: null, seoul: [], seoulQ: [], cells: [], truncated: false };
+  if (!hasTable(db, 'grid_geo') || !hasTable(db, 'living_ref')) return empty;
+  const ref = refHours(db, 'seoul1');
+  if (!ref) return empty;
+  const max = AREA_RULES.pop.maxGridCells;
+  const geo: any[] = db.prepare('SELECT cell, poly FROM grid_geo WHERE n>=? AND s<=? AND e>=? AND w<=? LIMIT ?')
+    .all(b.swLat, b.neLat, b.swLng, b.neLng, max + 1);
+  const truncated = geo.length > max;
+  const list = geo.slice(0, max);
+  const pop = new Map<string, number[]>();
+  for (let i = 0; i < list.length; i += 500) {
+    const part = list.slice(i, i + 500);
+    const rows: any[] = db.prepare(`SELECT cell, hour, pop FROM living_cell WHERE daytype=? AND cell IN (${part.map(() => '?').join(',')})`)
+      .all(daytype, ...part.map((g) => g.cell));
+    for (const r of rows) {
+      let a = pop.get(r.cell);
+      if (!a) { a = new Array(24).fill(0); pop.set(r.cell, a); }
+      a[r.hour] = Math.round(r.pop);
+    }
+  }
+  const weeks = meta(db, 'living_ref_weeks') as string[] | null;
+  const log = weeks?.length ? db.prepare("SELECT MIN(period) a, MAX(period) b FROM area_ingest_log WHERE dataset='living_grid' AND period >= ?").get(weeks[weeks.length - 1]) : null;
+  return {
+    daytype, period: log?.a ? `${log.a}~${log.b}` : null,
+    seoul: ref[daytype], seoulQ: refQ(db, 'seoul1')[daytype],
+    cells: list.filter((g) => pop.has(g.cell)).map((g) => ({ id: g.cell, poly: JSON.parse(g.poly), pop: pop.get(g.cell)! })),
+    truncated,
   };
 }
 

@@ -14,6 +14,7 @@ import { distText, mdText, monthly, pct } from '../_lib/format';
 import { UI } from '../_lib/labels.ui';
 import { api } from '../_lib/api';
 import type { AreaBlock as Area, FinanceResponse, LivingBlock, StationBlock, TradeBlock } from '../_lib/types';
+import { dayNight as dayNightOf, diffSummary, multipleOf, timesText, topPctOf, type DayType } from '../_lib/population';
 import { ErrorLine, Skel, SourceLine, StatTriple } from './bits';
 import { Icon } from './icons';
 
@@ -47,9 +48,10 @@ interface Props {
   highlight: string | null;
   onBranches: (list: Branch[] | null) => void;     // 지도에 반경 500m 와 지점을 그린다
   onHighlight: (id: string | null) => void;
+  popTime: { dt: DayType; hour: number };
 }
 
-export default function AreaBlock({ buildingId, state, foldable, highlight, onBranches, onHighlight }: Props) {
+export default function AreaBlock({ buildingId, state, foldable, highlight, onBranches, onHighlight, popTime }: Props) {
   const { area, failed, retry } = state;
   const [fin, setFin] = useState<{ id: number; data: FinanceResponse | null }>({ id: buildingId, data: null });
   useEffect(() => {
@@ -79,7 +81,8 @@ export default function AreaBlock({ buildingId, state, foldable, highlight, onBr
           </Part>
           <Part title={A.living.title} head={area.living ? A.living.head(ymLabel(area.living.period?.split('~')[1] ?? null) ?? '') : A.none}
             foldable={foldable} lead={area.living ? A.people(area.living.peakPop) : A.none}>
-            {area.living ? <Living l={area.living} t={area.trade} /> : <p className="o-sm o-mf">{A.living.none}</p>}
+            {area.living ? (area.living.compare ? <LivingCompared key={popTime.dt} l={area.living} t={area.trade} time={popTime} /> : <Living l={area.living} t={area.trade} />)
+              : <p className="o-sm o-mf">{A.living.none}</p>}
           </Part>
           <Part title={A.subway.title} head={A.subway.head}
             foldable={foldable} lead={area.subway.stations[0]?.dailyAvg != null ? A.subway.daily(A.people(area.subway.stations[0].dailyAvg!)) : A.none}>
@@ -131,7 +134,12 @@ function evidence(c: Condition, area: Area): string {
   const t = area.trade, l = area.living, s = area.subway.stations[0];
   switch (c.key) {
     case 'workers': return t?.workers != null ? A.ev.workers(A.people(t.workers), t.workersTopPct != null ? A.top(t.workersTopPct) : null) : A.none;
-    case 'daytime': return l?.dayNight != null ? A.ev.dayNight(times(l.dayNight >= 1 ? l.dayNight : 1 / l.dayNight), l.dayNight >= 1) : A.none;
+    case 'daytime': {
+      if (l?.dayNight == null) return A.none;
+      const base = A.ev.dayNight(times(l.dayNight >= 1 ? l.dayNight : 1 / l.dayNight), l.dayNight >= 1);
+      const x14 = l.compare ? multipleOf(l.weekday[14], l.compare.seoul.wd[14]) : null;   // 12-13: 평일 14시 서울 상업지 평균 대비
+      return x14 != null ? `${base} · ${A.ev.daytimeRef(timesText(x14))}` : base;
+    }
     case 'income': return A.none;
     case 'station': return !s ? A.none : !s.within ? A.ev.noStation : A.ev.station(s.name, distText(s.distM), s.topPct != null ? A.top(s.topPct) : null);
     case 'cluster': return area.finance.available ? A.ev.cluster(area.finance.securities ?? 0, area.finance.banks ?? 0) : A.none;
@@ -262,6 +270,125 @@ function Living({ l, t }: { l: LivingBlock; t: TradeBlock | null }) {
       </p>
       <p className="o-xs o-mf" style={{ marginTop: 'var(--space-2)' }}>{L.note}</p>
       {l.scope === 'dong' && <p className="o-xs o-mf" style={{ marginTop: 'var(--space-1)' }}>{L.dongNote}</p>}
+      <SourceLine>{L.source}</SourceLine>
+    </>
+  );
+}
+
+/* ── 3. 유동인구, 서울 상업지 평균 대비 (기획서 12-13, 캔버스 C-17) ── */
+const bare = (n: number) => A.people(n).replace(/\s*명$/, '');
+function Badge({ up, children }: { up: boolean; children: ReactNode }) {
+  return <span className={`o-cmp${up ? ' up' : ''}`}><Icon name={up ? 'up' : 'down'} size={12} />{children}</span>;
+}
+function LivingCompared({ l, t, time }: { l: LivingBlock; t: TradeBlock | null; time: { dt: DayType; hour: number } }) {
+  const L = A.living;
+  const c = l.compare!;
+  const [dt, setDt] = useState<DayType>(time.dt);   // 지도에서 요일 구분을 바꾸면 key 로 새로 만든다
+  const hoursOf = (d: DayType) => (d === 'wd' ? l.weekday : l.weekend ?? l.weekday);
+  const h = time.hour;
+  const here = hoursOf(time.dt);
+  const v = here[h];
+  const seoulV = c.seoul[time.dt][h];
+  const x = multipleOf(v, seoulV);
+  const top = topPctOf(c.seoulQ[time.dt][h], v);
+  const basis = L.basis(time.dt, h), basisAt = L.basisAt(time.dt, h);
+  const lead = L.lead(basis, x != null ? timesText(x) : '-', top != null ? A.top(top) : null);
+  // 낮과 밤: 이 주변 ÷ 서울 상업지
+  const dn = l.dayNight, seoulDn = dayNightOf(c.seoul.wd);
+  const dnRatio = multipleOf(dn, seoulDn);
+  // 시간대별 차트
+  const area = hoursOf(dt), ref = c.seoul[dt];
+  const max = Math.max(1, ...area, ...ref);
+  const diff = diffSummary(area, ref);
+  const diffLine = diff ? L.diff(diff.side, L.range(diff.from, diff.to)) : null;
+  // 같은 넓이 비교 4줄
+  const rows = [
+    { name: L.rowHere, v, me: true },
+    c.dong ? { name: L.rowDong(c.dong.name), v: c.dong[time.dt][h], me: false } : null,
+    c.gu ? { name: L.rowGu(c.gu.name), v: c.gu[time.dt][h], me: false } : null,
+    { name: L.rowSeoul, v: seoulV, me: false },
+  ].filter(Boolean) as { name: string; v: number; me: boolean }[];
+  const rmax = Math.max(1, ...rows.map((r) => r.v));
+  return (
+    <>
+      <div className="o-pop-lead">
+        <p className="o-sm">{lead[0]}<B>{lead[1]}</B>{lead[2]}{lead[3] && <B>{lead[3]}</B>}{lead[4]}</p>
+        {top != null && (
+          <>
+            <div className="o-pop-bar" aria-hidden="true">
+              {[0, 1, 2, 3, 4].map((i) => <i key={i} className={`o-lv${i}`} />)}
+              <span className="me" style={{ left: `${Math.min(97, Math.max(3, 100 - top))}%` }} />
+            </div>
+            <div className="o-row o-between o-xs o-mf" style={{ marginTop: 4 }}>{L.scale.map((s) => <span key={s}>{s}</span>)}</div>
+          </>
+        )}
+      </div>
+      <StatTriple items={[
+        { label: L.popAt(basis), value: A.people(v),
+          sub: <>{x != null && <Badge up={x >= 1}>{L.badgeTimes(timesText(x))}</Badge>}<div>{L.peakSub(h, L.scopeGrid)}</div></> },
+        { label: L.dayNight, value: dn != null ? L.times(times(dn)) : null, none: A.none,
+          sub: dnRatio != null && seoulDn != null ? <><Badge up={dnRatio >= 1}>{dnRatio >= 1 ? L.badgeBigger(timesText(dnRatio)) : L.badgeTimes(timesText(dnRatio))}</Badge><div>{L.seoulDayNight(timesText(seoulDn))}</div></> : undefined },
+        { label: L.workers, value: t?.workers != null ? A.people(t.workers) : null, none: A.none,
+          sub: <>{t?.workersTopPct != null && <Badge up={t.workersTopPct <= 50}>{A.top(t.workersTopPct)}</Badge>}<div>{L.workersSub(null)}</div></> },
+      ]} />
+      <div className="o-row o-between" style={{ marginTop: 'var(--space-5)' }}>
+        <span className="o-xs o-b6 o-mf">{L.chart}</span>
+        {l.weekend && (
+          <span className="o-seg" role="group" aria-label={`${L.weekday} ${L.weekend}`}>
+            <button type="button" aria-pressed={dt === 'wd'} onClick={() => setDt('wd')}>{L.weekday}</button>
+            <button type="button" aria-pressed={dt === 'we'} onClick={() => setDt('we')}>{L.weekend}</button>
+          </span>
+        )}
+      </div>
+      <div className="o-hours2" role="img" aria-label={L.chartAria2(h, A.people(area[h]), A.people(ref[h]))}>
+        {area.map((a, i) => (
+          <span key={i} className={i === h && dt === time.dt ? 'now' : undefined}>
+            <span className="bar" style={{ height: Math.max(1, Math.round((a / max) * 110)) }} />
+            <span className="ref" style={{ bottom: Math.round((ref[i] / max) * 110) }} />
+          </span>
+        ))}
+      </div>
+      <div className="o-row o-between o-xs o-mf o-num" style={{ marginTop: 4 }}><span>0시</span><span>6시</span><span>12시</span><span>18시</span><span>24시</span></div>
+      <div className="o-row o-xs" style={{ gap: 'var(--space-4)', marginTop: 'var(--space-2)' }}>
+        <span className="o-row" style={{ gap: 6 }}><span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 2, background: 'var(--orange-300)' }} />{L.legendHere}</span>
+        <span className="o-row" style={{ gap: 6 }}><span aria-hidden="true" style={{ width: 14, borderTop: '2px dashed var(--foreground)' }} />{L.legendRef}</span>
+      </div>
+      {diffLine && <p className="o-sm" style={{ marginTop: 'var(--space-3)' }}>{diffLine[0]}<B>{diffLine[1]}</B>{diffLine[2]}</p>}
+
+      <div className="o-xs o-b6 o-mf" style={{ marginTop: 'var(--space-6)' }}>{L.sameArea(basisAt)}</div>
+      <div className="o-col" style={{ gap: 4, marginTop: 'var(--space-2)' }}>
+        {rows.map((r) => (
+          <div key={r.name} className={`o-cmpbar${r.me ? ' me' : ''}`}>
+            <span className={`nm o-sm${r.me ? ' o-b7' : ''}`}>{r.name}</span>
+            <span className="tr" aria-hidden="true"><span style={{ width: `${Math.round((r.v / rmax) * 100)}%` }} /></span>
+            <span className={`v o-sm${r.me ? ' o-b7' : ''}`}>{bare(r.v)}</span>
+            <span className="x o-xs o-mf">{!r.me && r.v > 0 ? `${timesText(v / r.v)}배` : ''}</span>
+          </div>
+        ))}
+      </div>
+      <p className="o-xs o-mf" style={{ marginTop: 'var(--space-2)' }}>{L.sameNote}</p>
+
+      {c.nearby.length > 0 && (
+        <div style={{ marginTop: 'var(--space-6)' }}>
+          <table className="o-table">
+            <thead><tr>
+              <th scope="col" className="l" style={{ width: '46%' }}>{L.colNearby}</th>
+              <th scope="col" style={{ width: '27%' }}>{L.popAt(basis)}</th>
+              <th scope="col" style={{ width: '27%' }}>{L.colRatio}</th>
+            </tr></thead>
+            <tbody>
+              <tr className="own"><td className="l"><B>{L.nearHere}</B></td><td><B>{bare(v)}</B></td><td><B>{x != null ? `${timesText(x)}배` : A.none}</B></td></tr>
+              {c.nearby.map((n) => {
+                const nv = n[time.dt][h];
+                const nx = multipleOf(nv, seoulV);
+                return <tr key={n.name}><td className="l">{L.tradeName(n.name, distText(n.distM))}</td><td>{bare(nv)}</td><td>{nx != null ? `${timesText(nx)}배` : A.none}</td></tr>;
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="o-xs o-mf" style={{ marginTop: 'var(--space-3)' }}>{L.refNote}</p>
+      <p className="o-xs o-mf" style={{ marginTop: 'var(--space-2)' }}>{L.note}</p>
       <SourceLine>{L.source}</SourceLine>
     </>
   );

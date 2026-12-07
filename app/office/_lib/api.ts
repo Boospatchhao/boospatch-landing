@@ -3,7 +3,7 @@
 import { MAP, type StationMarker } from './constants.ts';
 import { serializeFilter, type OfficeFilter } from './filters.ts';
 import { deviceId } from '@/app/redev/_lib/device';
-import type { AreaBlock, AreaItem, AreaSummary, BuildingDetail, FinanceResponse, ListResponse, PinsResponse, SearchItem } from './types.ts';
+import type { AreaBlock, AreaItem, AreaSummary, BuildingDetail, FinanceResponse, ListResponse, PinsResponse, PopulationGrid, SearchItem } from './types.ts';
 
 export interface Bbox { swLat: number; swLng: number; neLat: number; neLng: number }
 /** 범위를 조금 거칠게 맞춰 같은 화면의 재조회가 캐시에 걸리게 한다 */
@@ -44,6 +44,8 @@ export const api = {
   finance: (id: number, s?: AbortSignal) => get<FinanceResponse>(`/api/office/buildings/${id}/finance-branches`, s),
   financeAt: (lat: number, lng: number, s?: AbortSignal) =>
     get<FinanceResponse & { outOfService?: boolean }>(`/api/office/finance-branches?lat=${lat.toFixed(4)}&lng=${lng.toFixed(4)}`, s),
+  population: (b: Bbox, daytype: 'wd' | 'we', s?: AbortSignal) =>
+    get<PopulationGrid>(`/api/office/areas/population-grid?bbox=${bboxParam(b)}&daytype=${daytype}`, s),
   stations: (b: Bbox, s?: AbortSignal) => get<{ stations: StationMarker[] }>(`/api/office/stations?bbox=${bboxParam(b)}`, s),
   search: (q: string, s?: AbortSignal) => get<{ items: SearchItem[]; partial?: boolean }>(`/api/office/search?q=${encodeURIComponent(q)}`, s),
 

@@ -18,6 +18,10 @@ const PATHS: Record<string, ReactNode> = {
   check: <path d="M20 6 9 17l-5-5" />,
   landmark: <><path d="M10 18v-7" /><path d="M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z" /><path d="M14 18v-7" /><path d="M18 18v-7" /><path d="M3 22h18" /><path d="M6 18v-7" /></>,
   chevron: <path d="m6 9 6 6 6-6" />,
+  play: <path d="M6 3.5v17a1 1 0 0 0 1.5.86l14-8.5a1 1 0 0 0 0-1.72l-14-8.5A1 1 0 0 0 6 3.5z" />,
+  pause: <><rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" /></>,
+  up: <><path d="m5 12 7-7 7 7" /><path d="M12 19V5" /></>,
+  down: <><path d="M12 5v14" /><path d="m19 12-7 7-7-7" /></>,
   external: <><path d="M15 3h6v6" /><path d="M10 14 21 3" /><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /></>,
 };
 export type IconName = keyof typeof PATHS;

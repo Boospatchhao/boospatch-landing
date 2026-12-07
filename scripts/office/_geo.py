@@ -76,7 +76,7 @@ def round_ring(ring: list[list[float]]) -> list[list[float]]:
 
 
 def vworld_data(raw, layer: str, attr_filter: str, *, geometry: bool, cache_key: str,
-                max_age_days: float | None = None) -> tuple[list[dict], str]:
+                max_age_days: float | None = None, geom_filter: str | None = None) -> tuple[list[dict], str]:
     """VWorld 데이터 API 를 끝 페이지까지 읽는다. (features, 실패사유)"""
     key = env_key("VWORLD_API_KEY")
     feats: list[dict] = []
@@ -84,7 +84,9 @@ def vworld_data(raw, layer: str, attr_filter: str, *, geometry: bool, cache_key:
     while True:
         url = (f"{VWORLD}/req/data?service=data&request=GetFeature&data={layer}&format=json&size=1000"
                f"&page={page}&geometry={'true' if geometry else 'false'}"
-               f"&attrFilter={urllib.parse.quote(attr_filter)}&domain=localhost&key={key}")
+               f"&attrFilter={urllib.parse.quote(attr_filter)}"
+               + (f"&geomFilter={urllib.parse.quote(geom_filter)}" if geom_filter else "")
+               + f"&domain=localhost&key={key}")
         body, err = cached(raw, f"vworld_{layer}", f"{cache_key}:{page}", url, quota="vworld",
                            referer=VWORLD_REFERER, max_age_days=max_age_days,
                            ok=lambda b: '"status" : "OK"' in b or '"status" : "NOT_FOUND"' in b)

@@ -34,7 +34,7 @@ export const SEOUL_CENTER = { lat: 37.5665, lng: 126.978, zoom: 11 } as const;
 
 export const MAP = {
   idleDebounceMs: 300,   // 이동이 멈추고 300ms 뒤 조회
-  maxPins: 300,          // 화면의 핀 상한
+  maxPins: 800,          // 화면의 핀 상한 (모든 건물을 핀이나 묶음 핀으로 보여준다, 기획서 8-4)
   listPage: 20,
   cacheSize: 40,         // 같은 범위 응답 캐시 개수
 } as const;
@@ -54,6 +54,8 @@ export const FILTER_RANGE = {
   land: { min: 0, max: 500, step: 10 },   // 평
 } as const;
 export const AGE_OPTIONS = [10, 20, 30] as const;
+/** 거래 시기: 가장 최근 실거래가 N년 이내 (기획서 3-3, 지도 위 빠른 필터) */
+export const PERIOD_OPTIONS = [1, 3, 5] as const;
 export const ZONING_OPTIONS = [
   { key: 'gc', label: '일반상업', match: '일반상업지역' },
   { key: 'nc', label: '근린상업', match: '근린상업지역' },
@@ -106,6 +108,14 @@ export const AREA_RULES = {
   dayHours: [9, 10, 11, 12, 13, 14, 15, 16, 17, 18],
   nightHours: [19, 20, 21, 22, 23, 0, 1, 2, 3, 4, 5, 6, 7, 8],
   livingWeeks: 4,             // 생활인구는 최근 4주 (12-4 '최근 1개월')
+  /** 유동인구 비교 (12-13): 서울 상업지 평균의 몇 배. 기본 기준 시각은 평일 14시 */
+  pop: {
+    daytype: 'wd' as const, hour: 14,
+    levels: [0.5, 1, 2, 4],          // 5단계 경계 (배)
+    nearbyTradeM: 1000, nearbyTradeN: 3,
+    maxGridCells: 3000,              // 지도 한 번에 내려주는 격자 상한
+    playMs: 1000,                    // 재생: 1초에 1시간
+  },
   minStoresForSales: 3,        // 점포 수가 3개 미만인 업종은 점포당 매출을 보여주지 않는다
   mixTop: 5,
 } as const;

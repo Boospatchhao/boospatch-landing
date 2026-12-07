@@ -33,6 +33,7 @@ interface Props {
   highlightBranch: string | null;
   onBranches: (list: Branch[] | null) => void;
   onHighlightBranch: (id: string | null) => void;
+  popTime: { dt: 'wd' | 'we'; hour: number };   // 유동인구 비교 기준 시각 (지도 레이어에서 바꾼 시각을 따라간다)
 }
 
 export default function BuildingDetail(p: Props) {
@@ -91,7 +92,7 @@ function Loaded(p: Props & { d: Detail }) {
       <YieldCalculator key={`yield-${d.id}`} d={d} resultFirst={variant === 'full'} />
       <hr className="o-hr" />
       <AreaBlock buildingId={d.id} state={area} foldable={variant === 'full'} highlight={p.highlightBranch}
-        onBranches={p.onBranches} onHighlight={p.onHighlightBranch} />
+        onBranches={p.onBranches} onHighlight={p.onHighlightBranch} popTime={p.popTime} />
       <hr className="o-hr" />
       <DealsSection d={d} onPickComp={p.onPickComp} />
       <hr className="o-hr" />

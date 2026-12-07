@@ -241,6 +241,62 @@
    "h": 1340,
    "title": "건물 핀 시안 12종 (모바일 크기)",
    "page": "mobile"
+  },
+  "D-C16-population-map.dc.html": {
+   "x": 0,
+   "y": 5800,
+   "w": 1440,
+   "h": 900,
+   "title": "C-16 유동인구 지도 레이어",
+   "page": "desktop"
+  },
+  "D-C17-population-block.dc.html": {
+   "x": 1520,
+   "y": 5800,
+   "w": 420,
+   "h": 1240,
+   "title": "C-17 유동인구 블록 · 평균 대비",
+   "page": "desktop"
+  },
+  "D-C18-all-pins.dc.html": {
+   "x": 2020,
+   "y": 5800,
+   "w": 1440,
+   "h": 900,
+   "title": "C-18 모든 건물 핀 · 빠른 필터",
+   "page": "desktop"
+  },
+  "D-C19-pin-steps.dc.html": {
+   "x": 3540,
+   "y": 5800,
+   "w": 500,
+   "h": 300,
+   "title": "C-19 핀 3단계",
+   "page": "desktop"
+  },
+  "M-C16-population-map.dc.html": {
+   "x": 2820,
+   "y": 1928,
+   "w": 390,
+   "h": 844,
+   "title": "C-16 유동인구 지도 레이어",
+   "page": "mobile"
+  },
+  "M-C17-population-block.dc.html": {
+   "x": 3290,
+   "y": 1928,
+   "w": 390,
+   "h": 1320,
+   "title": "C-17 유동인구 블록 · 평균 대비",
+   "page": "mobile"
+  },
+  "M-C18-all-pins.dc.html": {
+   "x": 3760,
+   "y": 1928,
+   "w": 390,
+   "h": 844,
+   "title": "C-18 모든 건물 핀 · 빠른 필터",
+   "page": "mobile"
   }
  },
  "createdOnFiles": {
@@ -330,7 +386,14 @@
   "M-C13-area-map.dc.html",
   "M-C14-area-long.dc.html",
   "D-C15-pin-proposal.dc.html",
-  "M-C15-pin-variants.dc.html"
+  "M-C15-pin-variants.dc.html",
+  "D-C16-population-map.dc.html",
+  "D-C17-population-block.dc.html",
+  "D-C18-all-pins.dc.html",
+  "D-C19-pin-steps.dc.html",
+  "M-C16-population-map.dc.html",
+  "M-C17-population-block.dc.html",
+  "M-C18-all-pins.dc.html"
  ],
  "pages": [
   {

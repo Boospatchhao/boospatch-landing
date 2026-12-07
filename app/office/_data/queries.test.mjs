@@ -85,7 +85,7 @@ test('핀: 실거래가 있는 4종만, 종류와 최근 실거래가 내려온�
   assert.equal(p.polygon.length, 5);
 });
 test('서울 밖 범위는 빈 목록과 outOfService: true', () => {
-  assert.deepEqual(queryPins(db, BUSAN, DEFAULT_FILTER), { outOfService: true, pins: [], truncated: false });
+  assert.deepEqual(queryPins(db, BUSAN, DEFAULT_FILTER), { outOfService: true, pins: [], truncated: false, total: 0 });
   assert.deepEqual(queryList(db, BUSAN, DEFAULT_FILTER, null), { outOfService: true, rows: [], nextCursor: null });
   assert.deepEqual(queryAreas(db, 'dong', BUSAN), { outOfService: true, areas: [] });
   assert.equal(querySummary(db, 35.15, 129.05, 'parcel', today).outOfService, true);
@@ -115,6 +115,12 @@ test('필터: 유형, 매매가, 대지면적, 준공연도, 도로, 용도지�
   assert.equal(queryCount(db, f({ gu: ['11650'] })), 0);
   assert.match(filterWhere(f({ age: 10 }), today).params.at(-1), /^2016-12-04$/);
   assert.equal(queryPins(db, GANGNAM, f({ age: 10 })).pins.length, 1);
+  // 거래 시기 (기획서 3-3): 가장 최근 실거래가 N년 이내
+  assert.match(filterWhere(f({ period: 3 }), today).params.at(-1), /^2023-12-04$/);
+  assert.ok(filterWhere(f({ period: 1 }), today).sql.includes('b.last_deal_date >= ?'));
+  // 지금 지도에 N개 건물: 잘리지 않았으면 핀 수와 같다
+  const all = queryPins(db, GANGNAM, DEFAULT_FILTER);
+  assert.equal(all.total, all.pins.length);
 });
 test('말풍선: 구는 25개 전부(좌표 있는 것), 동은 범위 안. 임대 조사가 없으면 null', () => {
   const gu = queryAreas(db, 'gu', null).areas;

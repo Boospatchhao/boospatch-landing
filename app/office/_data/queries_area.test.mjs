@@ -127,3 +127,34 @@ test('자료가 없는 건물: 영역은 null, 숫자를 지어내지 않는다'
   assert.equal(none.trade, null); assert.deepEqual(none.subway.stations, []); assert.equal(none.conclusion.total, 0);
   assert.equal(queryArea(db, 999, NOFIN), null);
 });
+
+test('유동인구 지도 격자: 범위 안 격자의 시각별 인구와 서울 상업지 1칸 평균 (기획서 12-13)', async () => {
+  const { queryPopulationGrid } = await import('./queries_area.ts');
+  const g = new Database(':memory:');
+  g.exec(`
+    CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+    CREATE TABLE area_ingest_log(dataset TEXT, period TEXT, rows INTEGER, source_total INTEGER, fetched_at TEXT);
+    CREATE TABLE grid_geo(cell TEXT PRIMARY KEY, s REAL, w REAL, n REAL, e REAL, poly TEXT);
+    CREATE TABLE living_cell(cell TEXT, daytype TEXT, hour INTEGER, pop REAL, pop9 REAL);
+    CREATE TABLE living_ref(scope TEXT, daytype TEXT, hour INTEGER, avg REAL, n INTEGER, q_json TEXT);
+  `);
+  // 격자가 아직 없으면 빈 결과
+  assert.deepEqual(queryPopulationGrid(g, { swLat: 37.49, swLng: 127.02, neLat: 37.51, neLng: 127.05 }, 'wd').cells, []);
+  const poly = JSON.stringify([[127.03, 37.5], [127.033, 37.5], [127.033, 37.502], [127.03, 37.502]]);
+  g.prepare('INSERT INTO grid_geo VALUES(?,?,?,?,?,?)').run('A', 37.5, 127.03, 37.502, 127.033, poly);
+  g.prepare('INSERT INTO grid_geo VALUES(?,?,?,?,?,?)').run('FAR', 37.6, 127.1, 37.602, 127.103, poly);
+  g.prepare('INSERT INTO grid_geo VALUES(?,?,?,?,?,?)').run('EMPTY', 37.5, 127.035, 37.502, 127.038, poly);
+  for (let h = 0; h < 24; h++) {
+    g.prepare('INSERT INTO living_cell VALUES(?,?,?,?,?)').run('A', 'wd', h, 1000 + h, 9000);
+    g.prepare('INSERT INTO living_cell VALUES(?,?,?,?,?)').run('FAR', 'wd', h, 5, 50);
+    for (const dt of ['wd', 'we']) g.prepare('INSERT INTO living_ref VALUES(?,?,?,?,?,?)').run('seoul1', dt, h, 400, 10, JSON.stringify([0, 100, 1000]));
+  }
+  g.prepare("INSERT INTO meta VALUES('living_ref_weeks', '[\"20261130\",\"20261109\"]')").run();
+  g.prepare("INSERT INTO area_ingest_log VALUES('living_grid','20261110',1,1,''), ('living_grid','20261203',1,1,'')").run();
+  const r = queryPopulationGrid(g, { swLat: 37.49, swLng: 127.02, neLat: 37.51, neLng: 127.05 }, 'wd');
+  assert.deepEqual(r.cells.map((c) => c.id), ['A']);           // 범위 밖, 자료 없는 격자는 빠진다
+  assert.equal(r.cells[0].pop[14], 1014);
+  assert.equal(r.seoul[14], 400);
+  assert.deepEqual(r.seoulQ[14], [0, 100, 1000]);
+  assert.equal(r.period, '20261110~20261203');
+});

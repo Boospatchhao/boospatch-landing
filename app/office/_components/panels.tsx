@@ -1,7 +1,7 @@
 'use client';
 /* 왼쪽 패널 조각 (기획서 3-2, 3-3) — 검색, 이 지역 요약, 실거래 건물 목록, 필터 */
 import { useEffect, useId, useRef, useState } from 'react';
-import { AGE_OPTIONS, FILTER_RANGE, KINDS, SEOUL_GU, ZONING_OPTIONS, type Kind, type Level } from '../_lib/constants';
+import { AGE_OPTIONS, PERIOD_OPTIONS, FILTER_RANGE, KINDS, SEOUL_GU, ZONING_OPTIONS, type Kind, type Level } from '../_lib/constants';
 import { DEFAULT_FILTER, cloneFilter, rangeLabel, type OfficeFilter, type RoadClass } from '../_lib/filters';
 import { mdText, pct, ppy, pyText, rentPpy, won, ymText } from '../_lib/format';
 import { KIND_LABEL, UI } from '../_lib/labels.ui';
@@ -214,6 +214,12 @@ export function FilterSheet({ value, onChange, onClose }: { value: OfficeFilter;
         <Group title={F.zoning}>
           <div className="o-chips">
             {ZONING_OPTIONS.map((z) => <Chip key={z.key} on={value.zoning.includes(z.key)} onClick={() => set({ zoning: toggle(value.zoning, z.key) })}>{z.label}</Chip>)}
+          </div>
+        </Group>
+        <Group title={F.period}>
+          <div className="o-chips">
+            {PERIOD_OPTIONS.map((n) => <Chip key={n} on={value.period === n} onClick={() => set({ period: n })}>{F.periodWithin(n)}</Chip>)}
+            <Chip on={value.period == null} onClick={() => set({ period: null })}>{F.periodAll}</Chip>
           </div>
         </Group>
       </div>

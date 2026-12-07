@@ -147,6 +147,10 @@ def main() -> None:
     n = con.execute("SELECT target, metric, COUNT(*) FROM area_percentile GROUP BY 1,2").fetchall()
     log("백분위:", ", ".join(f"{r[0]}.{r[1]} {r[2]:,}" for r in n), "· 격자 생활인구 수집 일수", grid_days)
 
+    # ── 4. 유동인구 비교 기준 (12-13): 서울 상업지 평균, 구·동 평균, 지도 격자 ──
+    from . import build_living
+    build_living.main()
+
 
 if __name__ == "__main__":
     main()

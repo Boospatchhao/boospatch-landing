@@ -7,7 +7,7 @@
    ========================================================================== */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Logo from '@/components/Logo';
-import { FINANCE, HOME, ZOOM, levelOf, type Level, type StationMarker } from '../_lib/constants';
+import { AREA_RULES, FINANCE, HOME, ZOOM, levelOf, type Level, type StationMarker } from '../_lib/constants';
 import {
   buildingIdOf, buildingPath, filterCount, parseDisplay, parseFilter, parseView, serializeDisplay, serializeFilter, serializeView,
   type DisplayOpts, type OfficeFilter,
@@ -16,7 +16,9 @@ import { api, clearApiCache, type Bbox } from '../_lib/api';
 import { useFavorites, useLocation, useWide } from '../_lib/hooks';
 import { UI } from '../_lib/labels.ui';
 import type { Branch } from '../_lib/finance';
-import type { AreaItem, AreaSummary as Summary, BuildingDetail as Detail, ListRow, Pin, SearchItem } from '../_lib/types';
+import type { AreaItem, AreaSummary as Summary, BuildingDetail as Detail, ListRow, Pin, PopulationGrid, SearchItem } from '../_lib/types';
+import type { DayType } from '../_lib/population';
+import { CellSheet, CountPill, PopLegend, PopTimeCard, QuickFilter } from './mapbits';
 import { Chip, TypeLegend } from './bits';
 import BuildingDetail, { HeadActions, RentReportSheet } from './BuildingDetail';
 import { Icon } from './icons';
@@ -42,6 +44,13 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
   const [ms, setMs] = useState<MapState | null>(null);
   const [areas, setAreas] = useState<AreaItem[]>([]);
   const [pins, setPins] = useState<Pin[]>([]);
+  const [pinsTotal, setPinsTotal] = useState<number | null>(null);
+  // 유동인구 레이어 (기획서 12-13): 요일 구분과 시각은 건물 상세 유동인구 블록도 따라간다
+  const [popDt, setPopDt] = useState<DayType>(AREA_RULES.pop.daytype);
+  const [popHour, setPopHour] = useState<number>(AREA_RULES.pop.hour);
+  const [playing, setPlaying] = useState(false);
+  const [popGrid, setPopGrid] = useState<PopulationGrid | null>(null);
+  const [popCell, setPopCell] = useState<string | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [summaryFailed, setSummaryFailed] = useState(false);
   const [list, setList] = useState<ListState>(EMPTY_LIST);
@@ -54,7 +63,7 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
   const [cadastral, setCadastral] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
-  const [snap, setSnap] = useState<Snap>('half');
+  const [snap, setSnap] = useState<Snap>(() => (display.pop ? 'collapsed' : 'half'));   // 유동인구로 들어오면 격자가 보이게 접어 둔다
   const [mFull, setMFull] = useState(false);          // 모바일: 건물 상세 전체 화면
   const [dragH, setDragH] = useState<number | null>(null);
   const [layerBranches, setLayerBranches] = useState<Branch[]>([]);     // 금융 지점 레이어 (지도 중심 기준)
@@ -124,9 +133,9 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
 
   // ── 핀 ──
   useEffect(() => {
-    if (!ms || ms.level !== 'parcel' || !display.deals) { setPins([]); return; }
+    if (!ms || ms.level !== 'parcel' || !display.deals) { setPins([]); setPinsTotal(null); return; }
     const ac = new AbortController();
-    api.pins(ms.bbox, filter, ac.signal).then((r) => setPins(r.pins)).catch(() => {});
+    api.pins(ms.bbox, filter, ac.signal).then((r) => { setPins(r.pins); setPinsTotal(r.outOfService ? null : r.total); }).catch(() => {});
     return () => ac.abort();
   }, [ms, filter, display.deals, retry]);
 
@@ -139,13 +148,42 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
       .catch(() => {});
     return () => ac.abort();
   }, [ms, display.fin, showToast]);
-  // 지하철역 마커: 금융 지점 레이어를 켰을 때 (기획서 8-4 범례)
+  // 지하철역 마커: 금융 지점 레이어(필지 단계) 또는 유동인구 레이어(동·필지 단계)를 켰을 때 (기획서 8-4, 12-13)
+  const popOn = display.pop && level !== 'gu';
   useEffect(() => {
-    if (!ms || ms.level !== 'parcel' || !display.fin) { setStations([]); return; }
+    if (!ms || !((display.fin && ms.level === 'parcel') || (display.pop && ms.level !== 'gu'))) { setStations([]); return; }
     const ac = new AbortController();
     api.stations(ms.bbox, ac.signal).then((r) => setStations(r.stations)).catch(() => {});
     return () => ac.abort();
-  }, [ms, display.fin]);
+  }, [ms, display.fin, display.pop]);
+
+  // ── 유동인구 격자: 24시간 치를 한 번에 받는다 (재생할 때 다시 부르지 않는다) ──
+  useEffect(() => {
+    if (!ms || !display.pop || ms.level === 'gu') { setPopGrid(null); return; }
+    const ac = new AbortController();
+    api.population(ms.bbox, popDt, ac.signal).then(setPopGrid).catch(() => {});
+    return () => ac.abort();
+  }, [ms, display.pop, popDt]);
+  useEffect(() => { if (!display.pop) { setPopCell(null); setPlaying(false); } }, [display.pop]);
+  // 재생: 1초에 1시간씩, 한 바퀴 돌고 멈춘다
+  const playLeft = useRef(0);
+  useEffect(() => {
+    if (!playing) return;
+    playLeft.current = 24;
+    const t = setInterval(() => {
+      playLeft.current -= 1;
+      setPopHour((h) => (h + 1) % 24);
+      if (playLeft.current <= 0) setPlaying(false);
+    }, AREA_RULES.pop.playMs);
+    return () => clearInterval(t);
+  }, [playing]);
+  const popMap = useMemo(() => (popOn ? { grid: popGrid, hour: popHour, cell: popCell, card: wide } : null), [popOn, popGrid, popHour, popCell, wide]);
+  const togglePop = () => {
+    if (!display.pop && level === 'gu') { showToast(UI.layer.popNeedZoom); return; }
+    // 켜면 임대 조사 칩은 꺼진다 (지도가 복잡해져서)
+    setDisplay({ ...display, pop: !display.pop, rent: display.pop ? display.rent : false });
+    if (!display.pop && !wide && buildingId == null) setSnap('collapsed');   // 모바일: 격자가 보이게 시트를 접는다
+  };
   const mapBranches = useMemo(() => {
     const out = [...(detailBranches ?? [])];
     for (const b of layerBranches) if (!out.some((x) => x.id === b.id)) out.push(b);
@@ -237,7 +275,8 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
   const layerChips = (
     <>
       <Chip on={display.deals} onClick={() => setDisplay({ ...display, deals: !display.deals })}>{UI.layer.deals}</Chip>
-      <Chip on={display.rent} onClick={() => setDisplay({ ...display, rent: !display.rent })}>{UI.layer.rent}</Chip>
+      <Chip on={display.rent} onClick={() => setDisplay({ ...display, rent: !display.rent, pop: display.rent ? display.pop : false })}>{UI.layer.rent}</Chip>
+      <Chip on={display.pop} onClick={togglePop}>{UI.layer.pop}</Chip>
       <Chip on={display.fin} onClick={toggleFin}>{UI.area.layer}</Chip>
     </>
   );
@@ -284,13 +323,21 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
       onState={onMapState} onPickArea={onPickArea} onPickPin={openBuilding}
       onUserMove={() => { setLayerMenu(false); if (!wide && buildingId == null) setSnap('collapsed'); }}
       branches={mapBranches} highlightBranch={hlBranch} onPickBranch={(id) => setHlBranch((cur) => (cur === id ? null : id))}
-      radiusAt={detail && detailBranches ? { lat: detail.lat, lng: detail.lng, meters: FINANCE.radiusM } : null} />
+      radiusAt={detail && detailBranches ? { lat: detail.lat, lng: detail.lng, meters: FINANCE.radiusM } : null}
+      pop={popMap} onPickCell={(id) => { setPopCell(id); if (id && !wide) setSnap('collapsed'); }} />
   );
+  const quick = level === 'parcel' && display.deals && !outside ? <QuickFilter value={filter} onChange={setFilter} onToast={showToast} /> : null;
+  const countPill = level === 'parcel' && display.deals && !display.pop && !outside && pinsTotal != null ? <CountPill total={pinsTotal} filter={filter} /> : null;
+  const timeCard = popOn && !outside ? (
+    <PopTimeCard dt={popDt} hour={popHour} playing={playing} onDt={(d) => { setPopDt(d); }} onHour={(h) => { setPlaying(false); setPopHour(h); }}
+      onPlay={() => setPlaying((v) => !v)} />
+  ) : null;
   const detailProps = {
     detail, failed: detailFailed, fav: buildingId != null && favs.has(buildingId),
     onFav: () => buildingId != null && onFav(buildingId), onShare, onClose: () => openBuilding(null), onRetry: doRetry,
     onPickComp: (id: number) => openBuilding(id), onReport: () => setReportOpen(true), onToast: showToast,
     highlightBranch: hlBranch, onBranches, onHighlightBranch: setHlBranch,
+    popTime: { dt: popDt, hour: popHour },
   };
   const report = reportOpen && detail && (
     <RentReportSheet buildingId={detail.id} jibun={detail.jibun} onClose={() => setReportOpen(false)}
@@ -312,8 +359,8 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
           <div className="o-left-body">
             <div className="o-row"><SearchBox onPick={onSearchPick} /></div>
             <div className="o-row" style={{ gap: 'var(--space-2)' }}>
-              {layerChips}
-              <button type="button" className="o-filter-btn" style={{ marginLeft: 'auto' }} aria-expanded={filterOpen} onClick={() => setFilterOpen(true)}>
+              <div className="o-chips scroll o-grow" style={{ margin: 0, padding: 0, minWidth: 0 }}>{layerChips}</div>
+              <button type="button" className="o-filter-btn" style={{ flexShrink: 0 }} aria-expanded={filterOpen} onClick={() => setFilterOpen(true)}>
                 <Icon name="filter" size={16} /><span className="o-sr">{UI.filter.button}</span>{nFilter > 0 && <span className="o-count">{nFilter}</span>}
               </button>
             </div>
@@ -324,7 +371,8 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
         <main className={`o-map${buildingId != null ? ' with-right' : ''}${outside ? ' outside' : ''}`}>
           {map}
           {banner}
-          <div className="o-map-tl">{unitSeg}</div>
+          <div className="o-map-tl o-row" style={{ gap: 'var(--space-2)' }}>{unitSeg}{quick}</div>
+          {countPill && <div className="o-map-tc">{countPill}</div>}
           <div className="o-map-tr">{layerButton}</div>
           <div className="o-map-br">
             <button type="button" className="o-icon-btn boxed" aria-label={UI.map.locate} onClick={onLocate}><Icon name="locate" /></button>
@@ -333,7 +381,9 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
               <button type="button" aria-label={UI.map.zoomOut} onClick={() => mapRef.current?.zoomBy(-1)}><Icon name="minus" /></button>
             </div>
           </div>
-          {level === 'parcel' && !outside && <div className="o-map-bl"><TypeLegend finance={display.fin} /></div>}
+          {popOn && !outside ? <div className="o-map-bl"><PopLegend /></div>
+            : level === 'parcel' && !outside && <div className="o-map-bl"><TypeLegend finance={display.fin} /></div>}
+          {timeCard && <div className="o-map-bc" style={{ marginLeft: 120 }}>{timeCard}</div>}
           {toastEl}
         </main>
         {buildingId != null && (
@@ -386,6 +436,8 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
         {!sheetFull && (
           <div className="o-chips scroll" style={{ margin: 'var(--space-1) 0 0', padding: '0 var(--space-3)', alignItems: 'center' }}>
             <span className="o-row" style={{ height: 44, flexShrink: 0 }}>{unitSeg}</span>
+            {quick}
+            {quick && <span className="o-qsep" aria-hidden="true" />}
             {layerChips}
           </div>
         )}
@@ -397,14 +449,20 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
           <div style={{ position: 'absolute', right: 'var(--space-3)', bottom: sheetH + 12, zIndex: 15 }}>
             <button type="button" className="o-icon-btn boxed s44" aria-label={UI.map.locate} onClick={onLocate}><Icon name="locate" /></button>
           </div>
-          {level === 'parcel' && !outside && <div style={{ position: 'absolute', left: 'var(--space-3)', bottom: sheetH + 12, zIndex: 15 }}><TypeLegend finance={display.fin} /></div>}
+          {timeCard ? (
+            <div className="o-col" style={{ position: 'absolute', left: 'var(--space-3)', right: 'var(--space-3)', bottom: sheetH + 12, zIndex: 15, gap: 'var(--space-2)', alignItems: 'center' }}>
+              <PopLegend />{timeCard}
+            </div>
+          ) : level === 'parcel' && !outside && <div style={{ position: 'absolute', left: 'var(--space-3)', bottom: sheetH + 12, zIndex: 15 }}><TypeLegend finance={display.fin} /></div>}
+          {countPill && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: outside ? 172 : 132, zIndex: 14, pointerEvents: 'none' }}>{countPill}</div>}
         </>
       )}
       <div className={`o-m-sheet${dragH == null ? ' snap' : ''}`} style={{ height: sheetH }}>
         <button type="button" className="o-m-grab" aria-label={buildingId != null ? UI.detail.lastDeal : UI.list.title} onPointerDown={startDrag}><span /></button>
         {buildingId != null
           ? <div style={{ overflow: 'hidden' }}><BuildingDetail variant="peek" {...detailProps} /></div>
-          : <div className="o-col" style={{ flex: '1 1 0', minHeight: 0, padding: '0 var(--space-4)' }}>{listBody}</div>}
+          : popOn && popCell && popGrid ? <CellSheet grid={popGrid} cell={popCell} hour={popHour} />
+            : <div className="o-col" style={{ flex: '1 1 0', minHeight: 0, padding: '0 var(--space-4)' }}>{listBody}</div>}
       </div>
       {buildingId != null && mFull && (
         <div className="o-m-full" role="dialog" aria-label={detail?.jibun ?? UI.detail.lastDeal}>

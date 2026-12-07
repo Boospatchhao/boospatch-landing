@@ -13,12 +13,23 @@ export const UI = {
   login: '로그인',
 
   search: { label: '주소, 건물명, 역 이름 검색', placeholder: '역삼동 818, 강남역', none: '찾는 곳이 없어요', partial: '주소 검색을 불러오지 못했어요' },
-  layer: { deals: '실거래', rent: '임대 조사' },
+  layer: { deals: '실거래', rent: '임대 조사', pop: '유동인구', popNeedZoom: '유동인구는 지도를 동이 보이게 확대하면 켤 수 있어요' },
+  /* 지도 위 빠른 필터와 핀 (기획서 3-3, 8-4) */
+  quick: {
+    kinds: '건물 종류', period: '거래 시기',
+    periodChip: (n: number | null) => (n == null ? '거래 시기' : `거래 ${n}년 이내`),
+    periodOption: (n: number | null) => (n == null ? '전체' : `${n}년 이내`),
+    count: (n: number) => ['지금 지도에 ', `${n.toLocaleString('ko-KR')}개`, ' 건물'] as const,
+    hidden: (names: string) => ` · ${names} 숨김`,
+    cluster: (n: number) => `건물 ${n}개, 눌러서 확대`, clusterUnit: '건',
+    lastKind: '종류는 하나 이상 켜 두어야 해요',
+  },
   unit: { total: '총액', ppy: '단가' },
   filter: {
     button: '필터', title: '필터', close: '닫기', reset: '초기화',
     gu: '구', kind: '유형', price: '매매가', land: '대지면적', age: '준공연도', road: '도로', zoning: '용도지역',
     ageAny: '상관없음', ageWithin: (n: number) => `${n}년 이내`,
+    period: '거래 시기', periodWithin: (n: number) => `${n}년 이내`, periodAll: '전체',
     roadMain: '대로변', roadBack: '이면도로',
     minOf: (name: string) => `최소 ${name}`, maxOf: (name: string) => `최대 ${name}`,
     apply: (n: number | null) => (n == null ? '건물 보기' : `건물 ${n.toLocaleString('ko-KR')}개 보기`),
@@ -164,6 +175,7 @@ export const UI = {
     ev: {
       workers: (n: string, pct: string | null) => `직장인 ${n}` + (pct ? ` · ${pct}` : ''),
       dayNight: (x: string, more: boolean) => (more ? `낮이 밤의 ${x}배` : `밤이 낮의 ${x}배`),
+      daytimeRef: (x: string) => `평일 14시 서울 상업지 평균의 ${x}배`,
       income: (pct: string) => `월평균 소득 ${pct}`,
       station: (name: string, dist: string, pct: string | null) => `${name} ${dist}` + (pct ? ` · ${pct}` : ''),
       noStation: '500m 안에 역이 없어요',
@@ -212,6 +224,42 @@ export const UI = {
       dongNote: '250m 격자 자료가 아직 쌓이는 중이라 행정동 전체 값으로 보여줘요',
       none: '이 주변의 생활인구 자료가 아직 없어요',
       source: '출처: 서울특별시·KT 서울 생활인구(250m), 서울시 상권분석서비스',
+      /* 서울 상업지 평균 대비 (12-13) */
+      basis: (dt: 'wd' | 'we', hour: number) => (dt === 'wd' && hour === 14 ? '평일 낮' : `${dt === 'wd' ? '평일' : '주말'} ${hour}시`),
+      basisAt: (dt: 'wd' | 'we', hour: number) => `${dt === 'wd' ? '평일' : '주말'} ${hour}시`,
+      lead: (basis: string, x: string, top: string | null) =>
+        [`${basis} 기준 서울 상업지 평균의 `, `${x}배`, top ? '예요. 서울 상업지 격자 중 ' : '예요', top ?? '', top ? '예요' : ''] as const,
+      scale: ['적음', '서울 상업지 평균', '많음'] as const,
+      popAt: (basis: string) => `${basis} 인구`,
+      badgeTimes: (x: string) => `평균의 ${x}배`,
+      badgeBigger: (x: string) => `평균보다 ${x}배 큼`,
+      seoulDayNight: (x: string) => `서울 상업지는 ${x}배`,
+      legendHere: '이 주변', legendRef: '서울 상업지 평균 (같은 넓이)',
+      diff: (side: 'above' | 'below' | 'mixed', range: string) =>
+        side === 'above' ? ['하루 종일 서울 상업지 평균보다 많고, ', range, '에 차이가 가장 커요']
+          : side === 'below' ? ['하루 종일 서울 상업지 평균보다 적고, ', range, '에 차이가 가장 커요']
+            : ['', range, '에 서울 상업지 평균과 차이가 가장 커요'],
+      range: (a: number, b: number) => (b - a <= 1 ? `${a}시` : `${a}~${b}시`),
+      sameArea: (basis: string) => `같은 넓이로 비교 · ${basis}`,
+      rowHere: '이 주변', rowDong: (n: string) => `${n} 평균`, rowGu: (n: string) => `${n} 상업지`, rowSeoul: '서울 상업지',
+      sameNote: '오른쪽 숫자는 이 주변이 각 평균의 몇 배인지예요',
+      colNearby: '가까운 상권', colRatio: '서울 평균 대비', nearHere: '이 건물 주변',
+      tradeName: (name: string, dist: string) => `${/(상권|시장|특구)$/.test(name) ? name : `${name} 상권`} ${dist}`,
+      refNote: '서울 상업지 평균은 상업지역과 상권 안 250m 격자의 같은 시각 평균이에요. 산, 강, 주거지만 있는 격자는 빼고 계산했어요',
+      chartAria2: (h: number, here: string, ref: string) => `시간대별 인구. 이 주변은 ${h}시에 ${here}, 서울 상업지 평균은 같은 시각 ${ref}이에요`,
+    },
+    /* 지도 유동인구 레이어 (12-13) */
+    pop: {
+      legend: '유동인구 · 서울 상업지 평균 대비',
+      levels: ['0.5배 미만', '0.5~1배', '1~2배', '2~4배', '4배 이상'] as const,
+      weekday: '평일', weekend: '주말', hour: (h: number) => `${h}시`,
+      play: '시간 재생', pause: '재생 멈추기', slider: '시간대',
+      cell: (basis: string) => `이 격자 · ${basis}`, picked: (basis: string) => `선택한 격자 · ${basis}`,
+      times: (x: string) => ['서울 상업지 평균의 ', `${x}배`] as const,
+      top: (p: string) => `서울 상업지 격자 중 ${p}`,
+      hint: '다른 격자를 누르면 바뀌어요',
+      source: (month: string | null) => (month ? `서울 생활인구 · ${month}` : '서울 생활인구'),
+      empty: '이 범위에는 유동인구 자료가 없어요',
     },
     subway: {
       title: '지하철',

@@ -21,7 +21,8 @@ export interface Pin {
   amount: number; ppy: number | null; ym: number; hasRent: boolean;
   polygon: [number, number][] | null;
 }
-export interface PinsResponse { outOfService: boolean; pins: Pin[]; truncated: boolean }
+/** total: 지도 범위 안에서 조건에 맞는 건물 수 ('지금 지도에 79개 건물') */
+export interface PinsResponse { outOfService: boolean; pins: Pin[]; truncated: boolean; total: number }
 export interface ListRow {
   id: number; jibun: string; kind: Kind; lat: number; lng: number;
   landArea: number | null; totalArea: number | null; builtYear: number | null;
@@ -106,6 +107,24 @@ export interface LivingBlock {
   peakHour: number; peakPop: number;
   dayNight: number | null; weekdayWeekend: number | null;
   ages: { label: string; share: number } | null;
+  compare: LivingCompare | null;                       // 서울 상업지 평균 대비 (12-13). 격자 자료가 없으면 null
+}
+/** 유동인구 비교 (기획서 12-13). 모두 같은 넓이(9칸) 기준, 시각별 24개 */
+export type Hours = number[];
+export interface LivingCompare {
+  seoul: { wd: Hours; we: Hours };                                   // 서울 상업지 평균
+  seoulQ: { wd: number[][]; we: number[][] };                        // 시각별 분위값 101개 (백분위 계산)
+  gu: { name: string; wd: Hours; we: Hours } | null;                 // 구 상업지 평균
+  dong: { name: string; wd: Hours; we: Hours } | null;               // 행정동 평균
+  nearby: { name: string; distM: number; wd: Hours; we: Hours }[];   // 반경 1km 상권 3곳 (상권 중심 9칸)
+}
+/** 지도 유동인구 레이어 (기획서 12-13). 격자 1칸 값과 서울 상업지 1칸 평균·분위값 */
+export interface PopulationGrid {
+  daytype: 'wd' | 'we';
+  period: string | null;
+  seoul: Hours; seoulQ: number[][];
+  cells: { id: string; poly: [number, number][]; pop: Hours }[];
+  truncated: boolean;
 }
 export interface StationBlock {
   name: string; lines: string[]; distM: number; within: boolean;

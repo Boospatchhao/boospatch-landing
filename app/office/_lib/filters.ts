@@ -2,7 +2,7 @@
    필터와 지도 상태 ↔ URL 쿼리 (기획서 3-3, 8-1)
    필터 조건은 URL 이 단일 출처다. 기본값은 쿼리에 쓰지 않는다 — 초기화하면 URL 이 깨끗하다.
    ========================================================================== */
-import { AGE_OPTIONS, FILTER_RANGE, KINDS, SEOUL_GU, ZONING_OPTIONS, type Kind } from './constants.ts';
+import { AGE_OPTIONS, FILTER_RANGE, KINDS, PERIOD_OPTIONS, SEOUL_GU, ZONING_OPTIONS, type Kind } from './constants.ts';
 
 export type RoadClass = 'main' | 'back';
 export interface OfficeFilter {
@@ -13,17 +13,18 @@ export interface OfficeFilter {
   age: number | null;           // 10 | 20 | 30 년 이내, null = 상관없음
   road: RoadClass[];
   zoning: string[];             // ZONING_OPTIONS.key
+  period: number | null;        // 거래 시기 1 | 3 | 5 년 이내, null = 전체
 }
 
 export const DEFAULT_FILTER: OfficeFilter = {
   gu: [], kinds: [],
   price: [FILTER_RANGE.price.min, FILTER_RANGE.price.max],
   land: [FILTER_RANGE.land.min, FILTER_RANGE.land.max],
-  age: null, road: [], zoning: [],
+  age: null, road: [], zoning: [], period: null,
 };
 
 export const cloneFilter = (f: OfficeFilter): OfficeFilter => ({
-  gu: [...f.gu], kinds: [...f.kinds], price: [...f.price], land: [...f.land], age: f.age, road: [...f.road], zoning: [...f.zoning],
+  gu: [...f.gu], kinds: [...f.kinds], price: [...f.price], land: [...f.land], age: f.age, road: [...f.road], zoning: [...f.zoning], period: f.period,
 });
 
 const list = (v: string | null) => (v ? v.split(',').filter(Boolean) : []);
@@ -40,6 +41,7 @@ function parseRange(v: string | null, def: { min: number; max: number }): [numbe
 
 export function parseFilter(sp: URLSearchParams): OfficeFilter {
   const age = Number(sp.get('age'));
+  const yr = Number(sp.get('yr'));
   return {
     gu: inSet(list(sp.get('gu')), SEOUL_GU.map((g) => g.code)),
     kinds: inSet(list(sp.get('kind')), KINDS),
@@ -48,6 +50,7 @@ export function parseFilter(sp: URLSearchParams): OfficeFilter {
     age: (AGE_OPTIONS as readonly number[]).includes(age) ? age : null,
     road: inSet(list(sp.get('road')), ['main', 'back'] as const),
     zoning: inSet(list(sp.get('zone')), ZONING_OPTIONS.map((z) => z.key)),
+    period: (PERIOD_OPTIONS as readonly number[]).includes(yr) ? yr : null,
   };
 }
 
@@ -55,7 +58,7 @@ const isFullRange = (r: [number, number], def: { min: number; max: number }) => 
 
 /** 필터만 쿼리로. 기본값은 쓰지 않는다 */
 export function serializeFilter(f: OfficeFilter, into: URLSearchParams = new URLSearchParams()): URLSearchParams {
-  for (const k of ['gu', 'kind', 'price', 'land', 'age', 'road', 'zone']) into.delete(k);
+  for (const k of ['gu', 'kind', 'price', 'land', 'age', 'road', 'zone', 'yr']) into.delete(k);
   if (f.gu.length) into.set('gu', f.gu.join(','));
   if (f.kinds.length) into.set('kind', f.kinds.join(','));
   if (!isFullRange(f.price, FILTER_RANGE.price)) into.set('price', `${f.price[0]}-${f.price[1]}`);
@@ -63,13 +66,14 @@ export function serializeFilter(f: OfficeFilter, into: URLSearchParams = new URL
   if (f.age != null) into.set('age', String(f.age));
   if (f.road.length) into.set('road', f.road.join(','));
   if (f.zoning.length) into.set('zone', f.zoning.join(','));
+  if (f.period != null) into.set('yr', String(f.period));
   return into;
 }
 
 /** 적용된 조건 수 (필터 버튼 배지) */
 export function filterCount(f: OfficeFilter): number {
   return (f.gu.length ? 1 : 0) + (f.kinds.length ? 1 : 0) + (isFullRange(f.price, FILTER_RANGE.price) ? 0 : 1)
-    + (isFullRange(f.land, FILTER_RANGE.land) ? 0 : 1) + (f.age != null ? 1 : 0) + (f.road.length ? 1 : 0) + (f.zoning.length ? 1 : 0);
+    + (isFullRange(f.land, FILTER_RANGE.land) ? 0 : 1) + (f.age != null ? 1 : 0) + (f.road.length ? 1 : 0) + (f.zoning.length ? 1 : 0) + (f.period != null ? 1 : 0);
 }
 
 /** '30억 ~ 100억', 최댓값이면 '30억 이상', 전체면 '전체' */
@@ -96,17 +100,23 @@ export function serializeView(v: MapView, into: URLSearchParams): URLSearchParam
 }
 
 /** 표시 옵션: 총액/단가, 레이어 칩 (기본 둘 다 켜짐) */
-/** fin: 금융 지점 레이어 (기본 꺼짐, 기획서 12-2) */
-export interface DisplayOpts { unit: 'total' | 'ppy'; deals: boolean; rent: boolean; fin: boolean }
+/** fin: 금융 지점 레이어 (기본 꺼짐, 기획서 12-2). pop: 유동인구 레이어 (기본 꺼짐, 12-13) */
+export interface DisplayOpts { unit: 'total' | 'ppy'; deals: boolean; rent: boolean; fin: boolean; pop: boolean }
 export function parseDisplay(sp: URLSearchParams): DisplayOpts {
-  return { unit: sp.get('unit') === 'ppy' ? 'ppy' : 'total', deals: sp.get('tx') !== '0', rent: sp.get('rent') !== '0', fin: sp.get('fin') === '1' };
+  const pop = sp.get('pop') === '1';
+  return {
+    unit: sp.get('unit') === 'ppy' ? 'ppy' : 'total', deals: sp.get('tx') !== '0',
+    rent: !pop && sp.get('rent') !== '0',   // 유동인구를 켜면 임대 조사는 꺼진다
+    fin: sp.get('fin') === '1', pop,
+  };
 }
 export function serializeDisplay(d: DisplayOpts, into: URLSearchParams): URLSearchParams {
-  for (const k of ['unit', 'tx', 'rent', 'fin']) into.delete(k);
+  for (const k of ['unit', 'tx', 'rent', 'fin', 'pop']) into.delete(k);
   if (d.unit === 'ppy') into.set('unit', 'ppy');
   if (!d.deals) into.set('tx', '0');
-  if (!d.rent) into.set('rent', '0');
+  if (!d.rent && !d.pop) into.set('rent', '0');
   if (d.fin) into.set('fin', '1');
+  if (d.pop) into.set('pop', '1');
   return into;
 }
 
