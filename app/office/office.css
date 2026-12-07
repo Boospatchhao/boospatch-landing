@@ -34,6 +34,9 @@
   --indigo-100: rgb(224,231,255); --indigo-300: rgb(165,180,252); --indigo-600: rgb(79,70,229); --indigo-900: rgb(49,46,129);
   --cyan-100: rgb(207,250,254); --cyan-300: rgb(103,232,249); --cyan-600: rgb(8,145,178); --cyan-900: rgb(22,78,99);
   /* 유동인구 레이어 (기획서 12-13). 건물 종류 4색, 금융 지점 색과 겹치지 않는 orange 하나만 */
+  /* 묶음 핀과 금융 묶음 (기획서 13-4). 검정은 선택한 건물 핀에만 쓴다 */
+  --slate-100: rgb(241,245,249); --slate-200: rgb(226,232,240); --slate-300: rgb(203,213,225); --slate-500: rgb(100,116,139);
+  --slate-600: rgb(71,85,105); --slate-700: rgb(51,65,85);
   --orange-50: rgb(255,247,237); --orange-100: rgb(255,237,213); --orange-200: rgb(254,215,170); --orange-300: rgb(253,186,116);
   --orange-400: rgb(251,146,60); --orange-600: rgb(234,88,12); --orange-700: rgb(194,65,12);
 
@@ -196,7 +199,7 @@
   font-weight: 700; font-variant-numeric: tabular-nums; color: var(--foreground); }
 .o-pin .tail { position: absolute; left: 50%; bottom: -5px; width: 9px; height: 9px; transform: translateX(-50%) rotate(45deg); background: var(--background);
   border-right: 1px solid; border-bottom: 1px solid; border-color: inherit; }
-.o-pin .rent { position: absolute; left: -4px; top: -4px; width: 10px; height: 10px; border-radius: var(--radius-full); background: var(--foreground); border: 2px solid var(--background); }
+.o-pin .rent { position: absolute; left: -4px; top: -4px; width: 10px; height: 10px; border-radius: var(--radius-full); background: var(--slate-600); border: 2px solid var(--background); }
 .o-pin .fav { position: absolute; right: -7px; top: -7px; width: 16px; height: 16px; border-radius: var(--radius-full); background: var(--background);
   border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; color: var(--foreground); }
 .o-pin.nls { border-color: var(--emerald-300); } .o-pin.nls .band { background: var(--emerald-100); color: var(--emerald-900); }
@@ -225,11 +228,11 @@
 /* 3단계, 묶음 핀: 지름 34 원. 누르면 두 단계 확대 */
 .o-cluster-btn { min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; display: flex; align-items: center; justify-content: center;
   transform: translate(-50%, -50%); }
-.o-cluster { width: 34px; height: 34px; box-sizing: border-box; border-radius: var(--radius-full); background: var(--secondary); color: var(--secondary-foreground);
-  border: 2px solid var(--background); box-shadow: var(--shadow-md); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
+.o-cluster { width: 32px; height: 32px; box-sizing: border-box; border-radius: var(--radius-full); background: var(--slate-200); color: var(--slate-700);
+  border: 2px solid var(--background); box-shadow: var(--shadow-sm); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
 .o-cluster .n { font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: 700; font-variant-numeric: tabular-nums; }
 .o-cluster .u { font-size: 10px; }
-.o-cluster.big { width: 42px; height: 42px; }
+.o-cluster.big { width: 40px; height: 40px; }
 /* 지하철역 마커 */
 .o-station { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 var(--space-2) 0 3px; border-radius: var(--radius-full); background: var(--background);
   border: 1px solid var(--foreground); color: var(--foreground); font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: 700; white-space: nowrap;
@@ -486,6 +489,9 @@
 .o-fin-pin.securities { background: var(--indigo-100); border-color: var(--indigo-300); color: var(--indigo-900); }
 .o-fin-pin.bank { background: var(--cyan-100); border-color: var(--cyan-300); color: var(--cyan-900); }
 .o-fin-pin.hl.securities { background: var(--indigo-600); border-color: var(--indigo-600); color: var(--background); }
+.o-fin-pin.group { background: var(--slate-100); border-color: var(--slate-300); color: var(--slate-700); font-weight: 600; }
+.o-fin-pin.small { width: 20px; height: 20px; padding: 0; justify-content: center; }
+.o-fin-pin.small svg { width: 12px; height: 12px; }
 .o-fin-pin.hl.bank { background: var(--cyan-600); border-color: var(--cyan-600); color: var(--background); }
 .o-radius-label { transform: translate(-50%, -50%); padding: 0 var(--space-2); height: 20px; display: flex; align-items: center; border-radius: var(--radius-full);
   background: var(--background); border: 1px solid var(--emerald-600); color: var(--emerald-900); font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: 600; white-space: nowrap; }
@@ -505,3 +511,5 @@
 .o-triple .o-cmp { white-space: normal; height: auto; min-height: 20px; max-width: 100%; word-break: keep-all; padding: 1px 6px; }
 .o-sub-head { flex-wrap: wrap; row-gap: 4px; }
 .o-kind, .o-brand, .o-chip > span, .o-badge, .o-cmp, .o-legend > span, .o-qchip > span, .o-count-pill, .o-pin, .o-pin-s, .o-cluster { white-space: nowrap; }
+.o-station.icon { padding: 0; height: auto; border: 0; background: none; }
+.o-station.icon .ring { border: 2px solid var(--background); box-shadow: var(--shadow-sm); }

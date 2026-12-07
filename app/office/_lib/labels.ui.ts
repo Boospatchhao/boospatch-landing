@@ -291,6 +291,7 @@ export const UI = {
       source: (d: string | null) => '출처: 카카오맵 장소 검색' + (d ? ` · ${d}` : ''),
       layerNeedZoom: '금융 지점은 지도를 건물이 보이게 확대하면 켤 수 있어요',
       legendStation: '지하철역',
+      groupChip: (n: number) => `금융 ${n}곳`, groupAria: (n: number) => `금융 지점 ${n}곳, 눌러서 확대`,
       pinLabel: (jibun: string, kind: string, ym: string, amount: string) => `${jibun}, ${kind}, ${ym} 거래, ${amount}`,
     },
   },

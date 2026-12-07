@@ -102,18 +102,31 @@ function pinHtml(p: Pin, o: { unit: 'total' | 'ppy'; sel: boolean; fav: boolean;
 /** 핀 상자 크기 추정 (아직 그려 본 적 없는 핀). 위 띠와 아래 칸 중 넓은 쪽 */
 function estimateBox(p: Pin, unit: 'total' | 'ppy', mode: 'full' | 'small', sel: boolean): { w: number; h: number } {
   const amount = (unit === 'ppy' ? (ppy(p.ppy) ?? won(p.amount)) : won(p.amount)) ?? '';
-  if (mode === 'small') return { w: 34 + amount.length * 8, h: 22 };
+  // 실제보다 조금 크게 잡는다 (작게 잡으면 겹친다)
+  if (mode === 'small') return { w: 42 + amount.length * 9, h: 22 };
   const band = `${KIND_SHORT[p.kind]} · ${ymPin(p.ym) ?? ''}`;
-  return { w: Math.max(band.length * 7 + 14, amount.length * (sel ? 10 : 9) + 18), h: (sel ? 26 : 22) + 16 + 2 };
+  return { w: Math.max(band.length * 7.5 + 16, amount.length * (sel ? 11 : 10) + 20), h: (sel ? 26 : 22) + 16 + 2 };
 }
 function clusterHtml(n: number, key: string, big: boolean): string {
   return `<button type="button" class="o-cluster-btn" data-cluster="${key}" aria-label="${esc(UI.quick.cluster(n))}"><span class="o-cluster${big ? ' big' : ''}"><span class="n">${n}</span><span class="u">${UI.quick.clusterUnit}</span></span></button>`;
 }
 const fmtPeople = (n: number) => `${Math.round(n).toLocaleString('ko-KR')}명`;
 
-function stationHtml(s: StationMarker): string {
+/** 지하철역: 호선 색 원 + 역 이름. 건물 핀과 겹치면 이름을 숨기고 원만 (기획서 13-7) */
+function stationHtml(s: StationMarker, iconOnly: boolean): string {
   const t = lineToken(s.lines);
-  return `<span class="o-station" role="img" aria-label="${esc(s.name)}"><span class="ring" style="background:var(${t});color:var(${lineIconOnLight(t) ? '--foreground' : '--background'})">${TRAIN_SVG}</span>${esc(s.name)}</span>`;
+  return `<span class="o-station${iconOnly ? ' icon' : ''}" role="img" aria-label="${esc(s.name)}"><span class="ring" style="background:var(${t});color:var(${lineIconOnLight(t) ? '--foreground' : '--background'})">${TRAIN_SVG}</span>${iconOnly ? '' : esc(s.name)}</span>`;
+}
+/** 금융 지점 칩 (기획서 13-4). small: 건물 핀과 겹쳐 아이콘만 있는 원, group: 서로 겹쳐 "금융 N곳" 묶음 칩 (누르면 확대) */
+function finHtml(b: Branch, o: { hl: boolean; small: boolean; group: number; at: any }): string {
+  if (o.group) {
+    const key = `${o.at.lat().toFixed(6)},${o.at.lng().toFixed(6)}`;
+    const label = UI.area.finance.groupChip(o.group);
+    return `<button type="button" class="o-pin-btn o-fin-pin-btn" data-cluster="${key}" aria-label="${esc(UI.area.finance.groupAria(o.group))}">
+      <span class="o-fin-pin group${o.small ? ' small' : ''}">${LANDMARK_SVG}${o.small ? '' : esc(label)}</span></button>`;
+  }
+  return `<button type="button" class="o-pin-btn o-fin-pin-btn" data-branch="${esc(b.id)}" aria-label="${esc(b.name)}" aria-pressed="${o.hl}">
+    <span class="o-fin-pin ${b.kind}${o.hl ? ' hl' : ''}${o.small ? ' small' : ''}">${LANDMARK_SVG}${o.small ? '' : esc(b.brand)}</span></button>`;
 }
 
 const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
@@ -128,9 +141,9 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
   const clusterObjs = useRef<any[]>([]);
   const cellObjs = useRef(new Map<string, { polygon: any; sig: string; poly: [number, number][] }>());
   const cellCard = useRef<any>(null);
-  const stationObjs = useRef(new Map<string, { marker: any }>());
+  const stationObjs = useRef(new Map<string, { marker: any; s: StationMarker; sig: string }>());
   const layoutRef = useRef<() => void>(() => {});
-  const finObjs = useRef(new Map<string, { marker: any; sig: string }>());
+  const finObjs = useRef(new Map<string, { marker: any; b: Branch; sig: string; visible: boolean }>());
   const radiusObj = useRef<{ circle: any; label: any } | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -271,17 +284,21 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
     o.marker.setZIndex(zOf(o.pin, mode, sel));
     o.sig = html;
   };
-  /** 겹칠 때 3단계 (기획서 8-4): 최근 거래부터 자리를 잡는다. 기본 핀 → 작은 핀 → 묶음 핀. 점으로 줄이지 않는다 */
+  /** 겹칠 때 3단계 (기획서 8-4, 13-4, 13-7): 최근 거래부터 자리를 잡는다. 기본 핀 → 작은 핀 → 묶음 핀. 점으로 줄이지 않는다.
+      묶음 핀, 지하철역 마커, 금융 지점 칩도 같은 판정에 넣는다. 건물 핀이 이기고 역은 이름을 숨기고, 금융 칩은 아이콘 원으로 줄어든다 */
   const layout = () => {
     const m = map.current, have = pinObjs.current;
     for (const c of clusterObjs.current) c.setMap(null);
     clusterObjs.current = [];
-    if (!m || !have.size) return;
+    if (!m) return;
+    const nm = window.naver.maps;
     const proj = m.getProjection();
+    type Box = { x0: number; x1: number; y0: number; y1: number };
+    const placed: { r: Box; o: PinObj | null }[] = [];
+    const overlap = (r: Box, q: Box) => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0;
+    const hits = (r: Box) => placed.some((q) => overlap(r, q.r));
     const order = [...have.values()].sort((a, b) =>
       Number(b.pin.id === selectedId) - Number(a.pin.id === selectedId) || b.pin.ym - a.pin.ym || b.pin.amount - a.pin.amount);
-    const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
-    const hits = (r: { x0: number; x1: number; y0: number; y1: number }) => placed.some((q) => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0);
     const pool: { o: PinObj; x: number; y: number }[] = [];
     for (const o of order) {
       const sel = o.pin.id === selectedId;
@@ -291,15 +308,17 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
         if (node && node.offsetWidth) o.box[node.classList.contains('o-pin-s') ? 'small' : 'full'] = { w: node.offsetWidth, h: node.offsetHeight };
       }
       const pt = proj.fromCoordToOffset(o.marker.getPosition());
-      const rect = (mode: 'full' | 'small') => {
-        const b = (!sel && o.box[mode]) || estimateBox(o.pin, unit, mode, sel);
+      const rect = (mode: 'full' | 'small'): Box => {
+        const est = estimateBox(o.pin, unit, mode, sel);
+        const got = !sel ? o.box[mode] : null;
+        const b = got ? { w: Math.max(got.w, est.w * 0.85), h: got.h } : est;
         const tail = mode === 'full' ? 8 : 6;
-        return { x0: pt.x - b.w / 2 - 2, x1: pt.x + b.w / 2 + 2, y0: pt.y - b.h - tail, y1: pt.y };
+        return { x0: pt.x - b.w / 2 - 4, x1: pt.x + b.w / 2 + 4, y0: pt.y - b.h - tail - 3, y1: pt.y + 2 };
       };
       const rf = rect('full');
-      if (sel || !hits(rf)) { placed.push(rf); o.mode = 'full'; draw(o, sel); continue; }
+      if (sel || !hits(rf)) { placed.push({ r: rf, o }); o.mode = 'full'; draw(o, sel); continue; }
       const rs = rect('small');
-      if (!hits(rs)) { placed.push(rs); o.mode = 'small'; draw(o, sel); continue; }
+      if (!hits(rs)) { placed.push({ r: rs, o }); o.mode = 'small'; draw(o, sel); continue; }
       pool.push({ o, x: pt.x, y: pt.y });
     }
     // 작은 핀도 겹치면 가까운 것끼리 묶는다. 300개 넘게 겹치면 더 크게 묶는다
@@ -310,34 +329,109 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
       if (g) { g.items.push(p); g.x += (p.x - g.x) / g.items.length; g.y += (p.y - g.y) / g.items.length; }
       else groups.push({ x: p.x, y: p.y, items: [p] });
     }
-    // 혼자 남은 핀은 두 배 거리 안의 묶음에 넣고, 그래도 혼자면 작은 핀으로 둔다
+    // 혼자 남은 핀은 두 배 거리 안의 묶음에 넣는다
     for (const g of groups.filter((q) => q.items.length === 1)) {
       const near = groups.filter((q) => q !== g && q.items.length > 1)
         .map((q) => ({ q, d: Math.hypot(q.x - g.x, q.y - g.y) })).filter((x) => x.d < R * 2).sort((a, b) => a.d - b.d)[0];
       if (near) { near.q.items.push(g.items[0]); g.items = []; }
     }
-    const nm = window.naver.maps;
+    const DIRS = [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+    const made: { r: Box; n: number; marker: any; key: string }[] = [];
+    groups.sort((a, b) => Number(a.items.length === 1) - Number(b.items.length === 1));   // 혼자 남은 핀은 맨 뒤
     for (const g of groups) {
       if (!g.items.length) continue;
-      if (g.items.length === 1) { const o = g.items[0].o; o.mode = 'small'; draw(o, false); continue; }
-      for (const it of g.items) { it.o.mode = 'hidden'; draw(it.o, false); }
-      // 묶음 핀이 다른 핀의 금액을 가리지 않게, 가까운 빈자리(최대 60px)로 옮긴다
-      const half = g.items.length >= 100 ? 22 : 18;
-      const box = (x: number, y: number) => ({ x0: x - half, x1: x + half, y0: y - half, y1: y + half });
-      let spot = { x: g.x, y: g.y };
-      if (hits(box(g.x, g.y))) {
-        for (const r of [24, 40, 60]) {
-          const free = [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]
-            .map(([dx, dy]) => ({ x: g.x + dx * r, y: g.y + dy * r })).find((q) => !hits(box(q.x, q.y)));
-          if (free) { spot = free; break; }
+      // 그래도 혼자면 "1건"이 되지 않게, 그 핀이 부딪친 핀(선택한 핀 제외)을 같이 묶는다
+      if (g.items.length === 1) {
+        const me = g.items[0];
+        const mine = { x0: me.x - 30, x1: me.x + 30, y0: me.y - 30, y1: me.y };
+        const i = placed.findIndex((q) => q.o && q.o.pin.id !== selectedId && overlap(mine, q.r));
+        if (i >= 0) {
+          const q = placed.splice(i, 1)[0];
+          const pt = proj.fromCoordToOffset(q.o!.marker.getPosition());
+          g.items.push({ o: q.o!, x: pt.x, y: pt.y });
+          g.x = (me.x + pt.x) / 2; g.y = (me.y + pt.y) / 2;
+        } else {
+          // 묶음 핀하고만 부딪쳤으면 그 묶음에 넣는다
+          const c = made.find((q) => overlap(mine, q.r)) ?? made.sort((a, b) => Math.hypot((a.r.x0 + a.r.x1) / 2 - me.x, a.r.y1 - me.y) - Math.hypot((b.r.x0 + b.r.x1) / 2 - me.x, b.r.y1 - me.y))[0];
+          if (c) {
+            c.n += 1; me.o.mode = 'hidden'; draw(me.o, false);
+            c.marker.setIcon({ content: clusterHtml(c.n, c.key, c.n >= 100), anchor: new nm.Point(0, 0) });
+          } else { me.o.mode = 'small'; draw(me.o, false); }
+          continue;
         }
       }
-      placed.push(box(spot.x, spot.y));
+      const half = g.items.length >= 100 ? 21 : 17;
+      const box = (x: number, y: number): Box => ({ x0: x - half - 2, x1: x + half + 2, y0: y - half - 2, y1: y + half + 2 });
+      // 가까운 빈자리(최대 90px)로 옮긴다. 빈자리가 없으면 가리는 핀을 묶음에 넣는다 (겹친 핀 0개)
+      let spot: { x: number; y: number } | null = hits(box(g.x, g.y)) ? null : { x: g.x, y: g.y };
+      for (const r of [24, 40, 60, 90]) {
+        if (spot) break;
+        spot = DIRS.map(([dx, dy]) => ({ x: g.x + dx * r, y: g.y + dy * r })).find((q) => !hits(box(q.x, q.y))) ?? null;
+      }
+      if (!spot) {
+        spot = { x: g.x, y: g.y };
+        for (let i = placed.length - 1; i >= 0; i--) {
+          const q = placed[i];
+          if (!q.o || q.o.pin.id === selectedId || !overlap(box(spot.x, spot.y), q.r)) continue;
+          g.items.push({ o: q.o, x: 0, y: 0 });
+          placed.splice(i, 1);
+        }
+      }
+      for (const it of g.items) { it.o.mode = 'hidden'; draw(it.o, false); }
+      placed.push({ r: box(spot.x, spot.y), o: null });
       const c = proj.fromOffsetToCoord(new nm.Point(spot.x, spot.y));
-      clusterObjs.current.push(new nm.Marker({
+      const key = `${c.lat().toFixed(6)},${c.lng().toFixed(6)}`;
+      const marker = new nm.Marker({
         map: m, position: c, clickable: false, zIndex: 2_000_000,   // 묶음 핀은 기본 핀 위 (선택한 핀 아래)
-        icon: { content: clusterHtml(g.items.length, `${c.lat().toFixed(6)},${c.lng().toFixed(6)}`, g.items.length >= 100), anchor: new nm.Point(0, 0) },
-      }));
+        icon: { content: clusterHtml(g.items.length, key, g.items.length >= 100), anchor: new nm.Point(0, 0) },
+      });
+      clusterObjs.current.push(marker);
+      made.push({ r: box(spot.x, spot.y), n: g.items.length, marker, key });
+    }
+
+    // ── 지하철역: 건물 핀과 겹치면 이름을 숨기고 아이콘 원만 ──
+    for (const st of stationObjs.current.values()) {
+      const pt = proj.fromCoordToOffset(st.marker.getPosition());
+      const w = st.s.name.length * 12 + 32;
+      const full: Box = { x0: pt.x - w / 2, x1: pt.x + w / 2, y0: pt.y - 13, y1: pt.y + 13 };
+      const icon: Box = { x0: pt.x - 10, x1: pt.x + 10, y0: pt.y - 10, y1: pt.y + 10 };
+      const mode = !hits(full) ? 'full' : 'icon';
+      placed.push({ r: mode === 'full' ? full : icon, o: null });
+      const html = stationHtml(st.s, mode === 'icon');
+      if (html !== st.sig) { st.marker.setIcon({ content: html, anchor: new nm.Point(0, 0) }); st.sig = html; }
+    }
+
+    // ── 금융 지점: 서로 겹치면 "금융 N곳" 묶음 칩, 건물 핀과 겹치면 아이콘 원(지름 20) ──
+    const fins = [...finObjs.current.values()].map((f) => ({ f, pt: proj.fromCoordToOffset(f.marker.getPosition()) }));
+    const chipBox = (x: number, y: number, label: string): Box => {
+      const w = label.length * 12 + 34;
+      return { x0: x - w / 2, x1: x + w / 2, y0: y - 32, y1: y };
+    };
+    const fgroups: { x: number; y: number; items: typeof fins }[] = [];
+    for (const it of fins.sort((a, b) => Number(b.f.b.id === highlightBranch) - Number(a.f.b.id === highlightBranch))) {
+      const hl = it.f.b.id === highlightBranch;
+      const g = hl ? null : fgroups.find((q) => !q.items.some((x) => x.f.b.id === highlightBranch)
+        && overlap(chipBox(q.x, q.y, '금융 00곳'), chipBox(it.pt.x, it.pt.y, it.f.b.brand)));
+      if (g) { g.items.push(it); g.x += (it.pt.x - g.x) / g.items.length; g.y += (it.pt.y - g.y) / g.items.length; }
+      else fgroups.push({ x: it.pt.x, y: it.pt.y, items: [it] });
+    }
+    for (const g of fgroups) {
+      const lead = g.items[0].f;
+      const hl = lead.b.id === highlightBranch;
+      const many = g.items.length > 1;
+      const label = many ? UI.area.finance.groupChip(g.items.length) : lead.b.brand;
+      const small = !hl && hits(chipBox(g.x, g.y, label));
+      placed.push({ r: small ? { x0: g.x - 10, x1: g.x + 10, y0: g.y - 26, y1: g.y - 6 } : chipBox(g.x, g.y, label), o: null });
+      g.items.forEach((it, i) => {
+        const f = it.f;
+        // 묶음은 첫 지점 마커 하나에 그리고 나머지는 숨긴다
+        const html = i > 0 ? '' : finHtml(f.b, { hl, small, group: many ? g.items.length : 0, at: many ? proj.fromOffsetToCoord(new nm.Point(g.x, g.y)) : null });
+        if (i > 0) { if (f.visible) { f.marker.setVisible(false); f.visible = false; } return; }
+        if (!f.visible) { f.marker.setVisible(true); f.visible = true; }
+        if (many) f.marker.setPosition(proj.fromOffsetToCoord(new nm.Point(g.x, g.y)));
+        else f.marker.setPosition(new nm.LatLng(f.b.lat, f.b.lng));
+        if (html !== f.sig) { f.marker.setIcon({ content: html, anchor: new nm.Point(0, 0) }); f.marker.setZIndex(hl ? 150 : 100); f.sig = html; }
+      });
     }
   };
   layoutRef.current = layout;
@@ -418,7 +512,7 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
     }
   }, [ready, pop, level]);
 
-  // ── 지하철역 마커 (금융 지점 레이어) ──
+  // ── 지하철역 마커 (금융 지점 레이어, 유동인구 레이어). 건물 핀보다 아래에 그린다 ──
   const { stations } = props;
   useEffect(() => {
     if (!ready) return;
@@ -428,14 +522,17 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
     for (const [k, o] of have) if (!keep.has(k)) { o.marker.setMap(null); have.delete(k); }
     for (const s of list) {
       if (have.has(s.name)) continue;
+      const html = stationHtml(s, false);
       have.set(s.name, {
-        marker: new nm.Marker({ map: map.current, position: new nm.LatLng(s.lat, s.lng), clickable: false, zIndex: 120,
-          icon: { content: stationHtml(s), anchor: new nm.Point(0, 0) } }),
+        s, sig: html,
+        marker: new nm.Marker({ map: map.current, position: new nm.LatLng(s.lat, s.lng), clickable: false, zIndex: 120, icon: { content: html, anchor: new nm.Point(0, 0) } }),
       });
     }
+    const raf = requestAnimationFrame(() => layoutRef.current());
+    return () => cancelAnimationFrame(raf);
   }, [ready, stations, level]);
 
-  // ── 금융 지점 마커: 금액 없이 아이콘과 이름만 (건물 핀과 헷갈리지 않게) ──
+  // ── 금융 지점 마커: 금액 없이 아이콘과 이름만 (건물 핀과 헷갈리지 않게). 모양은 겹침 판정(layout)이 정한다 ──
   const { branches, radiusAt, highlightBranch } = props;
   useEffect(() => {
     if (!ready) return;
@@ -444,19 +541,15 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
     const keep = new Set(list.map((b) => b.id));
     for (const [id, o] of have) if (!keep.has(id)) { o.marker.setMap(null); have.delete(id); }
     for (const b of list) {
-      const hl = b.id === highlightBranch;
-      const html = `<button type="button" class="o-pin-btn o-fin-pin-btn" data-branch="${esc(b.id)}" aria-label="${esc(b.name)}" aria-pressed="${hl}">
-        <span class="o-fin-pin ${b.kind}${hl ? ' hl' : ''}">${LANDMARK_SVG}${esc(b.brand)}</span></button>`;
       const cur = have.get(b.id);
-      if (cur) {
-        if (cur.sig !== html) { cur.marker.setIcon({ content: html, anchor: new nm.Point(0, 0) }); cur.marker.setZIndex(hl ? 150 : 100); cur.sig = html; }
-        continue;
-      }
+      if (cur) { cur.b = b; continue; }
       have.set(b.id, {
-        sig: html,
-        marker: new nm.Marker({ map: map.current, position: new nm.LatLng(b.lat, b.lng), icon: { content: html, anchor: new nm.Point(0, 0) }, zIndex: hl ? 150 : 100, clickable: false }),
+        b, sig: '', visible: true,
+        marker: new nm.Marker({ map: map.current, position: new nm.LatLng(b.lat, b.lng), zIndex: 100, clickable: false }),
       });
     }
+    const raf = requestAnimationFrame(() => layoutRef.current());
+    return () => cancelAnimationFrame(raf);
   }, [ready, branches, level, highlightBranch]);
 
   // ── 선택한 건물의 반경 500m ──
