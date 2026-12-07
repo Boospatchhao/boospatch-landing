@@ -69,14 +69,49 @@ def r_one(key: str, table: str) -> list[dict]:
         page += 1
 
 
-def kakao_place(key: str, name: str) -> tuple[float, float] | None:
-    q = "서울 " + name.split("/")[0]
-    req = urllib.request.Request("https://dapi.kakao.com/v2/local/search/keyword.json?" + urllib.parse.urlencode({"query": q, "size": 5}),
+# 상권 위치: 이름만 검색하면 엉뚱한 곳이 잡히는 상권(도로 이름, 'A/B' 묶음)은 기준 역을 정해 그 역들의 가운데로 본다
+ANCHORS: dict[str, list[str]] = {
+    "강남대로": ["강남역", "신논현역"], "테헤란로": ["역삼역", "선릉역"], "도산대로": ["신사역", "압구정로데오역"],
+    "학동/강남구청역": ["학동역", "강남구청역"], "방배역/내방역": ["방배역", "내방역"], "양재말죽거리": ["양재역"],
+    "종로": ["종각역", "종로3가역"], "동대문": ["동대문역", "동대문역사문화공원역"], "남대문": ["회현역"],
+    "을지로": ["을지로입구역", "을지로3가역"], "명동": ["명동역"], "시청": ["시청역"], "광화문": ["광화문역"],
+    "충무로": ["충무로역"], "방산시장": ["을지로4가역"], "홍대/합정": ["홍대입구역", "합정역"], "신촌/이대": ["신촌역", "이대역"],
+    "잠실/송파": ["잠실역", "송파역"], "독산/시흥": ["독산역", "금천구청역"], "혜화동": ["혜화역"], "경희대": ["회기역"],
+    "숙명여대": ["숙대입구역"], "성신여대": ["성신여대입구역"], "건대입구": ["건대입구역"], "서울대입구역": ["서울대입구역"],
+    "목동": ["오목교역"], "뚝섬": ["뚝섬역", "성수역"], "청량리": ["청량리역"], "이태원": ["이태원역"], "용산역": ["용산역"],
+    "압구정": ["압구정역", "압구정로데오역"], "청담": ["청담역"], "왕십리": ["왕십리역"], "사당": ["사당역"], "수유": ["수유역"],
+}
+
+
+def _kakao(key: str, query: str, station: bool) -> list[dict]:
+    params = {"query": query, "size": 5}
+    if station:
+        params["category_group_code"] = "SW8"
+    req = urllib.request.Request("https://dapi.kakao.com/v2/local/search/keyword.json?" + urllib.parse.urlencode(params),
                                  headers={"Authorization": f"KakaoAK {key}"})
-    for d in json.loads(urllib.request.urlopen(req, timeout=20).read()).get("documents", []):
-        if (d.get("address_name") or "").startswith("서울"):
+    return [d for d in json.loads(urllib.request.urlopen(req, timeout=20).read()).get("documents", [])
+            if (d.get("address_name") or "").startswith("서울")]
+
+
+def station_at(key: str, name: str) -> tuple[float, float] | None:
+    """'신촌역' → 지하철역 좌표 (역 이름이 그 이름으로 시작하는 것)"""
+    base = name.removesuffix("역")
+    for d in _kakao(key, name if name.endswith("역") else name + "역", True):
+        if d["place_name"].replace(" ", "").startswith(base):
             return float(d["y"]), float(d["x"])
     return None
+
+
+def kakao_place(key: str, name: str) -> tuple[float, float] | None:
+    """상권 위치: 기준 역이 정해져 있으면 그 역들의 가운데 → 'A/B' 는 각 이름의 역 가운데 → 이름의 역 → 이름 검색"""
+    parts = ANCHORS.get(name) or name.split("/")
+    pts = [p for p in (station_at(key, x) for x in parts) if p]
+    if not pts and name not in ANCHORS:
+        docs = _kakao(key, "서울 " + name, False)
+        pts = [(float(docs[0]["y"]), float(docs[0]["x"]))] if docs else []
+    if not pts:
+        return None
+    return sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
 
 
 def dist_m(a: tuple[float, float], b: tuple[float, float]) -> float:
@@ -119,7 +154,7 @@ def main() -> None:
                     [(full.split(">")[-1], full, b, round(v * 1000 * M2_PER_PY), q, src) for (full, b), (v, q, src) in got.items()])
     # 상권 위치
     kkey = _optional("KAKAO_REST_API_KEY")
-    have = {r[0] for r in con.execute("SELECT full FROM public_rent_region WHERE lat IS NOT NULL")}
+    have = set() if "--relocate" in sys.argv else {r[0] for r in con.execute("SELECT full FROM public_rent_region WHERE lat IS NOT NULL")}
     for full in sorted({f for f, _ in got} - have):
         pos = kakao_place(kkey, full.split(">")[-1]) if kkey else None
         con.execute("INSERT OR REPLACE INTO public_rent_region VALUES(?,?,?,?)", (full, full.split(">")[-1], *(pos or (None, None))))
