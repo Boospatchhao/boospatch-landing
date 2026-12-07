@@ -349,7 +349,7 @@ npm run test:office && npm run check:office && npm run typecheck && npm run buil
 | 순위 | 할 일 | 왜 남았나 |
 | --- | --- | --- |
 | 1 | 배포 구조 정하기와 옮기기 | 지금은 로컬 SQLite(`office.db` 약 수백 MB)와 로컬 사진 폴더를 읽어요. Vercel 같은 서버리스에서는 파일을 못 읽고 못 써요. DB(Turso/MotherDuck 등)와 사진 저장소(Supabase Storage 등)를 정해 옮겨야 해요 |
-| 2 | 매일 수집 자동 실행 | **오픈 전까지 하지 않음 (대표 결정 2026-12-07).** 예약 작업을 만들지 않아요. 데이터는 필요할 때 `run_daily` 를 손으로 돌려요. 생활인구 격자는 그동안 비는 날이 생겨요(오픈 직전에 zip 으로 한 달 치를 다시 채우면 돼요) |
+| 2 | 매일 수집 자동 실행 | **등록함 (2026-12-07, 대표 지시로 앞선 '오픈 전까지 안 함' 결정을 바꿈).** 아래 '매일 수집 예약' 참고. 배포 뒤 GitHub Actions 로 옮기면 이 PC 예약 작업은 꺼요 |
 | 3 | 매칭률 올리기 | 가려진 지번 때문에 일반건물 거래 48%(강남 75%), 토지 35%만 필지를 찾았어요. 지도에 안 나오는 거래가 절반이에요 |
 | 4 | 임대료 제보 검수와 현장조사 입력 | 제보는 `rent_report` 에 쌓이기만 하고 반영할 화면이 없어요. 현장조사 값을 넣는 형식·도구도 없어요(`rent_survey` 0건) |
 | 5 | 4종 밖 건물·집합건물 | 숙박·판매시설 등 502곳, 구분상가 거래 2만여 건은 핀에 안 나와요 |
@@ -357,3 +357,11 @@ npm run test:office && npm run check:office && npm run typecheck && npm run buil
 | 7 | 관심 건물 로그인 연동 | 지금은 기기(localStorage)에만 저장돼요 |
 | 8 | 추정가 정확도 | 중앙값 오차 약 21%. 층수·연식·거래 시점 보정 여지 |
 | 9 | 로컬 브랜치 정리 | 재개발 쪽 커밋에 388MB 캐시 파일이 있어 로컬 브랜치를 그대로 못 올려요. 지금은 office 커밋만 골라 `feat/office-building` 에 올려요. main 으로 PR 도 아직 없어요 |
+
+## 매일 수집 예약 (다음 작업 [1]) — 2026-12-07
+
+- Windows 예약 작업 `Boospatch_Office_Daily`: 매일 04:00, `scripts/office/run_daily_task.cmd` → `python -m scripts.office.run_daily`
+  - 4시에 PC 가 꺼져 있었으면 켜진 뒤 바로 실행(StartWhenAvailable), 절전 중이면 깨워서 실행(WakeToRun), 최대 6시간, 겹쳐 실행하지 않음
+  - **로그인한 상태에서만 돌아요.** 로그인하지 않아도 돌게(S4U) 등록하려면 관리자 권한이 필요해서 거부됐어요. 관리자 PowerShell 에서 한 번 다시 등록하면 바뀌어요
+- 로그: 화면 출력 `data/office/logs/run_daily_YYYYMMDD.log`, 단계별 종료 코드와 걸린 시간 `data/office/logs/last_run.json`. 한 단계가 실패해도 다음 단계는 계속하고, 실패한 단계가 있으면 종료 코드 1
+- 빠진 날 이어 받기: 실거래 최근 3개월 다시, 생활인구 격자는 API(가장 최근 하루) + 최근 35일 중 빠진 날을 열린데이터광장 zip(이번 달 일별, 지난달 월별)으로, 행정동 생활인구 최근 2개월 중 빠진 날, 지하철 최근 30일 중 빠진 날

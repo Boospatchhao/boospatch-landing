@@ -4,6 +4,11 @@
   python -m scripts.office.run_daily              # 최근 3개월 다시 받고, 못 한 매칭을 이어서
   python -m scripts.office.run_daily --months 36  # 처음부터 (원본 캐시가 있으면 호출하지 않는다)
 
+예약 작업 (2026-12-07 대표 지시): 이 PC 의 Windows 예약 작업 "Boospatch_Office_Daily" 가 매일 04:00 에
+  scripts/office/run_daily_task.cmd 를 돌린다. 화면 출력은 data/office/logs/run_daily_YYYYMMDD.log,
+  단계별 결과는 data/office/logs/last_run.json. 실패한 단계가 있어도 다음 단계는 계속하고,
+  빠진 날짜는 다음 실행에서 이어서 받는다 (실거래 최근 3개월, 생활인구 격자 최근 35일 zip, 행정동 최근 2개월, 지하철 최근 30일)
+
 이어서 돌려도 안전하다
   · 원본 응답은 data/office/raw.db 에 남아 있어 같은 호출을 다시 하지 않는다
   · 매칭은 아직 안 본 거래(match_note 가 비었거나 error)만 최근 거래부터 본다
@@ -13,32 +18,56 @@
 from __future__ import annotations
 
 import argparse
+import json
 import subprocess
 import sys
+import time
+from datetime import datetime
 
-from ._common import ROOT, log
+from ._common import DATA, ROOT, log
 
 sys.stdout.reconfigure(encoding="utf-8")
 
 
+STEPS: list[dict] = []
+
+
 def run(*args: str) -> int:
     log("▶", " ".join(args))
-    return subprocess.call([sys.executable, "-u", "-m", *args], cwd=ROOT)
+    t0 = time.time()
+    try:
+        code = subprocess.call([sys.executable, "-u", "-m", *args], cwd=ROOT)
+    except Exception as e:   # 파이썬을 못 띄운 경우까지 기록한다
+        log("  ! 실행 실패:", e)
+        code = -1
+    STEPS.append({"step": " ".join(args), "code": code, "sec": round(time.time() - t0)})
+    if code:
+        log(f"  ! 실패 (종료 코드 {code}). 다음 단계는 계속하고, 빠진 것은 다음 실행에서 이어서 받아요")
+    return code
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--months", type=int, default=3)
     a = ap.parse_args()
+    started = datetime.now().isoformat(timespec="seconds")
     run("scripts.office.ingest_deals", "--all", "--months", str(a.months))
     run("scripts.office.match_buildings", "--all")
-    code = run("scripts.office.build_stats")
-    # 주변 상권: 생활인구(250m 격자)는 OpenAPI 가 하루 치만 줘서 매일 받아야 쌓인다.
+    run("scripts.office.build_stats")
+    # 주변 상권: 생활인구(250m 격자)는 OpenAPI 가 가장 최근 하루 치만 준다. 빠진 날은 열린데이터광장 zip 으로 채운다
     # 분기 통계는 새 분기가 올라왔을 때만, 지하철은 아직 안 받은 날만 받는다
     run("scripts.office.ingest_area")
+    run("scripts.office.ingest_living_zip", "--days", "35")
     run("scripts.office.build_area")
-    run("scripts.office.ingest_public_rent")   # 공공 통계 임대료 (13-6). R_ONE_API_KEY 가 없으면 건너뛴다
-    sys.exit(code)
+    run("scripts.office.ingest_public_rent")   # 공공 통계 임대료·공실률 (13-6)
+    failed = [s for s in STEPS if s["code"]]
+    logs = DATA / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    (logs / "last_run.json").write_text(json.dumps({
+        "started": started, "finished": datetime.now().isoformat(timespec="seconds"), "ok": not failed, "steps": STEPS,
+    }, ensure_ascii=False, indent=1), encoding="utf-8")
+    log("완료" if not failed else f"실패한 단계 {len(failed)}개: " + ", ".join(s["step"] for s in failed))
+    sys.exit(1 if failed else 0)
 
 
 if __name__ == "__main__":
