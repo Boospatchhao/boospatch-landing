@@ -100,6 +100,18 @@ def hub_items(raw, op: str, pnu: str) -> tuple[list[dict] | None, str]:
         page += 1
 
 
+def _landchar_ok(b: str) -> bool:
+    """정상 응답: 값이 있거나, 그 해 자료가 없다는 '0건' 응답 (resultCode 빈 값, totalCount 0).
+    0건을 오류로 보면 작년 값을 찾아보지도 않고 거래가 오류로 끝난다 (2026-12-08 발견)"""
+    if "landCharacteristicss" in b:
+        return True
+    try:
+        r = json.loads(b).get("response") or {}
+    except (ValueError, AttributeError):
+        return False
+    return not r.get("resultCode") and str(r.get("totalCount")) == "0"
+
+
 def land_char(raw, pnu: str) -> tuple[dict | None, str]:
     """토지특성 (가장 최근 기준연도). 없으면 None, ''"""
     key = env_key("VWORLD_API_KEY")
@@ -107,7 +119,7 @@ def land_char(raw, pnu: str) -> tuple[dict | None, str]:
         url = (f"{VWORLD}/ned/data/getLandCharacteristics?pnu={pnu}&stdrYear={year}&format=json"
                f"&numOfRows=10&pageNo=1&domain=localhost&key={key}")
         body, err = cached(raw, "vworld_landchar", f"{pnu}:{year}", url, quota="vworld",
-                           referer=VWORLD_REFERER, ok=lambda b: "landCharacteristicss" in b)
+                           referer=VWORLD_REFERER, ok=_landchar_ok)
         if err:
             return None, err
         rows = (json.loads(body).get("landCharacteristicss") or {}).get("field") or []
@@ -539,9 +551,12 @@ def main() -> None:
     if not gus:
         raise SystemExit("--gu 11680 또는 --all")
     try:
-        for gu in gus:
-            st = run_gu(con, raw, gu, a.limit, a.retry or a.redo, a.since, a.src, a.redo, a.pending)
-            log(f"{SEOUL_GU[gu]}: {st}")
+        # 대기 처리는 일반건물을 먼저 — 토지는 필지마다 토지특성을 여러 번 불러 하루 몫을 많이 쓴다
+        srcs = [a.src] if a.src or not a.pending else ["nrg", "land"]
+        for s in srcs:
+            for gu in gus:
+                st = run_gu(con, raw, gu, a.limit, a.retry or a.redo, a.since, s, a.redo, a.pending)
+                log(f"{SEOUL_GU[gu]}{f' ({s})' if s else ''}: {st}")
     except QuotaExceeded as e:
         con.commit()
         log(f"중단: {e}")
