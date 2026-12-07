@@ -14,6 +14,8 @@
     public_rent(region, full, band, rent_ppy, quarter, src)   층 구분 B / 1 / 2 / 3+, 평당 월세(원)
     public_rent_region(region, full, lat, lng)
     area_stat.rent1f_public_ppy                              동 중심에서 1.5km 안 가장 가까운 상권의 1층
+    area_stat.vacancy, vacancy_quarter                       같은 방식으로 상권 공실률 (중대형상가). 1.5km 안에 없으면 서울 전체
+                                                             (건물 임대 수입은 이 공실률을 빼고 계산한다, 기획서 4-3)
 """
 from __future__ import annotations
 
@@ -31,6 +33,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 
 R_ONE = "https://www.reb.or.kr/r-one/openapi/SttsApiTblData.do"
 TABLES = [("T241873134863890", "mid"), ("T246233134891629", "small")]
+VACANCY_TABLE = "T249633134845544"   # 지역별 공실률 (중대형상가) — 상권, 대권역, 서울
 DDL = """
 CREATE TABLE IF NOT EXISTS public_rent(
   region TEXT NOT NULL, full TEXT NOT NULL, band TEXT NOT NULL, rent_ppy INTEGER NOT NULL, quarter TEXT NOT NULL, src TEXT NOT NULL,
@@ -168,8 +171,34 @@ def main() -> None:
         if near and near[0][0] <= DONG_RADIUS_M:
             con.execute("UPDATE area_stat SET rent1f_public_ppy=? WHERE code=?", (first[near[0][1]], code))
             n += 1
+    vacancy(con, key, regions)
     con.commit()
     log(f"공공 통계 임대료: 상권 {len(regions)}곳 · 1층 값이 들어간 동 {n}곳")
+
+
+def vacancy(con, key: str, regions: list) -> None:
+    """상권 공실률 (중대형상가, 최신 분기) → 동마다 가까운 상권, 없으면 서울 전체"""
+    rows = [r for r in r_one(key, VACANCY_TABLE) if (r.get("CLS_FULLNM") or "").startswith("서울") and r.get("DTA_VAL") is not None]
+    if not rows:
+        log("공실률을 받지 못했어요. 기존 값은 그대로")
+        return
+    last = max(r["WRTTIME_IDTFR_ID"] for r in rows)
+    val = {r["CLS_FULLNM"]: float(r["DTA_VAL"]) / 100 for r in rows if r["WRTTIME_IDTFR_ID"] == last}
+    seoul = val.get("서울")
+    q = f"{int(last[4:])}분기"   # 화면 보조 줄: "부동산원 · 2분기 · 강남대로"
+    n_area = n_seoul = 0
+    for code, lat, lng in con.execute("SELECT code, lat, lng FROM area_stat WHERE level='dong' AND lat IS NOT NULL").fetchall():
+        near = sorted((dist_m((lat, lng), p), f) for f, p in regions if f in val)
+        if near and near[0][0] <= DONG_RADIUS_M:
+            f = near[0][1]
+            con.execute("UPDATE area_stat SET vacancy=?, vacancy_quarter=? WHERE code=?", (round(val[f], 4), f"{q} · {f.split('>')[-1]}", code))
+            n_area += 1
+        elif seoul is not None:
+            con.execute("UPDATE area_stat SET vacancy=?, vacancy_quarter=? WHERE code=?", (round(seoul, 4), f"{q} · 서울", code))
+            n_seoul += 1
+    if seoul is not None:
+        con.execute("UPDATE area_stat SET vacancy=?, vacancy_quarter=? WHERE level IN ('seoul','gu')", (round(seoul, 4), f"{q} · 서울"))
+    log(f"공실률 {q}: 상권 값 {n_area}개 동, 서울 전체 값 {n_seoul}개 동 (서울 {seoul * 100:.1f}%)" if seoul is not None else f"공실률 {q}: 상권 값 {n_area}개 동")
 
 
 def _optional(name: str) -> str:
