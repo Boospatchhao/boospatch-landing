@@ -14,6 +14,7 @@ export interface OfficeFilter {
   road: RoadClass[];
   zoning: string[];             // ZONING_OPTIONS.key
   period: number | null;        // 거래 시기 1 | 3 | 5 년 이내, null = 전체
+  trade?: string | null;        // 이 상권 건물만 (유동인구 상권 카드, URL ta)
 }
 
 export const DEFAULT_FILTER: OfficeFilter = {
@@ -24,7 +25,7 @@ export const DEFAULT_FILTER: OfficeFilter = {
 };
 
 export const cloneFilter = (f: OfficeFilter): OfficeFilter => ({
-  gu: [...f.gu], kinds: [...f.kinds], price: [...f.price], land: [...f.land], age: f.age, road: [...f.road], zoning: [...f.zoning], period: f.period,
+  gu: [...f.gu], kinds: [...f.kinds], price: [...f.price], land: [...f.land], age: f.age, road: [...f.road], zoning: [...f.zoning], period: f.period, ...(f.trade ? { trade: f.trade } : {}),
 });
 
 const list = (v: string | null) => (v ? v.split(',').filter(Boolean) : []);
@@ -51,6 +52,7 @@ export function parseFilter(sp: URLSearchParams): OfficeFilter {
     road: inSet(list(sp.get('road')), ['main', 'back'] as const),
     zoning: inSet(list(sp.get('zone')), ZONING_OPTIONS.map((z) => z.key)),
     period: (PERIOD_OPTIONS as readonly number[]).includes(yr) ? yr : null,
+    ...(/^\d{5,10}$/.test(sp.get('ta') ?? '') ? { trade: sp.get('ta') } : {}),
   };
 }
 
@@ -58,7 +60,7 @@ const isFullRange = (r: [number, number], def: { min: number; max: number }) => 
 
 /** 필터만 쿼리로. 기본값은 쓰지 않는다 */
 export function serializeFilter(f: OfficeFilter, into: URLSearchParams = new URLSearchParams()): URLSearchParams {
-  for (const k of ['gu', 'kind', 'price', 'land', 'age', 'road', 'zone', 'yr']) into.delete(k);
+  for (const k of ['gu', 'kind', 'price', 'land', 'age', 'road', 'zone', 'yr', 'ta']) into.delete(k);
   if (f.gu.length) into.set('gu', f.gu.join(','));
   if (f.kinds.length) into.set('kind', f.kinds.join(','));
   if (!isFullRange(f.price, FILTER_RANGE.price)) into.set('price', `${f.price[0]}-${f.price[1]}`);
@@ -67,13 +69,14 @@ export function serializeFilter(f: OfficeFilter, into: URLSearchParams = new URL
   if (f.road.length) into.set('road', f.road.join(','));
   if (f.zoning.length) into.set('zone', f.zoning.join(','));
   if (f.period != null) into.set('yr', String(f.period));
+  if (f.trade) into.set('ta', f.trade);
   return into;
 }
 
 /** 적용된 조건 수 (필터 버튼 배지) */
 export function filterCount(f: OfficeFilter): number {
   return (f.gu.length ? 1 : 0) + (f.kinds.length ? 1 : 0) + (isFullRange(f.price, FILTER_RANGE.price) ? 0 : 1)
-    + (isFullRange(f.land, FILTER_RANGE.land) ? 0 : 1) + (f.age != null ? 1 : 0) + (f.road.length ? 1 : 0) + (f.zoning.length ? 1 : 0) + (f.period != null ? 1 : 0);
+    + (isFullRange(f.land, FILTER_RANGE.land) ? 0 : 1) + (f.age != null ? 1 : 0) + (f.road.length ? 1 : 0) + (f.zoning.length ? 1 : 0) + (f.period != null ? 1 : 0) + (f.trade ? 1 : 0);
 }
 
 /** '30억 ~ 100억', 최댓값이면 '30억 이상', 전체면 '전체' */

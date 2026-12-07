@@ -12,8 +12,8 @@ import { MAP, POLYGON_TOKENS, ZOOM, levelOf, type Kind, type Level } from '../_l
 import type { MapView } from '../_lib/filters';
 import { ppy, rentPpy, won, ymPin, ymText } from '../_lib/format';
 import { KIND_LABEL, KIND_SHORT, UI } from '../_lib/labels.ui';
-import type { AreaItem, Pin, PopulationGrid } from '../_lib/types';
-import { multipleOf, popLevel, timesText, topPctOf } from '../_lib/population';
+import type { AreaItem, Pin, PopulationGrid, PopulationTrades } from '../_lib/types';
+import { multipleOf, popLevel } from '../_lib/population';
 import type { Branch } from '../_lib/finance';
 import type { Bbox } from '../_lib/api';
 import { HEART_SVG, LANDMARK_SVG, TRAIN_SVG } from './icons';
@@ -46,18 +46,20 @@ interface Props {
   radiusAt: { lat: number; lng: number; meters: number } | null;   // 선택한 건물의 반경 500m
   highlightBranch: string | null;
   onPickBranch: (id: string) => void;
-  /** 유동인구 레이어 (기획서 12-13). 켜면 건물 영역 채움과 동 말풍선을 숨긴다 */
-  pop: { grid: PopulationGrid | null; hour: number; cell: string | null; card: boolean } | null;
-  onPickCell: (id: string | null) => void;
+  /** 유동인구 레이어 (캔버스 C-21). 동 단계는 상권 영역, 필지 단계는 옅은 상권 영역 + 상권 안 250m 격자.
+      켜면 건물 영역 채움과 동 말풍선을 숨긴다 */
+  pop: { trades: PopulationTrades | null; grid: PopulationGrid | null; hour: number; sel: PopSel | null } | null;
+  onPickPop: (sel: PopSel | null) => void;
 }
+export type PopSel = { kind: 'trade'; code: string } | { kind: 'cell'; id: string };
 type Mode = 'full' | 'small' | 'hidden';
-const POP_OPACITY = [0.4, 0.5, 0.6, 0.7, 0.8];
 const POP_TOKENS = ['--orange-100', '--orange-200', '--orange-300', '--orange-400', '--orange-600'];
 
 interface PinObj {
   marker: any; polygon: any | null; sig: string; pin: Pin; mode: Mode; visible: boolean;
   box: { full: { w: number; h: number } | null; small: { w: number; h: number } | null };
 }
+const ringArea = (ring: [number, number][]) => Math.abs(ring.reduce((s, p, i) => { const q = ring[(i + 1) % ring.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
 function inPoly(x: number, y: number, ring: [number, number][]): boolean {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -110,7 +112,6 @@ function estimateBox(p: Pin, unit: 'total' | 'ppy', mode: 'full' | 'small', sel:
 function clusterHtml(n: number, key: string, big: boolean): string {
   return `<button type="button" class="o-cluster-btn" data-cluster="${key}" aria-label="${esc(UI.quick.cluster(n))}"><span class="o-cluster${big ? ' big' : ''}"><span class="n">${n}</span><span class="u">${UI.quick.clusterUnit}</span></span></button>`;
 }
-const fmtPeople = (n: number) => `${Math.round(n).toLocaleString('ko-KR')}명`;
 
 /** 지하철역: 호선 색 원 + 역 이름. 건물 핀과 겹치면 이름을 숨기고 원만 (기획서 13-7) */
 function stationHtml(s: StationMarker, iconOnly: boolean): string {
@@ -140,7 +141,8 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
   const pinObjs = useRef(new Map<number, PinObj>());
   const clusterObjs = useRef<any[]>([]);
   const cellObjs = useRef(new Map<string, { polygon: any; sig: string; poly: [number, number][] }>());
-  const cellCard = useRef<any>(null);
+  const tradeObjs = useRef(new Map<string, { polygon: any; sig: string }>());
+  const tradeLabels = useRef<any[]>([]);
   const stationObjs = useRef(new Map<string, { marker: any; s: StationMarker; sig: string }>());
   const layoutRef = useRef<() => void>(() => {});
   const finObjs = useRef(new Map<string, { marker: any; b: Branch; sig: string; visible: boolean }>());
@@ -184,17 +186,23 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
     let down: { x: number; y: number } | null = null;
     const onDown = (e: PointerEvent) => { down = { x: e.clientX, y: e.clientY }; };
     const onClick = (e: MouseEvent) => {
-      const t = (e.target as HTMLElement).closest?.('[data-pin],[data-area],[data-branch],[data-cluster]') as HTMLElement | null;
+      const t = (e.target as HTMLElement).closest?.('[data-pin],[data-area],[data-branch],[data-cluster],[data-trade]') as HTMLElement | null;
       if (!t) {
         // 유동인구 격자: 지도를 끌지 않고 누른 곳의 격자를 고른다
+        // 유동인구: 필지 단계는 격자 먼저, 아니면 누른 곳을 감싼 가장 작은 상권
         const pop = cb.current.pop, m = map.current;
-        if (!pop?.grid || !m || !node || (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6)) return;
+        if (!pop || !m || !node || (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6)) return;
         const r = node.getBoundingClientRect();
         const c = m.getProjection().fromOffsetToCoord(new window.naver.maps.Point(e.clientX - r.left, e.clientY - r.top));
-        const hit = pop.grid.cells.find((g) => inPoly(c.lng(), c.lat(), g.poly));
-        cb.current.onPickCell(hit && hit.id !== pop.cell ? hit.id : null);
+        const x = c.lng(), y = c.lat();
+        const cell = cb.current.level === 'parcel' ? pop.grid?.cells.find((g) => inPoly(x, y, g.poly)) : undefined;
+        if (cell) { cb.current.onPickPop(pop.sel?.kind === 'cell' && pop.sel.id === cell.id ? null : { kind: 'cell', id: cell.id }); return; }
+        const trade = (pop.trades?.trades ?? []).filter((t) => t.mult.some((v) => v != null) && t.poly.some((ring) => inPoly(x, y, ring)))
+          .sort((a, b) => ringArea(a.poly[0]) - ringArea(b.poly[0]))[0];
+        cb.current.onPickPop(trade && !(pop.sel?.kind === 'trade' && pop.sel.code === trade.code) ? { kind: 'trade', code: trade.code } : null);
         return;
       }
+      if (t.dataset.trade) { cb.current.onPickPop({ kind: 'trade', code: t.dataset.trade }); return; }
       if (t.dataset.cluster) {
         const [lat, lng] = t.dataset.cluster.split(',').map(Number);
         const m = map.current;
@@ -466,49 +474,77 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, pins, level, unit, showRent, selectedId, selectedPin, favs, popOn]);
 
-  // ── 유동인구 격자 (기획서 12-13): 서울 상업지 1칸 평균 대비 5단계 색. 격자 사이 흰 선 1px, 선택한 격자는 2px 테두리 ──
+  // ── 유동인구 (캔버스 C-21) ──
+  // 동 단계: 상권 영역을 5단계 색(투명도 0.6, 테두리 orange-600 1.5px)으로 칠하고 가운데에 이름과 배수 라벨
+  // 필지 단계: 상권 영역은 옅게, 상권 안쪽 250m 격자만 같은 5단계 색. 상권 밖, 자료 없는 곳은 칠하지 않는다
   const pop = props.pop;
   useEffect(() => {
     if (!ready) return;
-    const nm = window.naver.maps, have = cellObjs.current;
+    const nm = window.naver.maps, m = map.current;
     const css = getComputedStyle(el.current!);
     const token = (name: string) => css.getPropertyValue(name).trim();
-    const grid = pop?.grid ?? null;
-    const cells = grid && level !== 'gu' ? grid.cells : [];
-    const keep = new Set(cells.map((c) => c.id));
+    const hour = pop?.hour ?? 0;
+    const parcel = level === 'parcel';
+    // 상권 영역
+    const trades = pop?.trades && level !== 'gu' ? pop.trades.trades.filter((t) => t.mult[hour] != null) : [];
+    const have = tradeObjs.current;
+    const keep = new Set(trades.map((t) => t.code));
     for (const [id, o] of have) if (!keep.has(id)) { o.polygon.setMap(null); have.delete(id); }
-    const ref = grid?.seoul[pop!.hour] ?? 0;
+    for (const t of trades) {
+      const lv = popLevel(t.mult[hour]!);
+      const sel = pop?.sel?.kind === 'trade' && pop.sel.code === t.code;
+      const sig = `${lv}|${sel}|${parcel}`;
+      const style = {
+        fillColor: token(POP_TOKENS[lv]), fillOpacity: parcel ? 0.15 : 0.6,
+        strokeColor: token(sel ? '--foreground' : '--orange-600'), strokeWeight: sel ? 3 : parcel ? 1 : 1.5, strokeOpacity: parcel && !sel ? 0.6 : 1,
+        zIndex: sel ? 5 : 3,
+      };
+      const cur = have.get(t.code);
+      if (cur) { if (cur.sig !== sig) { cur.polygon.setOptions(style); cur.sig = sig; } continue; }
+      have.set(t.code, { sig, polygon: new nm.Polygon({ map: m, paths: t.poly.map((ring) => ring.map(([lng, lat]) => new nm.LatLng(lat, lng))), clickable: false, ...style }) });
+    }
+    // 상권 안 격자 (필지 단계)
+    const grid = pop?.grid ?? null;
+    const cells = grid && parcel ? grid.cells : [];
+    const haveC = cellObjs.current;
+    const keepC = new Set(cells.map((c) => c.id));
+    for (const [id, o] of haveC) if (!keepC.has(id)) { o.polygon.setMap(null); haveC.delete(id); }
+    const ref = grid?.seoul[hour] ?? 0;
     for (const c of cells) {
-      const x = multipleOf(c.pop[pop!.hour], ref);
-      const sel = c.id === pop!.cell;
+      const x = multipleOf(c.pop[hour], ref);
+      const sel = pop?.sel?.kind === 'cell' && pop.sel.id === c.id;
       const lv = x == null ? -1 : popLevel(x);
       const sig = `${lv}|${sel}`;
       const style = lv < 0
-        ? { fillOpacity: 0, strokeOpacity: sel ? 1 : 0, strokeColor: token('--foreground'), strokeWeight: sel ? 2 : 0 }
-        : { fillColor: token(POP_TOKENS[lv]), fillOpacity: POP_OPACITY[lv], strokeColor: token(sel ? '--foreground' : '--background'), strokeWeight: sel ? 2 : 1, strokeOpacity: 1 };
-      const cur = have.get(c.id);
-      if (cur) { if (cur.sig !== sig) { cur.polygon.setOptions({ ...style, zIndex: sel ? 1 : 0 }); cur.sig = sig; } continue; }
-      have.set(c.id, {
+        ? { fillOpacity: 0, strokeOpacity: sel ? 1 : 0, strokeColor: token('--foreground'), strokeWeight: sel ? 3 : 0 }
+        : { fillColor: token(POP_TOKENS[lv]), fillOpacity: 0.6, strokeColor: token(sel ? '--foreground' : '--background'), strokeWeight: sel ? 3 : 1, strokeOpacity: 1 };
+      const cur = haveC.get(c.id);
+      if (cur) { if (cur.sig !== sig) { cur.polygon.setOptions({ ...style, zIndex: sel ? 7 : 6 }); cur.sig = sig; } continue; }
+      haveC.set(c.id, {
         sig, poly: c.poly,
-        polygon: new nm.Polygon({ map: map.current, paths: [c.poly.map(([lng, lat]) => new nm.LatLng(lat, lng))], clickable: false, zIndex: sel ? 1 : 0, ...style }),
+        polygon: new nm.Polygon({ map: m, paths: [c.poly.map(([lng, lat]) => new nm.LatLng(lat, lng))], clickable: false, zIndex: sel ? 7 : 6, ...style }),
       });
     }
-    // 데스크톱: 누른 격자 위에 작은 카드 (모바일은 바텀시트 접힘 영역이 대신한다)
-    cellCard.current?.setMap(null);
-    cellCard.current = null;
-    const picked = pop?.card && pop.cell ? cells.find((c) => c.id === pop.cell) : null;
-    if (picked && grid) {
-      const v = picked.pop[pop!.hour];
-      const x = multipleOf(v, ref);
-      const top = topPctOf(grid.seoulQ[pop!.hour], v);
-      const lat = Math.max(...picked.poly.map((p) => p[1])), lng = picked.poly.reduce((s, p) => s + p[0], 0) / picked.poly.length;
-      const basis = UI.area.living.basisAt(grid.daytype, pop!.hour);
-      const P = UI.area.pop;
-      const html = `<div class="o-cell-card" role="status"><div class="o-xs o-mf">${esc(P.cell(basis))}</div>
-        <div class="o-lg o-b7 o-num">${fmtPeople(v)}</div>
-        ${x != null ? `<div class="o-sm">${P.times('')[0]}<b class="o-b7">${timesText(x)}배</b></div>` : ''}
-        ${top != null ? `<div class="o-xs o-mf">${esc(P.top(UI.area.top(top)))}</div>` : ''}</div>`;
-      cellCard.current = new nm.Marker({ map: map.current, position: new nm.LatLng(lat, lng), clickable: false, zIndex: 4_000_000, icon: { content: html, anchor: new nm.Point(0, 0) } });
+    // 라벨 (동 단계): 흰 배경, 위 줄 상권 이름, 아래 줄 배수. 선택한 상권은 검정 배경. 겹치면 큰 배수부터 남긴다
+    for (const l of tradeLabels.current) l.setMap(null);
+    tradeLabels.current = [];
+    if (!parcel && m && trades.length) {
+      const proj = m.getProjection();
+      const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
+      const order = [...trades].sort((a, b) =>
+        Number(pop?.sel?.kind === 'trade' && pop.sel.code === b.code) - Number(pop?.sel?.kind === 'trade' && pop.sel.code === a.code) || b.mult[hour]! - a.mult[hour]!);
+      for (const t of order) {
+        const sel = pop?.sel?.kind === 'trade' && pop.sel.code === t.code;
+        const pt = proj.fromCoordToOffset(new nm.LatLng(t.label[0], t.label[1]));
+        const w = Math.max(t.name.length * 12, 40) + 18, hgt = 38;
+        const r = { x0: pt.x - w / 2, x1: pt.x + w / 2, y0: pt.y - hgt / 2, y1: pt.y + hgt / 2 };
+        if (!sel && placed.some((q) => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0)) continue;
+        placed.push(r);
+        const mult = t.mult[hour]!;
+        const html = `<button type="button" class="o-trade-label${sel ? ' sel' : ''}" data-trade="${esc(t.code)}" aria-label="${esc(UI.area.pop.tradeAria(t.name, mult >= 10 ? mult.toFixed(0) : mult.toFixed(1)))}" aria-pressed="${sel}">
+          <span class="n">${esc(t.name)}</span><span class="v">${mult >= 10 ? mult.toFixed(0) : mult.toFixed(1)}배</span></button>`;
+        tradeLabels.current.push(new nm.Marker({ map: m, position: new nm.LatLng(t.label[0], t.label[1]), clickable: false, zIndex: sel ? 900 : 300, icon: { content: html, anchor: new nm.Point(0, 0) } }));
+      }
     }
   }, [ready, pop, level]);
 

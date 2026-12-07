@@ -6,7 +6,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { conclude, dayMean, dayNightRatio, topAgePair, type AreaMetrics } from '../_lib/area.ts';
 import { AREA_RULES, SEOUL_GU } from '../_lib/constants.ts';
-import type { AreaBlock, Hours, LivingBlock, LivingCompare, PopulationGrid, StationBlock, TradeBlock } from '../_lib/types.ts';
+import type { AreaBlock, Hours, LivingBlock, LivingCompare, PopulationGrid, PopulationTrades, StationBlock, TradeBlock } from '../_lib/types.ts';
 
 type Db = any;
 const hasTable = (db: Db, name: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
@@ -156,11 +156,14 @@ function refQ(db: Db, scope: string): { wd: number[][]; we: number[][] } {
   }
   return out;
 }
-function cellHours(db: Db, cell: string): { wd: Hours; we: Hours } | null {
-  const rows: any[] = db.prepare('SELECT daytype, hour, pop9 FROM living_cell WHERE cell=?').all(cell);
-  const out = { wd: new Array(24).fill(NaN), we: new Array(24).fill(NaN) };
-  for (const r of rows) if (r.pop9 != null) (out as any)[r.daytype][r.hour] = Math.round(r.pop9);
-  return out.wd.every(Number.isFinite) && out.we.every(Number.isFinite) ? out : null;
+const CELL_HA = 6.25;   // 250m 격자 1칸 = 6.25ha
+/** 상권 한 곳의 시각별 1ha당 인구와 배수 (지도와 같은 값) */
+function tradeHours(db: Db, code: string) {
+  const rows: any[] = db.prepare('SELECT daytype, hour, per_ha, multiple FROM trade_living WHERE code=?').all(code);
+  if (!rows.length) return null;
+  const o = { wd: new Array(24).fill(null), we: new Array(24).fill(null), wdMult: new Array(24).fill(null), weMult: new Array(24).fill(null) };
+  for (const r of rows) { (o as any)[r.daytype][r.hour] = r.per_ha; (o as any)[`${r.daytype}Mult`][r.hour] = r.multiple; }
+  return o;
 }
 const distM = (lat1: number, lng1: number, lat2: number, lng2: number) =>
   Math.hypot((lat2 - lat1) * 111_000, (lng2 - lng1) * 111_000 * Math.cos((lat1 * Math.PI) / 180));
@@ -177,23 +180,27 @@ function livingCompare(db: Db, link: any): LivingCompare | null {
   const dong = adong ? refHours(db, `dong9:${adong}`) : null;
   const b = db.prepare('SELECT lat, lng, dong_name FROM building WHERE id=?').get(link.building_id);
   const dongName = adong ? db.prepare('SELECT adong_name FROM trade_area WHERE adong_code=? AND adong_name IS NOT NULL LIMIT 1').get(adong)?.adong_name : null;
+  // 가까운 상권: 지도(상권 영역 레이어)와 같은 상권 값 (1ha당 인구, 배수). 라벨 위치까지 1km 안
   let nearby: LivingCompare['nearby'] = [];
-  if (b && hasTable(db, 'trade_area_cell')) {
+  if (b && hasTable(db, 'trade_living') && hasTable(db, 'trade_area_geom')) {
     const R = AREA_RULES.pop.nearbyTradeM;
     const dLat = R / 111_000, dLng = R / (111_000 * Math.cos((b.lat * Math.PI) / 180));
-    const cand = (db.prepare(`SELECT t.code, t.name, t.kind, t.lat, t.lng, c.cell FROM trade_area t JOIN trade_area_cell c ON c.code=t.code
-        WHERE t.lat BETWEEN ? AND ? AND t.lng BETWEEN ? AND ? AND t.code IS NOT ?`).all(b.lat - dLat, b.lat + dLat, b.lng - dLng, b.lng + dLng, link.trade_code ?? null) as any[])
+    const own = hasTable(db, 'building_trade') ? db.prepare('SELECT code FROM building_trade WHERE building_id=?').get(link.building_id)?.code ?? null : null;
+    const cand = (db.prepare(`SELECT code, name, kind, label_lat lat, label_lng lng FROM trade_area_geom
+        WHERE label_lat BETWEEN ? AND ? AND label_lng BETWEEN ? AND ? AND code IS NOT ?`).all(b.lat - dLat, b.lat + dLat, b.lng - dLng, b.lng + dLng, own) as any[])
       .map((t) => ({ ...t, d: distM(b.lat, b.lng, t.lat, t.lng) }))
-      .filter((t) => t.d <= R && t.cell !== link.cell)
+      .filter((t) => t.d <= R)
       .sort((x, y) => Number(BIG_TRADE.has(y.kind)) - Number(BIG_TRADE.has(x.kind)) || x.d - y.d);
     for (const t of cand) {
       if (nearby.length >= AREA_RULES.pop.nearbyTradeN) break;
-      const h = cellHours(db, t.cell);
-      if (h) nearby.push({ name: t.name, distM: Math.round(t.d / 10) * 10, ...h });
+      const v = tradeHours(db, t.code);
+      if (v) nearby.push({ name: t.name, distM: Math.round(t.d / 10) * 10, ...v });
     }
     nearby = nearby.sort((x, y) => x.distM - y.distM);
   }
+  const s1 = refHours(db, 'seoul1');
   return {
+    seoulPerHa: s1 ? { wd: s1.wd.map((v) => v / CELL_HA), we: s1.we.map((v) => v / CELL_HA) } : { wd: seoul.wd.map((v) => v / (9 * CELL_HA)), we: seoul.we.map((v) => v / (9 * CELL_HA)) },
     seoul, seoulQ: refQ(db, 'seoul9'),
     gu: gu && guCode ? { name: SEOUL_GU.find((g) => g.code === guCode)?.name ?? '', ...gu } : null,
     dong: dong ? { name: dongName ?? b?.dong_name ?? '', ...dong } : null,
@@ -208,19 +215,30 @@ export function queryPopulationGrid(db: Db, b: { swLat: number; swLng: number; n
   const ref = refHours(db, 'seoul1');
   if (!ref) return empty;
   const max = AREA_RULES.pop.maxGridCells;
-  const geo: any[] = db.prepare('SELECT cell, poly FROM grid_geo WHERE n>=? AND s<=? AND e>=? AND w<=? LIMIT ?')
+  // 상권 안 격자만 (상권 밖 주거지, 공원 등은 칠하지 않는다). 상권 경계가 아직 없으면 모든 격자
+  const inTrade = hasTable(db, 'trade_cell_w') && !!db.prepare('SELECT 1 FROM trade_cell_w LIMIT 1').get();
+  const geo: any[] = db.prepare(`SELECT g.cell, g.poly FROM grid_geo g WHERE g.n>=? AND g.s<=? AND g.e>=? AND g.w<=?
+      ${inTrade ? 'AND EXISTS (SELECT 1 FROM trade_cell_w t WHERE t.cell=g.cell)' : ''} LIMIT ?`)
     .all(b.swLat, b.neLat, b.swLng, b.neLng, max + 1);
   const truncated = geo.length > max;
   const list = geo.slice(0, max);
   const pop = new Map<string, number[]>();
+  const other = new Map<string, number[]>();
+  const otherDt = daytype === 'wd' ? 'we' : 'wd';
+  const DAY = new Set<number>(AREA_RULES.dayHours);
   for (let i = 0; i < list.length; i += 500) {
     const part = list.slice(i, i + 500);
-    const rows: any[] = db.prepare(`SELECT cell, hour, pop FROM living_cell WHERE daytype=? AND cell IN (${part.map(() => '?').join(',')})`)
-      .all(daytype, ...part.map((g) => g.cell));
+    const rows: any[] = db.prepare(`SELECT cell, daytype, hour, pop FROM living_cell WHERE cell IN (${part.map(() => '?').join(',')})`)
+      .all(...part.map((g) => g.cell));
     for (const r of rows) {
-      let a = pop.get(r.cell);
-      if (!a) { a = new Array(24).fill(0); pop.set(r.cell, a); }
-      a[r.hour] = Math.round(r.pop);
+      if (r.daytype === daytype) {
+        let a = pop.get(r.cell);
+        if (!a) { a = new Array(24).fill(0); pop.set(r.cell, a); }
+        a[r.hour] = Math.round(r.pop);
+      } else if (r.daytype === otherDt && DAY.has(r.hour)) {
+        const a = other.get(r.cell) ?? [];
+        a.push(r.pop); other.set(r.cell, a);
+      }
     }
   }
   const weeks = meta(db, 'living_ref_weeks') as string[] | null;
@@ -228,8 +246,57 @@ export function queryPopulationGrid(db: Db, b: { swLat: number; swLng: number; n
   return {
     daytype, period: log?.a ? `${log.a}~${log.b}` : null,
     seoul: ref[daytype], seoulQ: refQ(db, 'seoul1')[daytype],
-    cells: list.filter((g) => pop.has(g.cell)).map((g) => ({ id: g.cell, poly: JSON.parse(g.poly), pop: pop.get(g.cell)! })),
+    cells: list.filter((g) => pop.has(g.cell)).map((g) => {
+      const o = other.get(g.cell);
+      return { id: g.cell, poly: JSON.parse(g.poly), pop: pop.get(g.cell)!, otherDayMean: o?.length ? o.reduce((x, y) => x + y, 0) / o.length : null };
+    }),
     truncated,
+  };
+}
+
+/** GET /areas/population-trade — 지도 범위 안 상권 영역 (캔버스 C-21). 24시간 치를 한 번에 */
+export function queryPopulationTrades(db: Db, b: { swLat: number; swLng: number; neLat: number; neLng: number }, daytype: 'wd' | 'we'): PopulationTrades {
+  const empty: PopulationTrades = { daytype, period: null, seoulPerHa: [], trades: [], truncated: false };
+  if (!hasTable(db, 'trade_area_geom') || !hasTable(db, 'trade_living')) return empty;
+  const ref = refHours(db, 'seoul1');
+  if (!ref) return empty;
+  const max = AREA_RULES.pop.maxTrades;
+  const geo: any[] = db.prepare('SELECT * FROM trade_area_geom WHERE n>=? AND s<=? AND e>=? AND w<=? ORDER BY area_m2 DESC LIMIT ?')
+    .all(b.swLat, b.neLat, b.swLng, b.neLng, max + 1);
+  const list = geo.slice(0, max);
+  if (!list.length) return { ...empty, seoulPerHa: ref[daytype].map((v) => v / CELL_HA) };
+  const ph = list.map(() => '?').join(',');
+  const codes = list.map((g) => g.code);
+  const vals = new Map<string, any[]>();
+  for (const r of db.prepare(`SELECT * FROM trade_living WHERE code IN (${ph})`).all(...codes) as any[]) {
+    const a = vals.get(r.code) ?? []; a.push(r); vals.set(r.code, a);
+  }
+  const counts = new Map<string, number>();
+  if (hasTable(db, 'building_trade')) {
+    for (const r of db.prepare(`SELECT t.code, COUNT(*) n FROM building_trade t JOIN building b ON b.id=t.building_id
+        WHERE t.code IN (${ph}) AND b.last_deal_amount IS NOT NULL AND b.kind IN ('nls','office','mixed','land') GROUP BY t.code`).all(...codes) as any[]) counts.set(r.code, r.n);
+  }
+  const DAY = AREA_RULES.dayHours as readonly number[];
+  const otherDt = daytype === 'wd' ? 'we' : 'wd';
+  const dayMean = (rows: any[], dt: string) => {
+    const xs = rows.filter((r) => r.daytype === dt && DAY.includes(r.hour)).map((r) => r.per_ha);
+    return xs.length === DAY.length ? xs.reduce((x, y) => x + y, 0) / xs.length : null;
+  };
+  const weeks = meta(db, 'living_ref_weeks') as string[] | null;
+  const log = weeks?.length ? db.prepare("SELECT MIN(period) a, MAX(period) b FROM area_ingest_log WHERE dataset='living_grid' AND period >= ?").get(weeks[weeks.length - 1]) : null;
+  return {
+    daytype, period: log?.a ? `${log.a}~${log.b}` : null,
+    seoulPerHa: ref[daytype].map((v) => Math.round((v / CELL_HA) * 10) / 10),
+    trades: list.map((g) => {
+      const rows = vals.get(g.code) ?? [];
+      const at = (k: string) => { const a = new Array(24).fill(null); for (const r of rows) if (r.daytype === daytype) a[r.hour] = r[k]; return a; };
+      return {
+        code: g.code, name: g.name, kind: g.kind, poly: JSON.parse(g.poly), label: [g.label_lat, g.label_lng] as [number, number],
+        perHa: at('per_ha'), mult: at('multiple'), top: at('top_pct'),
+        dayMean: dayMean(rows, daytype), otherDayMean: dayMean(rows, otherDt), buildings: counts.get(g.code) ?? 0,
+      };
+    }),
+    truncated: geo.length > max,
   };
 }
 

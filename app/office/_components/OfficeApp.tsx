@@ -16,13 +16,13 @@ import { api, clearApiCache, type Bbox } from '../_lib/api';
 import { useFavorites, useLocation, useWide } from '../_lib/hooks';
 import { UI } from '../_lib/labels.ui';
 import type { Branch } from '../_lib/finance';
-import type { AreaItem, AreaSummary as Summary, BuildingDetail as Detail, ListRow, Pin, PopulationGrid, SearchItem } from '../_lib/types';
+import type { AreaItem, AreaSummary as Summary, BuildingDetail as Detail, ListRow, Pin, PopulationGrid, PopulationTrades, SearchItem } from '../_lib/types';
 import type { DayType } from '../_lib/population';
-import { CellSheet, CountPill, PopLegend, PopTimeCard, QuickFilter } from './mapbits';
+import { CountPill, PopLegend, PopSelectCard, PopTimeCard, QuickFilter } from './mapbits';
 import { Chip, TypeLegend } from './bits';
 import BuildingDetail, { HeadActions, RentReportSheet } from './BuildingDetail';
 import { Icon } from './icons';
-import OfficeMap, { type MapHandle, type MapState } from './OfficeMap';
+import OfficeMap, { type MapHandle, type MapState, type PopSel } from './OfficeMap';
 import { AreaSummary, BuildingList, FilterSheet, SearchBox, type ListState } from './panels';
 
 type Snap = 'collapsed' | 'half' | 'full';
@@ -51,7 +51,9 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
   const [popHour, setPopHour] = useState<number>(AREA_RULES.pop.hour);
   const [playing, setPlaying] = useState(false);
   const [popGrid, setPopGrid] = useState<PopulationGrid | null>(null);
-  const [popCell, setPopCell] = useState<string | null>(null);
+  const [popTrades, setPopTrades] = useState<PopulationTrades | null>(null);
+  const [popSel, setPopSel] = useState<PopSel | null>(null);
+  const [tradeName, setTradeName] = useState<string | null>(null);   // "이 상권 건물만" 칩에 보일 이름
   const [summary, setSummary] = useState<Summary | null>(null);
   const [summaryFailed, setSummaryFailed] = useState(false);
   const [list, setList] = useState<ListState>(EMPTY_LIST);
@@ -158,14 +160,20 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
     return () => ac.abort();
   }, [ms, display.fin, display.pop]);
 
-  // ── 유동인구 격자: 24시간 치를 한 번에 받는다 (재생할 때 다시 부르지 않는다) ──
+  // ── 유동인구 (캔버스 C-21): 상권 영역(동·필지 단계) + 상권 안 격자(필지 단계). 24시간 치를 한 번에 받는다 ──
   useEffect(() => {
-    if (!ms || !display.pop || ms.level === 'gu') { setPopGrid(null); return; }
+    if (!ms || !display.pop || ms.level === 'gu') { setPopTrades(null); return; }
+    const ac = new AbortController();
+    api.populationTrades(ms.bbox, popDt, ac.signal).then(setPopTrades).catch(() => {});
+    return () => ac.abort();
+  }, [ms, display.pop, popDt]);
+  useEffect(() => {
+    if (!ms || !display.pop || ms.level !== 'parcel') { setPopGrid(null); return; }
     const ac = new AbortController();
     api.population(ms.bbox, popDt, ac.signal).then(setPopGrid).catch(() => {});
     return () => ac.abort();
   }, [ms, display.pop, popDt]);
-  useEffect(() => { if (!display.pop) { setPopCell(null); setPlaying(false); } }, [display.pop]);
+  useEffect(() => { if (!display.pop) { setPopSel(null); setPlaying(false); } }, [display.pop]);
   // 재생: 1초에 1시간씩, 한 바퀴 돌고 멈춘다
   const playLeft = useRef(0);
   useEffect(() => {
@@ -178,7 +186,17 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
     }, AREA_RULES.pop.playMs);
     return () => clearInterval(t);
   }, [playing]);
-  const popMap = useMemo(() => (popOn ? { grid: popGrid, hour: popHour, cell: popCell, card: wide } : null), [popOn, popGrid, popHour, popCell, wide]);
+  const popMap = useMemo(() => (popOn ? { trades: popTrades, grid: popGrid, hour: popHour, sel: popSel } : null), [popOn, popTrades, popGrid, popHour, popSel]);
+  // 이 상권 건물만 보기: 목록과 핀을 그 상권 안 건물로 제한하고, 건물이 보이게 그 상권으로 확대한다
+  const onlyTrade = useCallback((code: string, name: string) => {
+    setTradeName(name); setPopSel(null); setFilter({ ...filter, trade: code });
+    const t = popTrades?.trades.find((x) => x.code === code);
+    if (t && level !== 'parcel') mapRef.current?.moveTo(t.label[0], t.label[1], ZOOM.dongMax + 1);
+  }, [filter, setFilter, popTrades, level]);
+  const popCard = popOn && popSel ? (
+    <PopSelectCard sel={popSel} trades={popTrades} grid={popGrid} dt={popDt} hour={popHour} sheet={!wide}
+      onClose={() => setPopSel(null)} onOnly={onlyTrade} />
+  ) : null;
   const togglePop = () => {
     if (!display.pop && level === 'gu') { showToast(UI.layer.popNeedZoom); return; }
     // 켜면 임대 조사 칩은 꺼진다 (지도가 복잡해져서)
@@ -329,8 +347,14 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
       onUserMove={() => { setLayerMenu(false); if (!wide && buildingId == null) setSnap('collapsed'); }}
       branches={mapBranches} highlightBranch={hlBranch} onPickBranch={(id) => setHlBranch((cur) => (cur === id ? null : id))}
       radiusAt={detail && detailBranches ? { lat: detail.lat, lng: detail.lng, meters: FINANCE.radiusM } : null}
-      pop={popMap} onPickCell={(id) => { setPopCell(id); if (id && !wide) setSnap('collapsed'); }} />
+      pop={popMap} onPickPop={(sel) => { setPopSel(sel); if (sel && !wide) setSnap('collapsed'); }} />
   );
+  // "이 상권 건물만 보기"로 건 조건. 누르면 지운다
+  const tradeChip = filter.trade ? (
+    <button type="button" className="o-chip" aria-pressed="true" aria-label={UI.area.pop.onlyClear} onClick={() => { setFilter({ ...filter, trade: null }); setTradeName(null); }}>
+      <span>{UI.area.pop.onlyOn(UI.area.pop.tradeTitle(tradeName ?? popTrades?.trades.find((t) => t.code === filter.trade)?.name ?? '상권'))}<Icon name="x" size={14} /></span>
+    </button>
+  ) : null;
   const quick = level === 'parcel' && display.deals && !outside ? <QuickFilter value={filter} onChange={setFilter} onToast={showToast} /> : null;
   const countPill = level === 'parcel' && display.deals && !display.pop && !outside && pinsTotal != null ? <CountPill total={pinsTotal} filter={filter} /> : null;
   const timeCard = popOn && !outside ? (
@@ -369,6 +393,7 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
                 <Icon name="filter" size={16} /><span className="o-sr">{UI.filter.button}</span>{nFilter > 0 && <span className="o-count">{nFilter}</span>}
               </button>
             </div>
+            {tradeChip && <div className="o-row">{tradeChip}</div>}
             <div className="o-col o-grow" style={{ marginTop: 'var(--space-1)', minHeight: 0, flex: '1 1 0' }}>{listBody}</div>
           </div>
           {filterOpen && <FilterSheet value={filter} onChange={setFilter} onClose={() => setFilterOpen(false)} />}
@@ -389,6 +414,8 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
           {popOn && !outside ? <div className="o-map-bl"><PopLegend /></div>
             : level === 'parcel' && !outside && <div className="o-map-bl"><TypeLegend finance={display.fin} hidden={finOff} onToggle={toggleFinKind} /></div>}
           {timeCard && <div className="o-map-bc" style={{ marginLeft: 120 }}>{timeCard}</div>}
+          {popCard && <div className="o-map-card">{popCard}</div>}
+          {popOn && level === 'dong' && !outside && <div className="o-map-tc"><span className="o-count-pill">{UI.area.pop.zoomHint}</span></div>}
           {toastEl}
         </main>
         {buildingId != null && (
@@ -403,7 +430,9 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
 
   // ══ 모바일·태블릿 (1200 미만) ══
   const fullH = Math.max(COLLAPSED, vh - TOP_GAP);
-  const snapH = buildingId != null ? PEEK : snap === 'collapsed' ? COLLAPSED : snap === 'half' ? Math.round(vh / 2) : fullH;
+  // 유동인구 상권·격자를 고르면 접힘 영역이 선택 카드로 바뀐다 (카드가 다 보이는 높이)
+  const popPeek = popCard && snap === 'collapsed' ? 300 : null;
+  const snapH = buildingId != null ? PEEK : popPeek ?? (snap === 'collapsed' ? COLLAPSED : snap === 'half' ? Math.round(vh / 2) : fullH);
   const sheetH = dragH ?? snapH;
   const startDrag = (e: React.PointerEvent<HTMLButtonElement>) => {
     const y0 = e.clientY, h0 = sheetH;
@@ -441,6 +470,7 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
         {!sheetFull && (
           <div className="o-chips scroll" style={{ margin: 'var(--space-1) 0 0', padding: '0 var(--space-3)', alignItems: 'center' }}>
             <span className="o-row" style={{ height: 44, flexShrink: 0 }}>{unitSeg}</span>
+            {tradeChip}
             {quick}
             {quick && <span className="o-qsep" aria-hidden="true" />}
             {layerChips}
@@ -460,13 +490,14 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
             </div>
           ) : level === 'parcel' && !outside && <div style={{ position: 'absolute', left: 'var(--space-3)', bottom: sheetH + 12, zIndex: 15 }}><TypeLegend finance={display.fin} hidden={finOff} onToggle={toggleFinKind} /></div>}
           {countPill && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: outside ? 172 : 132, zIndex: 14, pointerEvents: 'none' }}>{countPill}</div>}
+          {popOn && level === 'dong' && !outside && !popSel && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: 132, zIndex: 14, pointerEvents: 'none', maxWidth: 'calc(100vw - 24px)' }}><span className="o-count-pill" style={{ whiteSpace: 'normal', height: 'auto', minHeight: 30, padding: '4px 12px', wordBreak: 'keep-all', textAlign: 'center' }}>{UI.area.pop.zoomHint}</span></div>}
         </>
       )}
       <div className={`o-m-sheet${dragH == null ? ' snap' : ''}`} style={{ height: sheetH }}>
         <button type="button" className="o-m-grab" aria-label={buildingId != null ? UI.detail.lastDeal : UI.list.title} onPointerDown={startDrag}><span /></button>
         {buildingId != null
           ? <div style={{ overflow: 'hidden' }}><BuildingDetail variant="peek" {...detailProps} /></div>
-          : popOn && popCell && popGrid ? <CellSheet grid={popGrid} cell={popCell} hour={popHour} />
+          : popCard ? <div style={{ padding: '0 var(--space-4) var(--space-3)', overflow: 'auto' }}>{popCard}</div>
             : <div className="o-col" style={{ flex: '1 1 0', minHeight: 0, padding: '0 var(--space-4)' }}>{listBody}</div>}
       </div>
       {buildingId != null && mFull && (

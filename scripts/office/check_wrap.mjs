@@ -66,6 +66,13 @@ for (const w of [1440, 768, 390, 360]) {
   await page(w, h, 'list', `/office?${V}`);
   await page(w, h, 'filter', `/office?${V}`, async (p) => { await p.locator('.o-filter-btn, button[aria-label="필터"]').first().click(); });
   await page(w, h, 'pop', `/office?${V}&pop=1`);
+  // 유동인구 상권 영역 (C-21): 동 단계 라벨과 상권 선택 카드, 필지 단계 격자 선택 카드
+  await page(w, h, 'pop-dong', `/office?lat=37.50100&lng=127.03300&z=${wide ? 15 : 14}&pop=1`, async (p) => {
+    await p.locator('.o-trade-label').first().click().catch(() => {}); await p.waitForTimeout(500);
+  });
+  await page(w, h, 'pop-cell', `/office?${V}&pop=1`, async (p) => {
+    const box = await p.locator('.o-map-canvas').boundingBox(); await p.mouse.click(box.x + box.width * 0.55, box.y + box.height * 0.42);
+  });
   // 상세는 전체를 한 장에 담으려고 화면을 길게 띄운다
   if (wide) {
     await page(w, 6200, 'detail', `/office/b/${BID}`);

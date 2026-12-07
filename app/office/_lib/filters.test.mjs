@@ -73,3 +73,11 @@ test('종류 이름 (기획서 13-1): 약어와 풀네임은 한 곳에서 짝�
   for (const k of Object.keys(KIND_NAMES)) assert.equal(KIND_LABEL[k], KIND_NAMES[k].full);
   assert.deepEqual(parseFilter(new URLSearchParams('kind=nls,office')).kinds, ['nls', 'office']);
 });
+
+test('이 상권 건물만 (유동인구 상권 카드): URL ta, 필터 배지에 들어간다', () => {
+  const f = parseFilter(new URLSearchParams('ta=3120191'));
+  assert.equal(f.trade, '3120191');
+  assert.equal(serializeFilter(f).toString(), 'ta=3120191');
+  assert.equal(filterCount(f), 1);
+  assert.equal(parseFilter(new URLSearchParams('ta=abc')).trade, undefined);
+});

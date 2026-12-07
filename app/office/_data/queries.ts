@@ -71,6 +71,7 @@ export function filterWhere(f: OfficeFilter, today: Date = new Date()): { sql: s
   }
   if (f.road.length) inList('b.road_class', f.road);
   if (f.zoning.length) inList('b.zoning', ZONING_OPTIONS.filter((z) => f.zoning.includes(z.key)).map((z) => z.match));
+  if (f.trade) { w.push('b.id IN (SELECT building_id FROM building_trade WHERE code=?)'); p.push(f.trade); }   // 이 상권 건물만
   if (f.period != null) {
     const d = new Date(today.getFullYear() - f.period, today.getMonth(), today.getDate());
     w.push('b.last_deal_date >= ?');

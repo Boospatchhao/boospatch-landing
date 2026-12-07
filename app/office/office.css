@@ -546,3 +546,21 @@
 .o-admin-photos img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius-md); }
 @media (max-width: 640px) { .o-admin-form { grid-template-columns: 1fr; } }
 .o-admin-form label.o-row { flex-direction: row; align-items: center; font-weight: 400; font-size: var(--text-sm); }
+
+/* ── 유동인구 상권 영역 (캔버스 C-21) ── */
+.o-trade-label { display: inline-flex; flex-direction: column; align-items: center; padding: 3px 8px; min-height: 44px; justify-content: center; box-sizing: border-box;
+  border: 0; border-radius: var(--radius-md); background: var(--background); color: var(--foreground); box-shadow: var(--shadow-sm); white-space: nowrap;
+  transform: translate(-50%, -50%); cursor: pointer; font: inherit; }
+.o-trade-label .n { font-size: var(--text-xs); line-height: 14px; opacity: .8; }
+.o-trade-label .v { font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: 700; font-variant-numeric: tabular-nums; }
+.o-trade-label.sel { background: var(--foreground); color: var(--background); }
+.o-map-card { position: absolute; right: var(--space-4); top: 64px; z-index: 12; }
+.o-pop-card { width: 280px; max-width: calc(100vw - 2 * var(--space-3)); box-sizing: border-box; padding: var(--space-4); background: var(--background);
+  border: 1px solid var(--border); border-radius: var(--radius-xl); box-shadow: var(--shadow-md); }
+.o-pop-card.sheet { width: 100%; max-width: none; padding: 0; border: 0; box-shadow: none; }
+.o-pop-card-rows { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); margin: var(--space-3) 0 0; padding-top: var(--space-3);
+  border-top: 1px solid var(--border); font-size: var(--text-xs); line-height: var(--leading-xs); }
+.o-pop-card-rows > div { display: contents; }
+.o-pop-card-rows dt { color: var(--muted-foreground); white-space: nowrap; }
+.o-pop-card-rows dd { margin: 0; text-align: right; font-weight: 600; white-space: nowrap; }
+.o-chip > span svg { margin-left: 2px; }

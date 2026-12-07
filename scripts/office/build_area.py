@@ -147,9 +147,13 @@ def main() -> None:
     n = con.execute("SELECT target, metric, COUNT(*) FROM area_percentile GROUP BY 1,2").fetchall()
     log("백분위:", ", ".join(f"{r[0]}.{r[1]} {r[2]:,}" for r in n), "· 격자 생활인구 수집 일수", grid_days)
 
-    # ── 4. 유동인구 비교 기준 (12-13): 서울 상업지 평균, 구·동 평균, 지도 격자 ──
-    from . import build_living
+    # ── 4. 유동인구 (12-13, 다음 작업 [2]): 상권 경계 → 서울 상업지 평균·격자 → 상권별 1ha당 인구와 배수 ──
+    from . import build_living, build_trade_geo
+    con.executescript(build_trade_geo.DDL)
+    if not con.execute("SELECT 1 FROM trade_area_geom LIMIT 1").fetchone() or not build_trade_geo.SHP_FILE.exists():
+        build_trade_geo.geometry(con)
     build_living.main()
+    build_trade_geo.values(office_db())
 
 
 if __name__ == "__main__":

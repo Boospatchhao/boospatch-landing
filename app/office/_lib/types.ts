@@ -122,15 +122,31 @@ export interface LivingCompare {
   seoulQ: { wd: number[][]; we: number[][] };                        // 시각별 분위값 101개 (백분위 계산)
   gu: { name: string; wd: Hours; we: Hours } | null;                 // 구 상업지 평균
   dong: { name: string; wd: Hours; we: Hours } | null;               // 행정동 평균
-  nearby: { name: string; distM: number; wd: Hours; we: Hours }[];   // 반경 1km 상권 3곳 (상권 중심 9칸)
+  nearby: { name: string; distM: number; wd: (number | null)[]; we: (number | null)[]; wdMult: (number | null)[]; weMult: (number | null)[] }[];
+  // ↑ 반경 1km 상권 3곳: 지도와 같은 상권 값 (1ha당 인구, 서울 상업지 평균 대비 배수)
+  seoulPerHa: { wd: Hours; we: Hours };       // 서울 상업지 평균 1ha당 (지도와 같은 기준)
 }
-/** 지도 유동인구 레이어 (기획서 12-13). 격자 1칸 값과 서울 상업지 1칸 평균·분위값 */
+/** 지도 유동인구 격자 (필지 단계, 상권 안 250m 격자만). 격자 1칸 값과 서울 상업지 1칸 평균·분위값 */
 export interface PopulationGrid {
   daytype: 'wd' | 'we';
   period: string | null;
   seoul: Hours; seoulQ: number[][];
-  cells: { id: string; poly: [number, number][]; pop: Hours }[];
+  cells: { id: string; poly: [number, number][]; pop: Hours; otherDayMean: number | null }[];
   truncated: boolean;
+}
+/** 지도 유동인구 상권 (동·필지 단계, 캔버스 C-21). 상권 1ha당 인구와 서울 상업지 평균 대비 배수, 서울 상권 중 상위 % */
+export interface TradeLiving {
+  code: string; name: string; kind: string | null;
+  poly: [number, number][][];                 // 간소화한 바깥 고리들 [lng, lat]
+  label: [number, number];                    // 라벨 위치 [lat, lng]
+  perHa: (number | null)[]; mult: (number | null)[]; top: (number | null)[];   // 0~23시
+  dayMean: number | null; otherDayMean: number | null;   // 낮(9~18시) 평균 1ha당, 다른 요일 구분의 같은 값
+  buildings: number;                          // 이 상권 안 실거래 건물 수
+}
+export interface PopulationTrades {
+  daytype: 'wd' | 'we'; period: string | null;
+  seoulPerHa: Hours;                          // 서울 상업지 평균 1ha당 (시각별)
+  trades: TradeLiving[]; truncated: boolean;
 }
 export interface StationBlock {
   name: string; lines: string[]; distM: number; within: boolean;

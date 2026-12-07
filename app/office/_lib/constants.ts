@@ -123,6 +123,7 @@ export const AREA_RULES = {
     levels: [0.5, 1, 2, 4],          // 5단계 경계 (배)
     nearbyTradeM: 1000, nearbyTradeN: 3,
     maxGridCells: 3000,              // 지도 한 번에 내려주는 격자 상한
+    maxTrades: 600,                  // 지도 한 번에 내려주는 상권 상한 (넓은 상권부터)
     playMs: 1000,                    // 재생: 1초에 1시간
   },
   minStoresForSales: 3,        // 점포 수가 3개 미만인 업종은 점포당 매출을 보여주지 않는다

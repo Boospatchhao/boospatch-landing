@@ -7,7 +7,9 @@ import { KINDS, PERIOD_OPTIONS, type Kind } from '../_lib/constants';
 import { cloneFilter, type OfficeFilter } from '../_lib/filters';
 import { KIND_LABEL, UI } from '../_lib/labels.ui';
 import { multipleOf, timesText, topPctOf, type DayType } from '../_lib/population';
-import type { PopulationGrid } from '../_lib/types';
+import type { PopulationGrid, PopulationTrades, TradeLiving } from '../_lib/types';
+import type { PopSel } from './OfficeMap';
+import { AREA_RULES } from '../_lib/constants';
 import { Icon } from './icons';
 
 /* ── 빠른 필터: 종류 칩 4개(다중, 기본 모두 켜짐) + 거래 시기 칩. 필터 시트와 같은 조건을 쓴다 ── */
@@ -111,23 +113,62 @@ export function PopTimeCard({ dt, hour, playing, onDt, onHour, onPlay }: {
   );
 }
 
-/** 모바일: 바텀시트 접힘 영역이 고른 격자의 내용으로 바뀐다 */
-export function CellSheet({ grid, cell, hour }: { grid: PopulationGrid; cell: string; hour: number }) {
-  const c = grid.cells.find((x) => x.id === cell);
-  if (!c) return null;
+/** 유동인구 선택 카드 (캔버스 C-21): 상권 또는 격자. 데스크톱은 지도 오른쪽 위, 모바일은 바텀시트 접힘 영역 */
+export function PopSelectCard({ sel, trades, grid, dt, hour, sheet, onClose, onOnly }: {
+  sel: PopSel; trades: PopulationTrades | null; grid: PopulationGrid | null; dt: DayType; hour: number; sheet: boolean;
+  onClose: () => void; onOnly: (code: string, name: string) => void;
+}) {
   const P = UI.area.pop;
-  const v = c.pop[hour];
-  const x = multipleOf(v, grid.seoul[hour]);
-  const top = topPctOf(grid.seoulQ[hour], v);
-  const month = grid.period ? `${Number(grid.period.split('~')[1]?.slice(4, 6))}월` : null;
+  const basis = UI.area.living.basisAt(dt, hour);
+  const fmt = (v: number) => Math.round(v).toLocaleString('ko-KR');
+  let title = '', mult: number | null = null, perHa: number | null = null, seoulHa: number | null = null, top: number | null = null;
+  let peakH: number | null = null, ratio: number | null = null, trade: TradeLiving | null = null;
+  if (sel.kind === 'trade') {
+    trade = trades?.trades.find((t) => t.code === sel.code) ?? null;
+    if (!trade) return null;
+    title = P.tradeTitle(trade.name);
+    mult = trade.mult[hour]; perHa = trade.perHa[hour]; top = trade.top[hour]; seoulHa = trades?.seoulPerHa[hour] ?? null;
+    const xs = trade.perHa.map((v) => v ?? -1);
+    peakH = xs.some((v) => v >= 0) ? xs.indexOf(Math.max(...xs)) : null;
+    ratio = multipleOf(trade.dayMean, trade.otherDayMean);
+  } else {
+    const c = grid?.cells.find((x) => x.id === sel.id);
+    if (!c || !grid) return null;
+    title = P.cellTitle;
+    perHa = c.pop[hour] / 6.25; seoulHa = grid.seoul[hour] / 6.25;
+    mult = multipleOf(c.pop[hour], grid.seoul[hour]); top = topPctOf(grid.seoulQ[hour], c.pop[hour]);
+    peakH = c.pop.indexOf(Math.max(...c.pop));
+    const day = (AREA_RULES.dayHours as readonly number[]).reduce((s2, h) => s2 + c.pop[h], 0) / AREA_RULES.dayHours.length;
+    ratio = multipleOf(day, c.otherDayMean);
+  }
+  const rows: [string, string][] = [];
+  if (peakH != null) rows.push([P.peak, P.peakVal(dt, peakH)]);
+  if (ratio != null) rows.push([P.vsOther(dt), `${timesText(ratio)}배`]);
+  if (trade) rows.push([P.buildings, P.count(trade.buildings)]);
   return (
-    <div className="o-col" style={{ gap: 2, padding: '0 var(--space-4) var(--space-3)' }} role="status">
-      <div className="o-row o-between"><span className="o-xs o-b6">{P.picked(UI.area.living.basisAt(grid.daytype, hour))}</span><span className="o-xs o-mf">{P.source(month)}</span></div>
-      <div className="o-row" style={{ gap: 'var(--space-3)', alignItems: 'baseline' }}>
-        <span className="o-xl o-b7 o-num">{Math.round(v).toLocaleString('ko-KR')}명</span>
-        {x != null && <span className="o-sm">{P.times('')[0]}<b className="o-b7">{timesText(x)}배</b></span>}
+    <div className={`o-pop-card${sheet ? ' sheet' : ''}`} role="dialog" aria-label={title}>
+      <div className="o-row o-between" style={{ gap: 'var(--space-2)' }}>
+        <span className="o-xs o-mf o-nw">{sel.kind === 'trade' ? P.selTrade(basis) : P.selCell(basis)}</span>
+        <button type="button" className="o-icon-btn s32" aria-label={P.close} onClick={onClose}><Icon name="x" size={16} /></button>
       </div>
-      <div className="o-xs o-mf">{[top != null ? P.top(UI.area.top(top)) : null, P.hint].filter(Boolean).join(' · ')}</div>
+      <div className="o-lg o-b7 o-ell">{title}</div>
+      {mult == null ? <p className="o-sm o-mf">{P.noData}</p> : (
+        <>
+          <div className="o-row" style={{ gap: 'var(--space-2)', alignItems: 'baseline', flexWrap: 'wrap' }}>
+            <span className="o-2xl o-b7 o-num o-nw">{timesText(mult)}배</span><span className="o-sm o-nw">{P.vsSeoul}</span>
+          </div>
+          {perHa != null && seoulHa != null && <div className="o-xs o-mf" style={{ marginTop: 2 }}>{P.perHaLine(fmt(perHa), fmt(seoulHa), top != null ? UI.area.top(top) : null)}</div>}
+        </>
+      )}
+      {rows.length > 0 && (
+        <dl className="o-pop-card-rows">
+          {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+        </dl>
+      )}
+      {trade && trade.buildings > 0 && (
+        <button type="button" className="o-btn dark" style={{ width: '100%', marginTop: 'var(--space-3)' }} onClick={() => onOnly(trade!.code, trade!.name)}>{P.only}</button>
+      )}
     </div>
   );
 }
+

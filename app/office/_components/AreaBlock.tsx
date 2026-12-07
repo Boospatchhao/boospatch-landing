@@ -294,16 +294,19 @@ function LivingCompared({ l, t, time }: { l: LivingBlock; t: TradeBlock | null; 
   const h = time.hour;
   const here = hoursOf(time.dt);
   const v = here[h];
-  const seoulV = c.seoul[time.dt][h];
+  // 지도와 같은 기준 (다음 작업 [2]): 서울 상업지 평균 1ha당 인구. 이 주변(9칸 = 56.25ha)과 같은 넓이로 맞춰 견준다
+  const AREA_HA = 56.25;
+  const seoulArea = (d: DayType) => (c.seoulPerHa?.[d] ?? c.seoul[d].map((x) => x / AREA_HA)).map((x) => x * AREA_HA);
+  const seoulV = seoulArea(time.dt)[h];
   const x = multipleOf(v, seoulV);
   const top = topPctOf(c.seoulQ[time.dt][h], v);
   const basis = L.basis(time.dt, h), basisAt = L.basisAt(time.dt, h);
   const lead = L.lead(basis, x != null ? timesText(x) : '-', top != null ? A.top(top) : null);
   // 낮과 밤: 이 주변 ÷ 서울 상업지
-  const dn = l.dayNight, seoulDn = dayNightOf(c.seoul.wd);
+  const dn = l.dayNight, seoulDn = dayNightOf(seoulArea('wd'));
   const dnRatio = multipleOf(dn, seoulDn);
   // 시간대별 차트
-  const area = hoursOf(dt), ref = c.seoul[dt];
+  const area = hoursOf(dt), ref = seoulArea(dt);
   const max = Math.max(1, ...area, ...ref);
   const diff = diffSummary(area, ref);
   const diffLine = diff ? L.diff(diff.side, L.range(diff.from, diff.to)) : null;
@@ -379,19 +382,21 @@ function LivingCompared({ l, t, time }: { l: LivingBlock; t: TradeBlock | null; 
           <table className="o-table">
             <thead><tr>
               <th scope="col" className="l" style={{ width: '46%' }}>{L.colNearby}</th>
-              <th scope="col" style={{ width: '27%' }}>{L.popAt(basis)}</th>
+              <th scope="col" style={{ width: '27%' }}>{L.perHaCol}</th>
               <th scope="col" style={{ width: '27%' }}>{L.colRatio}</th>
             </tr></thead>
             <tbody>
-              <tr className="own"><td className="l"><B>{L.nearHere}</B></td><td><B>{bare(v)}</B></td><td><B>{x != null ? `${timesText(x)}배` : A.none}</B></td></tr>
+              <tr className="own"><td className="l"><B>{L.nearHere}</B></td><td><B>{bare(v / AREA_HA)}</B></td><td><B>{x != null ? `${timesText(x)}배` : A.none}</B></td></tr>
               {c.nearby.map((n) => {
                 const nv = n[time.dt][h];
-                const nx = multipleOf(nv, seoulV);
+                const nx = (time.dt === 'wd' ? n.wdMult : n.weMult)[h];
                 return <tr key={n.name}><td className="l" title={L.tradeName(n.name, distText(n.distM))}>
-                  <span className="o-row" style={{ gap: 4 }}><span className="o-ell">{L.tradeName(n.name, '')}</span><span className="o-nw o-mf o-xs">{distText(n.distM)}</span></span></td><td>{bare(nv)}</td><td>{nx != null ? `${timesText(nx)}배` : A.none}</td></tr>;
+                  <span className="o-row" style={{ gap: 4 }}><span className="o-ell">{L.tradeName(n.name, '')}</span><span className="o-nw o-mf o-xs">{distText(n.distM)}</span></span></td>
+                  <td>{nv != null ? bare(nv) : A.none}</td><td>{nx != null ? `${timesText(nx)}배` : A.none}</td></tr>;
               })}
             </tbody>
           </table>
+          <p className="o-xs o-mf" style={{ marginTop: 'var(--space-2)' }}>{L.nearbyNote}</p>
         </div>
       )}
       <p className="o-xs o-mf" style={{ marginTop: 'var(--space-3)' }}>{L.refNote}</p>

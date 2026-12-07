@@ -94,6 +94,13 @@ def zone_cells(raw) -> tuple[set[str], int]:
 
 
 def trade_cells(con) -> set[str]:
+    # 상권 경계(build_trade_geo)가 있으면 실제 경계와 겹친 격자, 없으면 면적이 같은 원으로 근사
+    try:
+        got = {r[0] for r in con.execute("SELECT DISTINCT cell FROM trade_cell_w")}
+    except Exception:
+        got = set()
+    if got:
+        return got
     out: set[str] = set()
     for a in con.execute("SELECT lat, lng, radius_m FROM trade_area WHERE radius_m IS NOT NULL"):
         x, y = to_5179(a["lat"], a["lng"])

@@ -158,3 +158,35 @@ test('유동인구 지도 격자: 범위 안 격자의 시각별 인구와 서�
   assert.deepEqual(r.seoulQ[14], [0, 100, 1000]);
   assert.equal(r.period, '20261110~20261203');
 });
+
+test('유동인구 상권 영역 (캔버스 C-21): 1ha당 인구, 배수, 상위 %, 낮 평균, 상권 안 실거래 건물 수', async () => {
+  const { queryPopulationTrades } = await import('./queries_area.ts');
+  const g = new Database(':memory:');
+  g.exec(`
+    CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+    CREATE TABLE area_ingest_log(dataset TEXT, period TEXT, rows INTEGER, source_total INTEGER, fetched_at TEXT);
+    CREATE TABLE living_ref(scope TEXT, daytype TEXT, hour INTEGER, avg REAL, n INTEGER, q_json TEXT);
+    CREATE TABLE trade_area_geom(code TEXT PRIMARY KEY, name TEXT, kind TEXT, poly TEXT, label_lat REAL, label_lng REAL, area_m2 REAL, s REAL, w REAL, n REAL, e REAL);
+    CREATE TABLE trade_living(code TEXT, daytype TEXT, hour INTEGER, per_ha REAL, multiple REAL, top_pct REAL);
+    CREATE TABLE building(id INTEGER PRIMARY KEY, kind TEXT, last_deal_amount INTEGER);
+    CREATE TABLE building_trade(building_id INTEGER PRIMARY KEY, code TEXT);
+  `);
+  const poly = JSON.stringify([[[127.03, 37.5], [127.035, 37.5], [127.035, 37.503], [127.03, 37.5]]]);
+  g.prepare('INSERT INTO trade_area_geom VALUES(?,?,?,?,?,?,?,?,?,?,?)').run('T1', '역삼역', '발달상권', poly, 37.501, 127.032, 200000, 37.5, 127.03, 37.503, 127.035);
+  g.prepare('INSERT INTO trade_area_geom VALUES(?,?,?,?,?,?,?,?,?,?,?)').run('FAR', '먼 상권', '골목상권', poly, 37.6, 127.1, 100000, 37.6, 127.1, 37.601, 127.101);
+  for (let h = 0; h < 24; h++) {
+    for (const dt of ['wd', 'we']) g.prepare('INSERT INTO living_ref VALUES(?,?,?,?,?,?)').run('seoul1', dt, h, 625, 10, null);   // 1칸 625명 = 1ha당 100명
+    g.prepare('INSERT INTO trade_living VALUES(?,?,?,?,?,?)').run('T1', 'wd', h, 260, 2.6, 9);
+    g.prepare('INSERT INTO trade_living VALUES(?,?,?,?,?,?)').run('T1', 'we', h, 130, 1.3, 20);
+  }
+  g.prepare("INSERT INTO building VALUES(1,'nls',1000), (2,'office',NULL), (3,'land',500)").run();
+  g.prepare("INSERT INTO building_trade VALUES(1,'T1'), (2,'T1'), (3,'T1')").run();
+  const r = queryPopulationTrades(g, { swLat: 37.49, swLng: 127.02, neLat: 37.51, neLng: 127.05 }, 'wd');
+  assert.deepEqual(r.trades.map((t) => t.code), ['T1']);          // 범위 밖 상권은 빠진다
+  const t = r.trades[0];
+  assert.equal(t.mult[14], 2.6); assert.equal(t.perHa[14], 260); assert.equal(t.top[14], 9);
+  assert.equal(r.seoulPerHa[14], 100);                               // 서울 상업지 평균 1ha당 = 1칸 평균 ÷ 6.25ha
+  assert.equal(t.dayMean, 260); assert.equal(t.otherDayMean, 130);   // 주말 대비 2배
+  assert.equal(t.buildings, 2);                                      // 실거래가 있는 건물만
+  assert.deepEqual(t.label, [37.501, 127.032]);
+});
