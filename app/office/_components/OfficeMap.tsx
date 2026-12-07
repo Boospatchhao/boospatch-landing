@@ -16,7 +16,7 @@ import type { AreaItem, Pin } from '../_lib/types';
 import type { Branch } from '../_lib/finance';
 import type { Bbox } from '../_lib/api';
 import { HEART_SVG, LANDMARK_SVG, TRAIN_SVG } from './icons';
-import { lineToken, type StationMarker } from '../_lib/constants';
+import { lineIconOnLight, lineToken, type StationMarker } from '../_lib/constants';
 
 export interface MapState { view: MapView; bbox: Bbox; level: Level }
 export interface MapHandle {
@@ -87,7 +87,8 @@ function estimateBox(p: Pin, unit: 'total' | 'ppy', sel: boolean): { w: number; 
 }
 
 function stationHtml(s: StationMarker): string {
-  return `<span class="o-station" role="img" aria-label="${esc(s.name)}"><span class="ring" style="background:var(${lineToken(s.lines)})">${TRAIN_SVG}</span>${esc(s.name)}</span>`;
+  const t = lineToken(s.lines);
+  return `<span class="o-station" role="img" aria-label="${esc(s.name)}"><span class="ring" style="background:var(${t});color:var(${lineIconOnLight(t) ? '--foreground' : '--background'})">${TRAIN_SVG}</span>${esc(s.name)}</span>`;
 }
 
 const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {

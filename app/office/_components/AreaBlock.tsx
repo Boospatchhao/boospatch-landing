@@ -7,7 +7,7 @@
    · 모바일은 상권 구조 ~ 금융 지점을 접어 두고 제목과 대표 숫자 하나만 보여준다
    ========================================================================== */
 import { useEffect, useState, type ReactNode } from 'react';
-import { FINANCE } from '../_lib/constants';
+import { FINANCE, lineIconOnLight, lineToken } from '../_lib/constants';
 import type { Condition } from '../_lib/area';
 import type { Branch } from '../_lib/finance';
 import { distText, mdText, monthly, pct } from '../_lib/format';
@@ -292,7 +292,7 @@ function Subway({ stations, hourlyYm }: { stations: StationBlock[]; hourlyYm: st
   if (!stations.length) return <p className="o-sm o-mf">{S.none}</p>;
   const head = (s: StationBlock) => (
     <div className="o-row" style={{ gap: 'var(--space-2)' }}>
-      <span className="o-line-badge" aria-hidden="true">{lineBadge(s.lines)}</span>
+      <span className="o-line-badge" aria-hidden="true" style={{ background: `var(${lineToken(s.lines)})`, color: `var(${lineIconOnLight(lineToken(s.lines)) ? '--foreground' : '--background'})` }}>{lineBadge(s.lines)}</span>
       <span className="o-base o-b7">{s.name}</span>
       <span className="o-xs o-mf o-num">{distText(s.distM)}</span>
       <span style={{ marginLeft: 'auto', textAlign: 'right' }}>

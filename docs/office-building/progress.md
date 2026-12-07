@@ -166,7 +166,7 @@ npm run test:office && npm run check:office && npm run typecheck && npm run buil
 | 금융 지점 레이어 | 증권사·은행 칩 | 지하철역 마커(호선 색 원 + 역 이름) 추가, 범례가 증권사·은행·지하철역으로 바뀜 |
 | 금액 | | 1조 이상은 "1.2조" |
 
-- 호선 색은 디자인 시스템에 없어서 가장 가까운 토큰으로 대신했어요(11장 13번 기본값). 예: 2호선 emerald-600, 1호선 blue-700. `constants.ts` 의 `lineToken`
+- 호선 색은 대표 요청(2026-12-07)으로 실제 노선 색에 맞췄어요. `office.css` 의 `--line-*` 토큰 23개 (위키백과 노선 색 모듈 값, 예: 1호선 #0052A4, 2호선 #00A84D). 밝은 색(9호선, 경의중앙, 수인분당 등) 위에는 검은 아이콘
 - 캡처: `shots/d-pin-v2.png`, `m-pin-v2.png`, `d-pin-finance-v2.png`
 
 ## 카카오 키 정리 — 2026-12-07

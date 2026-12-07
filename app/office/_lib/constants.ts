@@ -110,20 +110,25 @@ export const AREA_RULES = {
   mixTop: 5,
 } as const;
 
-/** 지하철역 마커 (기획서 8-4). 호선 고유 색은 디자인 시스템 토큰에 없어서 가장 가까운 토큰으로 대신한다 (11장 13번) */
+/** 지하철역 마커 (기획서 8-4). 호선 고유 색은 office.css 의 --line-* 토큰 (2026-12-07 대표 요청으로 실제 노선 색에 맞춤) */
 export interface StationMarker { name: string; lines: string[]; lat: number; lng: number }
 const LINE_TOKENS: [RegExp, string][] = [
-  [/^1호선|경부선|경인선|경원선|장항선/, '--blue-700'], [/^2호선/, '--emerald-600'], [/^3호선|일산선/, '--amber-600'],
-  [/^4호선|안산선|과천선|진접선/, '--cyan-600'], [/^5호선/, '--indigo-600'], [/^6호선/, '--amber-900'], [/^7호선/, '--emerald-900'],
-  [/^8호선/, '--rose-600'], [/^9호선/, '--amber-700'], [/신분당/, '--rose-700'], [/경의|중앙선|경춘선/, '--cyan-900'],
-  [/분당선|수인/, '--amber-600'], [/공항철도/, '--blue-600'], [/우이신설|신림선/, '--emerald-700'],
+  [/^1호선|경부선|경인선|경원선|장항선/, '--line-1'], [/^2호선/, '--line-2'], [/^3호선|일산선/, '--line-3'],
+  [/^4호선|안산선|과천선|진접선/, '--line-4'], [/^5호선/, '--line-5'], [/^6호선/, '--line-6'], [/^7호선/, '--line-7'],
+  [/^8호선/, '--line-8'], [/^9호선/, '--line-9'], [/신분당/, '--line-sb'], [/경의|중앙선/, '--line-gj'], [/경춘선/, '--line-gc'],
+  [/분당선|수인/, '--line-sbd'], [/공항철도/, '--line-arex'], [/우이신설/, '--line-ui'], [/신림선/, '--line-sl'],
+  [/경강선/, '--line-gg'], [/서해선/, '--line-sh'], [/김포/, '--line-gimpo'], [/인천1/, '--line-ic1'], [/인천2/, '--line-ic2'],
+  [/에버라인/, '--line-ever'], [/의정부/, '--line-u'],
 ];
+/** 밝은 노선 색 위에는 흰 아이콘이 잘 안 보여서 검은 아이콘을 쓴다 */
+const LIGHT_LINES = new Set(['--line-9', '--line-gj', '--line-sbd', '--line-ui', '--line-ic1', '--line-sh']);
 /** 환승역은 숫자 호선을 먼저 본다 */
 export function lineToken(lines: string[]): string {
   const sorted = [...lines].sort((a, b) => Number(!/^\d호선/.test(a)) - Number(!/^\d호선/.test(b)));
   for (const l of sorted) for (const [re, t] of LINE_TOKENS) if (re.test(l)) return t;
   return '--muted-foreground';
 }
+export const lineIconOnLight = (token: string) => LIGHT_LINES.has(token);
 
 /** 주변 금융 지점 (기획서 12-6). 카카오 로컬 API */
 export const FINANCE = {

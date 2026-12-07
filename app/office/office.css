@@ -25,6 +25,11 @@
   --amber-600: rgb(217,119,6); --amber-700: rgb(180,83,9); --amber-900: rgb(120,53,15);
   --rose-100: rgb(255,228,230); --rose-200: rgb(254,205,211); --rose-300: rgb(253,164,175);
   --rose-600: rgb(225,29,72); --rose-700: rgb(190,18,60); --rose-900: rgb(136,19,55);
+  /* 지하철 노선 고유 색 (위키백과 노선 색, 서울교통공사 노선도와 같은 값) */
+  --line-1: #0052A4; --line-2: #00A84D; --line-3: #EF7C1C; --line-4: #00A4E3; --line-5: #996CAC; --line-6: #CD7C2F;
+  --line-7: #747F00; --line-8: #E6186C; --line-9: #BDB092; --line-sb: #D31145; --line-gj: #77C4A3; --line-sbd: #FABE00;
+  --line-arex: #0090D2; --line-gc: #178C72; --line-ui: #B7C450; --line-sl: #6789CA; --line-gg: #0054A6; --line-sh: #8FC31F;
+  --line-gimpo: #A17800; --line-ic1: #8CADCB; --line-ic2: #F06A00; --line-ever: #56AD2D; --line-u: #FD8100;
   /* 주변 상권: 증권사 indigo, 은행 cyan */
   --indigo-100: rgb(224,231,255); --indigo-300: rgb(165,180,252); --indigo-600: rgb(79,70,229); --indigo-900: rgb(49,46,129);
   --cyan-100: rgb(207,250,254); --cyan-300: rgb(103,232,249); --cyan-600: rgb(8,145,178); --cyan-900: rgb(22,78,99);
