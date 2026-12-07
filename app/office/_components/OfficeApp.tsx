@@ -45,6 +45,7 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
   const [areas, setAreas] = useState<AreaItem[]>([]);
   const [pins, setPins] = useState<Pin[]>([]);
   const [pinsTotal, setPinsTotal] = useState<number | null>(null);
+  const [surveyInView, setSurveyInView] = useState(false);
   // 유동인구 레이어 (기획서 12-13): 요일 구분과 시각은 건물 상세 유동인구 블록도 따라간다
   const [popDt, setPopDt] = useState<DayType>(AREA_RULES.pop.daytype);
   const [popHour, setPopHour] = useState<number>(AREA_RULES.pop.hour);
@@ -135,7 +136,7 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
   useEffect(() => {
     if (!ms || ms.level !== 'parcel' || !display.deals) { setPins([]); setPinsTotal(null); return; }
     const ac = new AbortController();
-    api.pins(ms.bbox, filter, ac.signal).then((r) => { setPins(r.pins); setPinsTotal(r.outOfService ? null : r.total); }).catch(() => {});
+    api.pins(ms.bbox, filter, ac.signal).then((r) => { setPins(r.pins); setPinsTotal(r.outOfService ? null : r.total); setSurveyInView(!!r.surveyInView); }).catch(() => {});
     return () => ac.abort();
   }, [ms, filter, display.deals, retry]);
 
@@ -272,10 +273,12 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
 
   // ── 공통 조각 ──
   const nFilter = filterCount(filter);
+  // 13-6: "임대 조사" 칩은 현장조사 데이터가 있는 동(필지 단계는 건물)이 지도 범위에 있을 때만
+  const rentChip = level === 'parcel' ? surveyInView : areas.some((a) => a.level === level && a.surveyN > 0);
   const layerChips = (
     <>
       <Chip on={display.deals} onClick={() => setDisplay({ ...display, deals: !display.deals })}>{UI.layer.deals}</Chip>
-      <Chip on={display.rent} onClick={() => setDisplay({ ...display, rent: !display.rent, pop: display.rent ? display.pop : false })}>{UI.layer.rent}</Chip>
+      {rentChip && <Chip on={display.rent} onClick={() => setDisplay({ ...display, rent: !display.rent, pop: display.rent ? display.pop : false })}>{UI.layer.rent}</Chip>}
       <Chip on={display.pop} onClick={togglePop}>{UI.layer.pop}</Chip>
       <Chip on={display.fin} onClick={toggleFin}>{UI.area.layer}</Chip>
     </>

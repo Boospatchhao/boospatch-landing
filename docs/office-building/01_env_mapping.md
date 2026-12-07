@@ -68,3 +68,5 @@
 | 지하철 일별 | `CardSubwayStatsNew` | 날짜 조건. 2026-03-01 부터 옴 |
 | 지하철 시간대별 | `CardSubwayTime` | 연월 조건. 달 합계(평일·주말 구분 없음) |
 | 역 좌표 | `subwayStationMaster` | |
+
+| `R_ONE_API_KEY` | 한국부동산원 R-ONE 통계 Open API (상업용부동산 임대동향조사 층별 임대료, 13-6) | 없음. www.reb.or.kr/r-one 에서 무료 발급 | `scripts/office/ingest_public_rent.py` |

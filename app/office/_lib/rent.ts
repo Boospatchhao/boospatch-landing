@@ -2,7 +2,8 @@
    임대료 블록 계산 (기획서 4-3). DB 를 모르는 순수 함수 — 서버가 조사 행을 넣어 준다.
      층별 평당 월세 : 이 건물 실계약 → 없으면 임대 호가 → 그것도 없으면 반경 500m 같은 층 조사값 중앙값
      층별 범위      : 같은 표본의 하위 25% ~ 상위 25%
-     근거 배지      : 실계약 / 호가 / 주변 평균, 조사일이 6개월을 넘으면 '6개월 지남'
+     근거 배지      : 실계약 / 호가 / 주변 평균 / 공공 통계, 조사일이 6개월을 넘으면 '6개월 지남'
+     현장조사가 없는 층은 공공 통계(한국부동산원 상권별 층별 임대료)로 채운다 (기획서 13-6)
      건물 전체 임대 수입 = 층별 (평당 월세 × 층 면적)의 합 × (1 − 공실률)
    데이터가 없으면 숫자를 만들지 않는다. 0 이 아니라 null.
    ========================================================================== */
@@ -14,6 +15,7 @@ export interface SurveyRow {
   basis: 'contract' | 'asking'; surveyDate: string; method: string | null;
 }
 export interface FloorRow { gb: 'B' | 'G'; no: number; area: number | null }
+export interface PublicRentRow { band: FloorBand; rentPpy: number; region: string; quarter: string }
 
 export const BANDS: FloorBand[] = ['B', '1', '2', '3+'];
 export const bandOf = (gb: 'B' | 'G', no: number): FloorBand => (gb === 'B' ? 'B' : no <= 1 ? '1' : no === 2 ? '2' : '3+');
@@ -52,6 +54,7 @@ export function buildRentBlock(args: {
   nearby: SurveyRow[];       // 반경 500m 다른 건물 조사
   vacancy: number | null;    // 0.112 = 11.2%
   today: Date;
+  publicRent?: PublicRentRow[];   // 가까운 상권의 공공 통계 층별 임대료
 }): RentBlock {
   const { floors, own, nearby, vacancy, today } = args;
   const valid = (s: SurveyRow) => s.rentPpy != null && s.rentPpy > 0;
@@ -73,6 +76,9 @@ export function buildRentBlock(args: {
       pick = { value: s.rentPpy!, basis: 'asking', date: s.surveyDate, own: false };
     } else if (nearContract.length) {
       pick = { value: median(nearContract.map((s) => s.rentPpy!)), basis: 'nearby', date: latest(nearContract).surveyDate, own: false };
+    } else {
+      const pub = (args.publicRent ?? []).find((p) => p.band === band);
+      if (pub) pick = { value: pub.rentPpy, basis: 'public', date: '', own: false };
     }
     if (!pick) continue;
     // 범위는 같은 층 구분의 실계약 표본(이 건물 + 주변)에서. 표본이 3건 미만이면 범위를 내지 않는다
@@ -82,7 +88,7 @@ export function buildRentBlock(args: {
       band, rentPpy: Math.round(pick.value),
       lo: hasRange ? Math.round(quantile(sample, 0.25)) : null,
       hi: hasRange ? Math.round(quantile(sample, 0.75)) : null,
-      basis: pick.basis, stale: isStale(pick.date, today), own: pick.own, sampleN: sample.length,
+      basis: pick.basis, stale: pick.date ? isStale(pick.date, today) : false, own: pick.own, sampleN: sample.length,
     });
   }
 
@@ -99,7 +105,7 @@ export function buildRentBlock(args: {
   const last = all.length ? latest(all) : null;
   const ownBands = new Set(ownV.filter((s) => s.basis === 'contract').map((s) => s.band));
   return {
-    state: !rows.length ? 'none' : rows.some((r) => r.own) ? 'own' : 'nearby',
+    state: !rows.length ? 'none' : rows.some((r) => r.own) ? 'own' : rows.every((r) => r.basis === 'public') ? 'public' : 'nearby',
     rows,
     ownContractBands: ownBands.size,
     nearbyContractN: new Set(nearV.filter((s) => s.basis === 'contract').map((s) => s.buildingId)).size,
@@ -108,6 +114,8 @@ export function buildRentBlock(args: {
     lastSurveyMethod: last?.method ?? null,
     monthlyIncome: income,
     vacancy, vacancyApplied: income != null && vacancy != null,
-    bases: (['contract', 'asking', 'nearby'] as RentBasis[]).filter((b) => rows.some((r) => r.basis === b)),
+    bases: (['contract', 'asking', 'nearby', 'public'] as RentBasis[]).filter((b) => rows.some((r) => r.basis === b)),
+    publicSource: rows.some((r) => r.basis === 'public') && args.publicRent?.length
+      ? { region: args.publicRent[0].region, quarter: args.publicRent[0].quarter } : null,
   };
 }

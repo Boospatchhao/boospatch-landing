@@ -367,7 +367,7 @@
   line-height: var(--leading-xs); font-weight: 500; white-space: nowrap; border: 1px solid var(--border); background: var(--background); color: var(--foreground); }
 .o-badge.contract { border-color: var(--primary); }
 .o-badge.asking { border-color: var(--secondary); }
-.o-badge.nearby { background: var(--muted); color: var(--muted-foreground); }
+.o-badge.nearby, .o-badge.public { background: var(--muted); color: var(--muted-foreground); }
 .o-badge.stale, .o-badge.warn { border-color: var(--warning); color: var(--warning); }
 .o-badge.h20 { height: 20px; padding: 0 6px; }
 .o-box-empty { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-8) var(--space-5); display: flex; flex-direction: column;

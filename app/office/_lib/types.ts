@@ -2,18 +2,20 @@
 import type { Kind } from './constants.ts';
 
 export type FloorBand = 'B' | '1' | '2' | '3+';
-export type RentBasis = 'contract' | 'asking' | 'nearby';
+/** 근거 5종 (기획서 13-6): 실계약 → 호가 → 주변 평균 → 공공 통계. '6개월 지남'은 stale 로 따로 */
+export type RentBasis = 'contract' | 'asking' | 'nearby' | 'public';
 
 export interface AreaItem {
   code: string; level: 'gu' | 'dong'; name: string; lat: number; lng: number;
   landPpy: number | null; dealN: number; rent1fPpy: number | null; surveyN: number;
+  rent1fPublic: boolean;              // rent1fPpy 가 현장조사가 아니라 공공 통계 값 (13-6)
 }
 export interface AreaSummary {
   outOfService: boolean;
   code: string | null; name: string | null; level: 'seoul' | 'dong' | null;
   baseDate: string | null; delayed: boolean;
   landPpy: number | null; dealN: number;
-  rent1fPpy: number | null; surveyN: number;
+  rent1fPpy: number | null; surveyN: number; rent1fPublic: boolean;
   vacancy: number | null; vacancyQuarter: string | null;
 }
 export interface Pin {
@@ -22,7 +24,7 @@ export interface Pin {
   polygon: [number, number][] | null;
 }
 /** total: 지도 범위 안에서 조건에 맞는 건물 수 ('지금 지도에 79개 건물') */
-export interface PinsResponse { outOfService: boolean; pins: Pin[]; truncated: boolean; total: number }
+export interface PinsResponse { outOfService: boolean; pins: Pin[]; truncated: boolean; total: number; surveyInView: boolean }
 export interface ListRow {
   id: number; jibun: string; kind: Kind; lat: number; lng: number;
   landArea: number | null; totalArea: number | null; builtYear: number | null;
@@ -36,7 +38,7 @@ export interface RentRow {
   basis: RentBasis; stale: boolean; own: boolean; sampleN: number;
 }
 export interface RentBlock {
-  state: 'own' | 'nearby' | 'none';
+  state: 'own' | 'nearby' | 'public' | 'none';
   rows: RentRow[];
   ownContractBands: number;
   nearbyContractN: number; nearbyAskingN: number;
@@ -44,6 +46,7 @@ export interface RentBlock {
   monthlyIncome: number | null;       // 건물 전체 임대 수입 (공실 반영 뒤)
   vacancy: number | null; vacancyApplied: boolean;
   bases: RentBasis[];
+  publicSource: { region: string; quarter: string } | null;   // 공공 통계 값을 쓴 상권과 분기
 }
 export interface DealRow {
   ym: number; date: string; amount: number; landPpy: number | null;

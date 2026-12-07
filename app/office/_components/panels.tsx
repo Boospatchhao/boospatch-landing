@@ -81,7 +81,7 @@ export function AreaSummary({ data, failed, onRetry }: { data: Summary | null; f
         <StatTriple items={[
           { label: UI.summary.landPpy, value: ppy(s.landPpy), none: UI.none.deal, sub: UI.summary.dealsSub(s.dealN) },
           { label: UI.summary.rent1f, value: s.rent1fPpy != null ? `${UI.summary.rentPrefix} ${rentPpy(s.rent1fPpy, 0)}` : null, none: UI.none.rent,
-            sub: UI.summary.surveySub(s.surveyN) },
+            sub: s.rent1fPublic ? UI.summary.publicSub : s.rent1fPpy != null ? UI.summary.surveySub(s.surveyN) : undefined },
           { label: UI.summary.vacancy, value: s.vacancy != null ? pct(s.vacancy * 100) : null, none: UI.none.rent, sub: UI.summary.vacancySub(s.vacancyQuarter) },
         ]} />
       )}

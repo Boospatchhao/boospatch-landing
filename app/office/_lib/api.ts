@@ -55,6 +55,7 @@ export const api = {
     });
     return { ok: r.ok, status: r.status, body: (await r.json().catch(() => ({}))) as { field?: string } };
   },
+  /** 조사 요청 (13-6 으로 화면에서 뺐다. 서버 경로는 남겨 둔다) */
   async surveyRequest(dongCode: string) {
     const r = await fetch('/api/office/survey-requests', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dongCode, deviceId: deviceId() }),

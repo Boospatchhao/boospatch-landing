@@ -5,7 +5,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { BCR_LIMIT, FILTER_RANGE, KINDS, M2_PER_PY, MAP, RENT, ZONING_OPTIONS } from '../_lib/constants.ts';
 import type { OfficeFilter } from '../_lib/filters.ts';
-import { buildRentBlock, type FloorRow, type SurveyRow } from '../_lib/rent.ts';
+import { buildRentBlock, type FloorRow, type PublicRentRow, type SurveyRow } from '../_lib/rent.ts';
 import type {
   AreaItem, AreaSummary, BuildingDetail, Comp, DealRow, ListResponse, ListRow, Pin, PinsResponse, SearchItem,
 } from '../_lib/types.ts';
@@ -85,7 +85,7 @@ const inBounds = (b: Bounds) => ({ sql: 'r.max_lng>=? AND r.min_lng<=? AND r.max
 /** GET /buildings/pins — 한 번에 최대 300개, 넘으면 지도 중심에서 가까운 순 */
 export function queryPins(db: Db, b: Bounds, f: OfficeFilter, withPolygon = true): PinsResponse {
   const c = centerOf(b);
-  if (!inSeoul(db, c.lat, c.lng)) return { outOfService: true, pins: [], truncated: false, total: 0 };
+  if (!inSeoul(db, c.lat, c.lng)) return { outOfService: true, pins: [], truncated: false, total: 0, surveyInView: false };
   const fw = filterWhere(f), bw = inBounds(b);
   const k = Math.cos((c.lat * Math.PI) / 180) ** 2;
   const rows = db.prepare(
@@ -102,7 +102,9 @@ export function queryPins(db: Db, b: Bounds, f: OfficeFilter, withPolygon = true
   const total = truncated
     ? db.prepare(`SELECT COUNT(*) n FROM building b ${RTREE} WHERE ${bw.sql} AND ${fw.sql}`).get(...bw.params, ...fw.params).n
     : pins.length;
-  return { outOfService: false, pins, truncated, total };
+  // 임대 조사 레이어 칩은 현장조사가 있는 건물이 범위에 있을 때만 보여준다 (13-6)
+  const surveyInView = !!db.prepare(`SELECT 1 FROM building b ${RTREE} WHERE ${bw.sql} AND b.has_rent=1 LIMIT 1`).get(...bw.params);
+  return { outOfService: false, pins, truncated, total, surveyInView };
 }
 
 /** GET /buildings — 지도 범위 안 건물을 최근 거래순, 20개씩 */
@@ -138,9 +140,11 @@ export function queryCount(db: Db, f: OfficeFilter): number {
   return db.prepare(`SELECT COUNT(*) n FROM building b WHERE ${fw.sql}`).get(...fw.params).n;
 }
 
+/** 1층 임대료: 현장조사 → 없으면 공공 통계 (기획서 13-6) */
+const rent1f = (r: any) => (r.rent1f_ppy != null ? { v: r.rent1f_ppy, pub: false } : r.rent1f_public_ppy != null ? { v: r.rent1f_public_ppy, pub: true } : { v: null, pub: false });
 const areaItem = (r: any): AreaItem => ({
   code: r.code, level: r.level, name: r.name, lat: r.lat, lng: r.lng,
-  landPpy: r.land_ppy, dealN: r.deal_n, rent1fPpy: r.rent1f_ppy, surveyN: r.survey_n,
+  landPpy: r.land_ppy, dealN: r.deal_n, rent1fPpy: rent1f(r).v, surveyN: r.survey_n, rent1fPublic: rent1f(r).pub,
 });
 
 /** GET /areas — 구는 25개 전부, 동은 지도 범위 안 */
@@ -164,7 +168,7 @@ const isoToday = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).pad
 export function querySummary(db: Db, lat: number, lng: number, level: 'gu' | 'dong' | 'parcel', today: Date = new Date()): AreaSummary {
   const none: AreaSummary = {
     outOfService: true, code: null, name: null, level: null, baseDate: null, delayed: false,
-    landPpy: null, dealN: 0, rent1fPpy: null, surveyN: 0, vacancy: null, vacancyQuarter: null,
+    landPpy: null, dealN: 0, rent1fPpy: null, surveyN: 0, rent1fPublic: false, vacancy: null, vacancyQuarter: null,
   };
   const dong = dongAt(db, lat, lng);
   if (!dong) return none;
@@ -172,16 +176,16 @@ export function querySummary(db: Db, lat: number, lng: number, level: 'gu' | 'do
     ? db.prepare("SELECT * FROM area_stat WHERE level='seoul'").get()
     : db.prepare('SELECT * FROM area_stat WHERE code=?').get(dong.code);
   if (!row) return { ...none, outOfService: false };
-  let surveyN = row.survey_n, rent = row.rent1f_ppy;
+  let surveyN = row.survey_n, rent = rent1f(row).v, rentPub = rent1f(row).pub;
   if (level === 'gu') {
     const s = db.prepare("SELECT SUM(survey_n) n FROM area_stat WHERE level='dong'").get();
     surveyN = s?.n ?? 0;
-    rent = row.rent1f_ppy;
+    rent = row.rent1f_ppy; rentPub = false;
   }
   return {
     outOfService: false, code: row.code, name: row.name, level: level === 'gu' ? 'seoul' : 'dong',
     baseDate: row.base_date, delayed: row.base_date < isoToday(today),
-    landPpy: row.land_ppy, dealN: row.deal_n, rent1fPpy: rent, surveyN,
+    landPpy: row.land_ppy, dealN: row.deal_n, rent1fPpy: rent, surveyN, rent1fPublic: rentPub && rent != null,
     vacancy: row.vacancy, vacancyQuarter: row.vacancy_quarter,
   };
 }
@@ -196,6 +200,18 @@ const boxAround = (lat: number, lng: number, meters: number): Bounds => {
   const dLat = meters / 111_000, dLng = meters / (111_000 * Math.cos((lat * Math.PI) / 180));
   return { swLat: lat - dLat, neLat: lat + dLat, swLng: lng - dLng, neLng: lng + dLng };
 };
+
+/** 건물에서 1km 안 가장 가까운 상권의 공공 통계 층별 임대료 (기획서 13-6). 표가 없거나 상권이 멀면 빈 목록 */
+const PUBLIC_RENT_RADIUS_M = 1000;
+function publicRentNear(db: Db, lat: number, lng: number): PublicRentRow[] {
+  const has = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='public_rent_region'").get();
+  if (!has) return [];
+  const regions: any[] = db.prepare('SELECT full, region, lat, lng FROM public_rent_region WHERE lat IS NOT NULL').all();
+  const near = regions.map((r) => ({ ...r, d: haversineM(lat, lng, r.lat, r.lng) })).filter((r) => r.d <= PUBLIC_RENT_RADIUS_M).sort((a, b) => a.d - b.d)[0];
+  if (!near) return [];
+  return db.prepare('SELECT band, rent_ppy, quarter FROM public_rent WHERE full=?').all(near.full)
+    .map((r: any) => ({ band: r.band, rentPpy: r.rent_ppy, region: near.region, quarter: r.quarter }));
+}
 
 const dealRow = (d: any, landArea: number | null): DealRow => ({
   ym: d.deal_ym, date: d.deal_date, amount: d.amount,
@@ -224,6 +240,7 @@ export function queryDetail(db: Db, id: number, opts: { today?: Date; surveyRequ
   const area = db.prepare('SELECT vacancy, base_date FROM area_stat WHERE code=?').get(b.dong_code);
   const rent = buildRentBlock({
     buildingId: id, floors, floorsUp: b.floors_up, floorsDown: b.floors_down, own, nearby, vacancy: area?.vacancy ?? null, today,
+    publicRent: publicRentNear(db, b.lat, b.lng),
   });
 
   // 주변 비교 거래 3건: 반경 1km 안, 최근 24개월에 거래된 다른 건물을 가까운 순으로

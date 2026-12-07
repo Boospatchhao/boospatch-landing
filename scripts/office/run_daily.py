@@ -37,6 +37,7 @@ def main() -> None:
     # 분기 통계는 새 분기가 올라왔을 때만, 지하철은 아직 안 받은 날만 받는다
     run("scripts.office.ingest_area")
     run("scripts.office.build_area")
+    run("scripts.office.ingest_public_rent")   # 공공 통계 임대료 (13-6). R_ONE_API_KEY 가 없으면 건너뛴다
     sys.exit(code)
 
 

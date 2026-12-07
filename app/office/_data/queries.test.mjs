@@ -85,7 +85,7 @@ test('핀: 실거래가 있는 4종만, 종류와 최근 실거래가 내려온�
   assert.equal(p.polygon.length, 5);
 });
 test('서울 밖 범위는 빈 목록과 outOfService: true', () => {
-  assert.deepEqual(queryPins(db, BUSAN, DEFAULT_FILTER), { outOfService: true, pins: [], truncated: false, total: 0 });
+  assert.deepEqual(queryPins(db, BUSAN, DEFAULT_FILTER), { outOfService: true, pins: [], truncated: false, total: 0, surveyInView: false });
   assert.deepEqual(queryList(db, BUSAN, DEFAULT_FILTER, null), { outOfService: true, rows: [], nextCursor: null });
   assert.deepEqual(queryAreas(db, 'dong', BUSAN), { outOfService: true, areas: [] });
   assert.equal(querySummary(db, 35.15, 129.05, 'parcel', today).outOfService, true);
@@ -137,7 +137,7 @@ test('이 지역 요약: 필지·동 단계는 중심 동, 구 단계는 서울 
   const s = querySummary(db, 37.5, 127.035, 'gu', today);
   assert.equal(s.name, '서울'); assert.equal(s.level, 'seoul'); assert.equal(s.delayed, false);
 });
-test('상세: 요약 값, 실거래(해제 포함), 추정가, 비교 거래, 임대 조사 전', () => {
+test('상세: 요약 값, 실거래(해제 포함), 추정가, 비교 거래, 임대 자료 없음', () => {
   const x = queryDetail(db, 1, { today });
   assert.equal(x.jibunAddr, '서울특별시 강남구 역삼동 836-37');
   assert.equal(x.lastDeal.amount, 9_900_000_000);

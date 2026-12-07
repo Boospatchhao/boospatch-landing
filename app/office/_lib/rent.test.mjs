@@ -71,3 +71,19 @@ test('분위수', () => {
   assert.equal(quantile([1, 2, 3, 4, 5], 0.5), 3);
   assert.equal(quantile([1, 2, 3, 4], 0.25), 1.75);
 });
+
+test('공공 통계 (기획서 13-6): 현장조사가 없는 층만 채우고, 우선순위는 실계약 → 호가 → 주변 평균 → 공공 통계', () => {
+  const pub = [['B', 60000], ['1', 180000], ['2', 110000], ['3+', 90000]].map(([band, rentPpy]) => ({ band, rentPpy, region: '강남대로', quarter: '202503' }));
+  const only = buildRentBlock({ ...base, own: [], nearby: [], publicRent: pub });
+  assert.equal(only.state, 'public');
+  assert.deepEqual(only.rows.map((x) => x.basis), ['public', 'public', 'public', 'public']);
+  assert.equal(only.rows.find((x) => x.band === '1').rentPpy, 180000);
+  assert.ok(only.monthlyIncome > 0);                       // 공공 통계로도 임대 수입과 수익률을 낸다
+  assert.deepEqual(only.publicSource, { region: '강남대로', quarter: '202503' });
+  assert.deepEqual(only.bases, ['public']);
+  const mixed = buildRentBlock({ ...base, own: [s(1, '1', 19.7)], nearby: [], publicRent: pub });
+  assert.equal(mixed.state, 'own');
+  assert.equal(mixed.rows.find((x) => x.band === '1').basis, 'contract');
+  assert.equal(mixed.rows.find((x) => x.band === '2').basis, 'public');
+  assert.equal(mixed.rows.every((x) => !x.stale), true);
+});

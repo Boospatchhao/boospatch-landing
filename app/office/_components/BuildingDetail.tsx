@@ -1,7 +1,7 @@
 'use client';
 /* ==========================================================================
    건물 상세 (기획서 3-4) — 머리, 요약, 임대료, 수익률 계산, 매매, 건물 정보. 탭 없이 한 줄 스크롤.
-   데이터가 없으면 숫자를 만들지 않는다: 거래 기록 없음 / 조사 전 / 계산 전.
+   데이터가 없으면 숫자를 만들지 않는다: 거래 기록 없음 / 자료 없음 / 계산 전. 임대료는 공공 통계로 채운다 (13-6).
    종류별 색은 쓰지 않는다 (지도, 범례, 목록의 색 점에만 쓴다).
    ========================================================================== */
 import { useId, useMemo, useState } from 'react';
@@ -121,9 +121,11 @@ function Summary({ d, size, area }: { d: Detail; size: 'lg' | 'xl'; area: AreaSt
   const place = typeSentence(area.area);
   const [info, setInfo] = useState(false);
   const r = d.rent;
-  const y = r.state === 'own' ? pct(surfaceYield(d)) : null;
-  const rentSub = r.state === 'none' ? UI.detail.rentSubNone
+  // 13-6: 임대 수입이 나오면 근거와 상관없이 기본 문장 하나 ("지금 임대료로 계산하면 연 5.6%예요")
+  const y = r.monthlyIncome != null ? pct(surfaceYield(d)) : null;
+  const rentSub = r.state === 'none' ? undefined
     : r.monthlyIncome == null ? UI.detail.rentSubPartial
+    : r.state === 'public' ? UI.detail.rentSubPublic
     : r.state === 'nearby' ? UI.detail.rentSubNearby
       : UI.detail.rentSubSurvey(monthText(r.lastSurveyDate) ?? '');
   return (
@@ -138,8 +140,6 @@ function Summary({ d, size, area }: { d: Detail; size: 'lg' | 'xl'; area: AreaSt
       ]} />
       {info && <p className="o-xs o-note" style={{ marginTop: 'var(--space-2)' }}>{UI.deals.methodBody}</p>}
       {y && <p className="o-base" style={{ marginTop: 'var(--space-3)' }}>{UI.detail.lineYield(y)[0]}<b className="o-b7">{y}</b>{UI.detail.lineYield(y)[2]}</p>}
-      {r.state === 'nearby' && <p className="o-base" style={{ marginTop: 'var(--space-3)' }}>{UI.detail.lineNearby}</p>}
-      {r.state === 'none' && <p className="o-base" style={{ marginTop: 'var(--space-3)' }}>{UI.detail.lineNone}</p>}
       {place && <p className="o-base" style={{ marginTop: 'var(--space-1)' }}>{place}</p>}
       <p className="o-xs o-mf" style={{ marginTop: 'var(--space-2)' }}>{UI.detail.estimateNotice}</p>
     </>
@@ -147,29 +147,21 @@ function Summary({ d, size, area }: { d: Detail; size: 'lg' | 'xl'; area: AreaSt
 }
 
 /* ── 임대료 ───────────────────────────────────────────────────────────── */
-function RentSection({ d, onReport, onToast }: { d: Detail; onReport: () => void; onToast: (t: string) => void }) {
+/* 13-6: 빈 상태 문구와 조사 요청 버튼은 없다. 현장조사가 없으면 공공 통계로 채우고,
+   그것도 없으면 층별 표 없이 '이 건물 임대료 알려주기' 버튼과 출처 줄만 */
+const quarterText = (q: string) => (q.length >= 6 ? `${q.slice(0, 4)}년 ${Number(q.slice(4))}분기` : q);
+function RentSection({ d, onReport }: { d: Detail; onReport: () => void; onToast: (t: string) => void }) {
   const r: Rent = d.rent;
-  const [requested, setRequested] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const request = async () => {
-    setBusy(true);
-    const res = await api.surveyRequest(d.dongCode).catch(() => ({ ok: false, status: 0 }));
-    setBusy(false);
-    if (res.ok) setRequested(true);
-    else onToast(res.status === 429 ? UI.report.tooMany : UI.error.text);
-  };
   const R = UI.rent;
+  const pub = r.publicSource;
+  const source = pub ? (r.lastSurveyDate ? R.sourceSurveyPublic(quarterText(pub.quarter)) : R.sourcePublic(quarterText(pub.quarter)))
+    : r.vacancyApplied ? R.sourceSurveyReb : R.sourceSurvey;
   if (r.state === 'none') {
     return (
       <section>
-        <div className="o-sec-head"><h2 className="o-sm o-b7">{R.title}</h2><span className="o-xs o-mf o-nw">{R.notSurveyed}</span></div>
-        <div className="o-box-empty">
-          <span className="o-mf"><Icon name="pin" size={28} /></span>
-          <p className="o-base o-b6" style={{ marginTop: 'var(--space-1)' }}>{R.emptyTitle}</p>
-          <p className="o-sm o-mf" style={{ marginBottom: 'var(--space-2)' }}>{R.emptyBody}</p>
-          <button type="button" className="o-btn dark h36" onClick={request} disabled={busy || requested} aria-live="polite">{requested ? R.requested : R.request}</button>
-        </div>
-        <SourceLine>{R.sourceSurvey}</SourceLine>
+        <div className="o-sec-head"><h2 className="o-sm o-b7">{R.title}</h2></div>
+        <div><button type="button" className="o-btn dark" onClick={onReport}>{R.report}</button></div>
+        <SourceLine>{source}</SourceLine>
       </section>
     );
   }
@@ -178,6 +170,7 @@ function RentSection({ d, onReport, onToast }: { d: Detail; onReport: () => void
     r.nearbyContractN > 0 || r.nearbyAskingN > 0 ? R.nearby(r.nearbyContractN, r.nearbyAskingN) : null,
     r.lastSurveyDate ? R.lastSurvey(mdText(r.lastSurveyDate) ?? '') : null,
     r.lastSurveyMethod,
+    pub ? R.publicNote(pub.region) : null,
   ].filter(Boolean).join(' · ');
   return (
     <section>
@@ -214,7 +207,7 @@ function RentSection({ d, onReport, onToast }: { d: Detail; onReport: () => void
         </div>
       )}
       <div style={{ marginTop: 'var(--space-4)' }}><button type="button" className="o-btn dark" onClick={onReport}>{R.report}</button></div>
-      <SourceLine>{r.vacancyApplied ? R.sourceSurveyReb : R.sourceSurvey}</SourceLine>
+      <SourceLine>{source}</SourceLine>
     </section>
   );
 }

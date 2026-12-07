@@ -5,7 +5,7 @@
   python -m scripts.office.make_fixture --long   # 글자 깨짐 확인용 긴 값까지 (기획서 13-3)
   OFFICE_DB_FILE=office.fixture.db npx next start -p 3101
 
-현장조사 임대료가 아직 없어서(기획서 11장 7번) 실제 화면은 전부 '조사 전'이다.
+현장조사 임대료가 아직 없어서(기획서 11장 7번) 실제 화면에는 공공 통계나 빈 임대 블록만 나온다.
 '실계약 있음'(C-5), '주변 평균'(C-6), '6개월 지남' 상태가 맞게 그려지는지 보려고
 office.db 를 복사한 뒤 역삼동 건물 몇 곳에 가짜 조사값을 넣는다.
 복사본(office.fixture.db)에만 쓰고 office.db 는 건드리지 않는다.
@@ -68,8 +68,27 @@ def main() -> None:
                        (DONG, seed["lat"], seed["lat"], seed["lng"], seed["lng"])).fetchone()
     if near:
         log(f"  주변 평균(C-6): /office/b/{near['id']}  ({near['jibun']})")
+    public_sample(con)
     if "--long" in sys.argv and own:
         stretch(con, own)
+
+
+def public_sample(con) -> None:
+    """공공 통계 임대료(13-6) 화면 확인용 견본 값. 실제 한국부동산원 값이 아니다 (R_ONE_API_KEY 로 받으면 바뀐다)"""
+    from .ingest_public_rent import DDL as PR_DDL
+    con.executescript(PR_DDL)
+    if "rent1f_public_ppy" not in [r[1] for r in con.execute("PRAGMA table_info(area_stat)")]:
+        con.execute("ALTER TABLE area_stat ADD COLUMN rent1f_public_ppy INTEGER")
+    regions = {"서울>강남>강남대로": (37.4979, 127.0276), "서울>강남>테헤란로": (37.5045, 127.0490), "서울>강남>논현역": (37.5110, 127.0216)}
+    won = {"B": 62_000, "1": 182_000, "2": 104_000, "3+": 88_000}
+    con.execute("DELETE FROM public_rent"); con.execute("DELETE FROM public_rent_region")
+    for i, (full, (lat, lng)) in enumerate(regions.items()):
+        con.execute("INSERT INTO public_rent_region VALUES(?,?,?,?)", (full, full.split(">")[-1], lat, lng))
+        for band, v in won.items():
+            con.execute("INSERT INTO public_rent VALUES(?,?,?,?,?,?)", (full.split(">")[-1], full, band, int(v * (1 - 0.06 * i)), "202503", "mid"))
+    con.execute("UPDATE area_stat SET rent1f_public_ppy=? WHERE level='dong' AND gu_code='11680'", (won["1"],))
+    con.commit()
+    log("  공공 통계 견본: 강남대로, 테헤란로, 논현역 (화면 확인용)")
 
 
 def stretch(con, own: int) -> None:
