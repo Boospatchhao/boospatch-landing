@@ -6,8 +6,8 @@
 기획서 4-3
   · 대지 평당가 = 거래금액 ÷ (대지면적㎡ ÷ 3.3058)
   · 동·구 평균 대지 평당가 = 최근 12개월 상업용 실거래의 대지 평당가 중앙값, 해제 제외
-  · 추정가 = 토지(대지면적 × 주변 토지 평당가) + 건물(연면적 × 건축비 × 잔가율)
-    표본이 모자라면 값을 만들지 않는다 (화면은 '계산 전')
+  · 추정가 = _estimate.py (2026-12-08 개정). 공시지가 대비 배율을 보정한 식 + 가까운 거래 + 같은 건물의 지난 거래
+    표본이 모자라면 값을 만들지 않는다 (화면은 '계산 전'). 토지 + 건물 나눔의 건물분은 건축비 × 잔가율(추정가의 60% 까지)
 
 추정가에서 기획서와 다르게 한 한 가지
   '주변 대지 평당가'를 거래금액 ÷ 대지면적 그대로 쓰면 건물 값이 토지 쪽에 한 번,
@@ -26,6 +26,7 @@ from datetime import date
 
 import json
 
+from . import _estimate as E
 from ._common import M2_PER_PY, SEOUL_GU, log, office_db, raw_db, set_meta
 from ._geo import dongs_of_gu, gu_centroids, ring_centroid
 
@@ -163,84 +164,57 @@ def main() -> None:
             con.execute("UPDATE building SET last_deal_amount=?,last_deal_ym=?,last_deal_date=?,last_deal_ppy=? WHERE id=?",
                         (d["amount"], d["deal_ym"], d["deal_date"], ppy, b["id"]))
 
-    # ── 추정가 ──
+    # ── 추정가 (2026-12-08 개정: _estimate.py) ──
+    # 공시지가 대비 배율을 거래 시점·용적·연식·층수·용도지역 등으로 보정한 식 + 가까운 거래의 차이.
+    # 같은 건물이 최근 3년 안에 거래됐으면 그 금액에 그 뒤 시세 변화를 반영해 식의 값과 섞는다.
+    # 오차는 묶음(건물 / 토지 / 작은 토지, 지난 거래를 아는지)마다 가려 놓고 맞혀 본 값을 쓴다
     con.execute("DELETE FROM building_estimate")
-    est_since = ym_minus(ESTIMATE_WINDOW_MONTHS, today)
-    est_elig = elig.replace(f"deal_ym>={since}", f"deal_ym>={est_since}")
-    # 주변 표본: 건물분을 뺀 토지 평당가. 필지를 찾은 거래는 좌표가 있어 거리로 고를 수 있다
-    samples = []
-    for r in con.execute(f"""SELECT d.building_id bid, d.gu_code gu, d.dong_code dong, d.land_use, d.amount, d.land_area, d.bld_area,
-                                    d.build_year, d.deal_ym, b.lat, b.lng, b.land_price lp
-                               FROM deal d LEFT JOIN building b ON b.id=d.building_id
-                              WHERE {est_elig.replace('src=', 'd.src=').replace('bld_type', 'd.bld_type').replace('is_share', 'd.is_share').replace('cancelled', 'd.cancelled').replace('land_ppy IS', 'd.land_ppy IS').replace('deal_ym>=', 'd.deal_ym>=')}
-                                AND d.land_area>0"""):
-        bv = building_value(r["bld_area"], r["build_year"], r["deal_ym"] // 100)
-        v = (r["amount"] - bv) / (r["land_area"] / M2_PER_PY)
-        if v > 0:
-            samples.append({"bid": r["bid"], "gu": r["gu"], "dong": r["dong"], "zg": zoning_group(r["land_use"]),
-                            "lat": r["lat"], "lng": r["lng"], "v": v,
-                            # 공시지가 대비 배율: (금액 − 건물분) ÷ 대지면적㎡ ÷ 개별공시지가
-                            "ratio": (r["amount"] - bv) / r["land_area"] / r["lp"] if r["lp"] else None})
-
-    def pick(b, key: str, same_zoning: bool) -> list[float] | None:
-        """가까운 것부터: 반경 500m(3건 이상) → 같은 동(5건 이상) → 같은 구(10건 이상)"""
-        zg = zoning_group(b["zoning"])
-        oth = [x for x in samples if x["bid"] != b["id"] and x[key] is not None and (not same_zoning or x["zg"] == zg)]
-        near = [x[key] for x in oth if x["lat"] is not None and dist_m(b["lat"], b["lng"], x["lat"], x["lng"]) <= NEAR_RADIUS_M]
-        dong = [x[key] for x in oth if x["dong"] == b["dong_code"]]
-        gu = [x[key] for x in oth if x["gu"] == b["gu_code"]]
-        return near if len(near) >= 3 else dong if len(dong) >= MIN_ESTIMATE_SAMPLE else gu if len(gu) >= 10 else None
-
-    def estimate(b) -> tuple[int, int, int, int] | None:
-        """(추정가, 토지분, 건물분, 표본 수). 자기 거래는 표본에서 뺀다.
-
-        토지분 = 이 필지의 개별공시지가 × 주변 거래의 '공시지가 대비 배율' 중앙값 × 대지면적.
-        공시지가가 도로·용도지역·위치 차이를 이미 담고 있어서, 주변 평당가를 그대로 쓰는 것보다
-        실거래와의 차이가 작다 (2026-12-07 서울 852건 검증: 중앙값 오차 24% → 19%, 낼 수 있는 건물 716 → 807곳).
-        공시지가가 없는 필지는 용도지역이 같은 주변 거래의 토지 평당가를 쓴다.
-        """
-        if not b["land_area"]:
-            return None
-        if b["land_price"]:
-            pool = pick(b, "ratio", False)
-            unit = b["land_price"] * statistics.median(pool) if pool else None       # 원/㎡
-        else:
-            pool = pick(b, "v", True)
-            unit = statistics.median(pool) / M2_PER_PY if pool else None
-        if unit is None:
-            return None
-        land = int(round(unit * b["land_area"]))
-        by = int(b["approved_date"][:4]) if b["approved_date"] else None
-        bld = 0 if b["kind"] == "land" else building_value(b["total_area"], by, today.year)
-        return land + bld, land, bld, len(pool)
-
-    buildings = con.execute("SELECT * FROM building").fetchall()
-    ests = {b["id"]: estimate(b) for b in buildings}
-    # 오차: 최근 12개월에 거래된 건물의 |추정가 − 실거래가| ÷ 실거래가 의 중앙값
-    errs = [abs(ests[b["id"]][0] - b["last_deal_amount"]) / b["last_deal_amount"]
-            for b in buildings
-            if ests[b["id"]] and b["last_deal_amount"] and (b["last_deal_ym"] or 0) >= since and b["kind"] != "other"]
-    err = round(statistics.median(errs), 4) if len(errs) >= MIN_ESTIMATE_SAMPLE else None
-    n_est = 0
-    if err is not None:
-        for b in buildings:
-            e = ests[b["id"]]
-            if not e:
+    ref = today.year * 100 + today.month
+    rows = E.load_rows(con, ref)
+    n_est, err, by_seg = 0, None, {}
+    if len(rows) >= 300:
+        model = E.Model(rows, ref)
+        by_seg = E.backtest(rows, ref)["summary"]
+        last: dict[tuple[int, bool], dict] = {}
+        for r in sorted(rows, key=lambda r: (r["ym"], r["id"])):
+            last[(r["bid"], r["kind"] == "land")] = r
+        used = []
+        for b in con.execute("SELECT * FROM building").fetchall():
+            if not (b["land_area"] and b["land_price"]):
                 continue
-            total, land, bld, n = e
+            is_land = b["kind"] == "land"
+            q = {"bid": b["id"], "gu": b["gu_code"], "kind": b["kind"], "land_area": b["land_area"],
+                 "total_area": None if is_land else b["total_area"],
+                 "year": int(b["approved_date"][:4]) if b["approved_date"] and not is_land else None,
+                 "floors": b["floors_up"], "zoning": b["zoning"], "road_class": b["road_class"],
+                 "lat": b["lat"], "lng": b["lng"], "land_price": b["land_price"], "ym": ref}
+            prev = last.get((b["id"], is_land))
+            total, n = model.predict(q)
+            seg = E.segment(q)
+            if prev and by_seg.get(("land" if is_land else "bld") + "_prev", (0, 0))[1] >= 30:
+                total, seg, n = E.anchored(model, q, prev), ("land" if is_land else "bld") + "_prev", n + 1
+            if seg not in by_seg or by_seg[seg][1] < 30:
+                continue
+            e = round(by_seg[seg][0], 4)
+            total = int(round(total))
+            bld = 0 if is_land else min(building_value(b["total_area"], q["year"], today.year), int(total * 0.6))
             con.execute("INSERT INTO building_estimate VALUES(?,?,?,?,?,?,?,?,?)",
-                        (b["id"], total, int(round(total * (1 - err))), int(round(total * (1 + err))),
-                         land, bld, base, err, n))
+                        (b["id"], total, int(round(total * (1 - e))), int(round(total * (1 + e))),
+                         total - bld, bld, base, e, n))
+            used.append(e)
             n_est += 1
+        err = round(statistics.median(used), 4) if used else None
 
     set_meta(con, "ingested_gu", ingested)
     set_meta(con, "base_date", base)
     set_meta(con, "window_since_ym", since)
     set_meta(con, "estimate_error_rate", err)
-    set_meta(con, "estimate_error_sample", len(errs))
+    set_meta(con, "estimate_error_sample", sum(v[1] for v in by_seg.values()))
+    set_meta(con, "estimate_error_by", {k: [round(v[0], 4), v[1]] for k, v in by_seg.items()})
     con.commit()
     n_b = con.execute("SELECT COUNT(*) FROM building").fetchone()[0]
-    log(f"기준일 {base} · 집계 기간 {since}~ · 수집한 구 {len(ingested)} · 건물 {n_b} · 추정가 {n_est} · 오차 {err} (표본 {len(errs)})")
+    log(f"기준일 {base} · 집계 기간 {since}~ · 수집한 구 {len(ingested)} · 건물 {n_b} · 추정가 {n_est} · 오차(건물별 중앙값) {err}")
+    log("  묶음별 오차: " + ", ".join(f"{k} {v[0] * 100:.1f}% ({v[1]}건)" for k, v in by_seg.items()))
     for r in con.execute("SELECT name, land_ppy, deal_n FROM area_stat WHERE level IN ('gu','seoul') AND deal_n>0"):
         log(f"  {r['name']}: 대지 평당가 {r['land_ppy']} · 표본 {r['deal_n']}")
 
