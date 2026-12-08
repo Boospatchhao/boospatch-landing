@@ -36,7 +36,11 @@ if (verifyN) {
   for (let i = 0; i < ids.length; i += step) {
     const saved = JSON.stringify(await queryArea(db, ids[i], NOFIN));
     const core = await computeArea(db, ids[i]);
-    const live = JSON.stringify(await queryArea({ ...db, prepare: (sql) => (sql.includes(SUMMARY_TABLE) ? { all: async () => [], get: async () => undefined } : db.prepare(sql)) }, ids[i], NOFIN));
+    // 요약 표가 없는 DB 처럼 보이게 해서 바로 계산하는 길로 보낸다 (표가 있는지 묻는 조회도 '없음'으로 답한다)
+    const none = { all: async () => [], get: async () => undefined };
+    const noSummary = { ...db, prepare: (sql) => { const st = db.prepare(sql); return sql.includes(SUMMARY_TABLE) ? none : { ...st, get: async (...p) => (p.includes(SUMMARY_TABLE) ? undefined : st.get(...p)), all: async (...p) => (p.includes(SUMMARY_TABLE) ? [] : st.all(...p)) }; } };
+    const live = JSON.stringify(await queryArea(noSummary, ids[i], NOFIN));
+    if (live.includes('"pending":true')) { console.error('확인 도구가 바로 계산하는 길로 가지 못했어요'); process.exit(2); }
     n += 1;
     if (!core || saved !== live) { bad += 1; if (bad <= 5) console.log('  다름: 건물', ids[i]); }
   }
