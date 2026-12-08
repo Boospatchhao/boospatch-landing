@@ -1074,6 +1074,9 @@ npm run test:office && npm run check:office && npm run typecheck && npm run buil
 - 서울 전용 상수를 설정 파일 하나로 모으기 ([C] 5번의 `region.json` 안)
 - 서울시 전용 자료(생활인구, 상권분석)의 지역별 대체 출처 조사
 - 유동인구 동 단계에서 한티역·청담역 쪽 상권 라벨과 역 마커 겹침
+- 매일 04:00 수집을 이 PC 가 아닌 곳(예: 예약 실행 서버)으로 옮기기. 지금은 PC 가 꺼져 있으면 그날 갱신이 빠져요 (12/8 5차 추가)
+- 건물 사진을 Supabase Storage 로 옮기기. 그때까지 배포 환경에서는 사진 올리기를 숨겨요 (12/8 5차 추가)
+- 켠 직후 동시 20개 2.3초의 원인 추가 확인. Vercel 미리보기 측정 결과를 보고 판단 (12/8 5차 추가)
 
 아직 정하지 않은 것 (지시 8번): [E] 출시 범위는 대표가 항목별로 정해 전달할 때까지 바꾸지 않아요. 캔버스 C-20, C-21 사본은 디자인 쪽에서 채워요.
 
@@ -1564,3 +1567,168 @@ API 하나씩 (Supabase): 핀 0.03초, 목록 0.03초, 요약 0.02초, 건물 �
 - 시험으로 넣은 행은 모두 지웠어요(제보 1, 조사 요청 1, 로그인 실패 1, 묶음 시험 행)
 - 관리자 검수(제보 반영)와 사진 올리기는 6543 에서 해 보지 않았어요. 같은 묶음 처리 방식을 써요
 - **시험에서 찾아 고친 결함**: 첫 시험에서 조사 요청이 두 번 다 들어갔어요(201 두 번, 2행). SQLite 표 정의 안의 `UNIQUE(...)` 제약이 Supabase 로 옮겨지지 않아서였어요(5432 도 같아요. 풀러 문제가 아니에요). 이관 스크립트가 이 제약을 고유 인덱스로 만들게 고쳤고, 빠져 있던 3개를 넣었어요: `survey_request`(동, 날짜, 기기), `building`(pnu), `deal`(src_key). 고친 뒤 위 표의 결과예요
+
+---
+
+## 결정사항 반영 5차: 배포 준비 — 2026-12-08
+
+### 1. 이관 누락 전체 대조
+
+대조 도구를 만들었어요: `python -m scripts.office.deploy.compare_schema` (읽기만 해요. 다른 곳이 있으면 종료 코드 1). SQLite 두 파일(`office.db`, `office_user.db`)의 표 38개를 Supabase `office` 스키마와 표 단위로 봐요. 보는 것은 열 이름, NOT NULL, 기본값, 기본키, 유일 제약, 인덱스, 외래키, 체크 제약이에요.
+
+**찾은 것과 고친 것**
+
+| 다른 곳 | 표 | 고친 방법 | 상태 |
+|---|---|---|---|
+| 유일 제약 3개 빠짐 | `survey_request`(동, 날짜, 기기), `building`(pnu), `deal`(src_key) | 표 정의 안의 UNIQUE 를 고유 인덱스로 옮김 | 4차 때 고침 |
+| 기본값 9개 빠짐 | `rent_report.status`('pending'), `building_photo.is_front`·`is_primary`(0), `deal.is_share`·`cancelled`·`rematch`(0), `building.has_rent`(0), `area_stat.deal_n`·`survey_n`(0) | 열 기본값을 같이 옮기고, 이미 있는 표에도 맞춤 (`ALTER ... SET DEFAULT`) | 이번에 고침 |
+
+- 기본값이 빠져 있던 동안 생긴 문제는 없었어요. 화면이 쓰는 저장 코드가 이 값을 직접 넣거나(제보 상태는 4차 시험에서 'pending' 으로 들어간 것을 확인), 수집 표는 통째로 다시 올리기 때문이에요. 다만 기본값에 기대는 코드가 생기면 Supabase 에서만 실패했을 자리예요
+- 외래키와 체크 제약은 SQLite 쪽에 하나도 없어요(양쪽 0개). 옮길 것이 없었어요
+- NOT NULL, 기본키, 인덱스, 자동 번호(id)는 처음부터 같았어요
+- 일부러 다르게 둔 것: 자료형(INTEGER → integer 또는 bigint, REAL → double precision), `living_cell` 은 배열 표와 같은 이름의 뷰, 원자료 7개는 로컬에만, Supabase 쪽 인덱스 추가(SQLite 의 rtree 와 자동 인덱스를 대신하는 것, 표의 (+n))
+- `admin_login_fail` 은 Supabase 에만 있어요(이관 스크립트가 만들어요). 화면 코드의 정의와 손으로 대조했고 같아요: `ip` 기본키, `fails`·`first_at` NOT NULL, `locked_until` NOT NULL 기본값 0
+
+**고친 뒤 대조 결과 (실측, 다른 표 0개)**
+
+| 표 | 열 | NOT NULL | 기본값 | 기본키 | 유일 | 인덱스 | 외래키 / 체크 | 대조 결과 |
+|---|---:|---:|---:|---|---:|---:|---|---|
+| `area_ingest_log` | 5 | 4 | 0 | dataset, period | 0 | 0 | 0 / 0 | 같음 |
+| `area_percentile` | 6 | 3 | 0 | target, key, metric | 0 | 0 | 0 / 0 | 같음 |
+| `area_stat` | 15 | 7 | 2 | code | 0 | 0 (+1) | 0 / 0 | 같음 |
+| `building` | 36 | 11 | 1 | id | 1 | 1 (+4) | 0 / 0 | 같음 |
+| `building_area_link` | 8 | 1 | 0 | building_id | 0 | 0 | 0 / 0 | 같음 |
+| `building_area_summary` | 2 | 2 | 0 | key | 0 | 0 | 0 / 0 | 같음 |
+| `building_estimate` | 9 | 1 | 0 | building_id | 0 | 0 | 0 / 0 | 같음 |
+| `building_floor` | 6 | 3 | 0 | 없음 | 0 | 1 | 0 / 0 | 같음 |
+| `building_rtree` | 5 | 0 | 0 | 없음 | 0 | 0 (+3) | 0 / 0 | 같음 |
+| `building_tenant` | 4 | 1 | 0 | 없음 | 0 | 0 | 0 / 0 | 같음 |
+| `building_trade` | 2 | 2 | 0 | building_id | 0 | 1 | 0 / 0 | 같음 |
+| `commercial_cell` | 2 | 2 | 0 | cell | 0 | 0 | 0 / 0 | 같음 |
+| `deal` | 26 | 11 | 3 | id | 1 | 3 (+1) | 0 / 0 | 같음 |
+| `grid_cell` | 4 | 1 | 0 | cell | 0 | 0 | 0 / 0 | 같음 |
+| `grid_geo` | 6 | 1 | 0 | cell | 0 | 1 | 0 / 0 | 같음 |
+| `living_cell` | 5 | 뷰 | - | cell, daytype, hour | - | - | - | 같음 (배열 표 + 뷰. 기본키는 시각을 뺀 열) |
+| `living_dong_w` | - | - | - | - | - | - | - | 로컬에만 둠 |
+| `living_grid_w` | - | - | - | - | - | - | - | 로컬에만 둠 |
+| `living_ref` | 6 | 5 | 0 | scope, daytype, hour | 0 | 0 | 0 / 0 | 같음 |
+| `meta` | 2 | 1 | 0 | key | 0 | 0 | 0 / 0 | 같음 |
+| `public_rent` | 6 | 6 | 0 | full, band | 0 | 0 | 0 / 0 | 같음 |
+| `public_rent_region` | 4 | 2 | 0 | full | 0 | 0 | 0 / 0 | 같음 |
+| `subway_daily` | - | - | - | - | - | - | - | 로컬에만 둠 |
+| `subway_hourly` | - | - | - | - | - | - | - | 로컬에만 둠 |
+| `subway_stat` | 12 | 1 | 0 | name | 0 | 0 | 0 / 0 | 같음 |
+| `subway_station` | 4 | 4 | 0 | name | 0 | 0 (+1) | 0 / 0 | 같음 |
+| `trade_area` | 10 | 4 | 0 | code | 0 | 0 (+1) | 0 / 0 | 같음 |
+| `trade_area_cell` | 2 | 2 | 0 | code | 0 | 0 | 0 / 0 | 같음 |
+| `trade_area_geom` | 11 | 6 | 0 | code | 0 | 1 | 0 / 0 | 같음 |
+| `trade_area_pop` | - | - | - | - | - | - | - | 로컬에만 둠 |
+| `trade_area_sales` | - | - | - | - | - | - | - | 로컬에만 둠 |
+| `trade_area_store` | - | - | - | - | - | - | - | 로컬에만 둠 |
+| `trade_cell_w` | 3 | 3 | 0 | code, cell | 0 | 1 | 0 / 0 | 같음 |
+| `trade_living` | 6 | 4 | 0 | code, daytype, hour | 0 | 0 | 0 / 0 | 같음 |
+| `building_photo` | 12 | 10 | 2 | id | 0 | 1 | 0 / 0 | 같음 · id 자동 번호 있음 |
+| `rent_report` | 10 | 7 | 1 | id | 0 | 1 (+1) | 0 / 0 | 같음 · id 자동 번호 있음 |
+| `rent_survey` | 17 | 13 | 0 | id | 0 | 2 | 0 / 0 | 같음 · id 자동 번호 있음 |
+| `survey_request` | 4 | 4 | 0 | id | 1 | 1 | 0 / 0 | 같음 · id 자동 번호 있음 |
+
+표 38개 · 다른 표 0개 · Supabase 에만 있는 표: admin_login_fail
+괄호 안 (+n): Supabase 쪽에 더 있는 것 — NOT NULL 은 기본키 열, 인덱스는 SQLite 의 rtree·자동 인덱스를 대신해 넣은 것
+
+- 적용 뒤 용량 (실측): `office` 스키마 73.0MB, 이 프로젝트 DB 전체 130MB. 조직 전체는 못 잼(다른 프로젝트 용량은 제 접속으로 볼 수 없어요)
+
+### 2. 관리자 화면
+
+- 배포 환경에서는 열지 않아요. `INTERNAL_ADMIN_TOKEN` 과 `ADMIN_ALLOWED_IPS` 를 Vercel 에 넣지 않으면 관리자 화면과 관리자 API 가 모두 404 예요. 두 값 없이 띄워 확인했어요: `/office/admin/rent` 404, `/office/admin/photos` 404, 관리자 API 404, 로그인 요청 404
+- 그래서 `INTERNAL_ADMIN_TOKEN` 은 Vercel 목록에서 뺐어요
+
+**이 PC 에서 관리자 검수 시험 (화면이 Supabase 를 읽는 상태, 5432)**
+
+| 시험 | 결과 |
+|---|---|
+| 로그인 전 관리자 API | 404 |
+| 시험 제보 2건 저장 | 201, 201 |
+| 관리자 로그인 | 200, 쿠키 받음 |
+| 대기 목록 조회 | 200, 시험 제보 2건이 건물 정보와 함께 보임 |
+| 제보 반영 (전용면적, 계약 기준, 조사일 입력) | 201. Supabase 에서 제보 상태 `applied`, 조사 행 1개가 제보와 이어져 생김 (월세 301만원, 보증금 5,000만원) |
+| 같은 제보 다시 반영 | 400 (막힘) |
+| 면적 없이 반영 | 400, 제보는 대기 상태 그대로 |
+| 제보 반려 | 200, 상태 `rejected` |
+| 건물 상세 응답 | 반영 뒤 바뀜 (조사가 임대료에 들어감) |
+| 조사 목록 조회 | 200, 반영한 조사가 보임 |
+| 조사 행 지우기 | 200, Supabase 에서 0행. 건물 상세 응답이 처음과 같아짐 |
+
+- 시험 행은 모두 지웠어요(제보 2, 조사 1)
+- 사진 올리기는 시험하지 않았어요(4번에서 배포 환경에 숨김, Storage 전환 전)
+
+### 3. 환경변수 목록 (4차의 목록을 대신해요. 값은 적지 않아요)
+
+**Vercel 에 넣을 것**
+
+| 이름 | 나가는 곳 | 용도 | 비고 |
+|---|---|---|---|
+| `NEXT_PUBLIC_FF_OFFICE_MAP` | 브라우저 | 오피스/건물 지도 켜기 | **미리보기 환경에만** 넣어요. 공개 배포에 켜는 것은 미리보기 측정 뒤 대표 결정 |
+| `NEXT_PUBLIC_NAVER_MAP_CLIENT_ID` | 브라우저 | 네이버 지도와 거리뷰 | 이미 다른 화면이 쓰는 값. 네이버 콘솔에 미리보기 주소를 서비스 URL 로 등록해야 지도가 떠요 |
+| `OFFICE_DB_BACKEND` | 서버 전용 | `supabase` 로 넣어요 | Vercel 에는 로컬 DB 파일이 없어요 |
+| `SUPABASE_DB_URL` | 서버 전용 | DB 접속 주소 | **6543(트랜잭션 풀러) 주소로 넣어요.** 5432(세션 풀러)는 연결 15개를 넘으면 접속을 거절해요 |
+| `NAVER_MAP_STATIC_KEY_ID`, `NAVER_MAP_STATIC_KEY` | 서버 전용 | 목록 썸네일의 작은 지도 그림 | |
+| `KAKAO_REST_API_KEY` | 서버 전용 | 금융 지점 수 (요청 때 셈) | 없으면 금융 지점이 "자료 없음" |
+| `VWORLD_API_KEY` | 서버 전용 | 검색창의 주소 검색 (요청 때 부름) | 아래 설명 |
+| `SEOUL_OPENAPI_KEY` | 서버 전용 | 검색창의 지하철역 이름 검색 (하루 한 번 목록을 받음) | 아래 설명 |
+
+- **VWorld 와 서울시 키는 수집 전용이 아니에요.** 검색창이 요청 때 써요(`geosearch.ts`). 빼면 주소 검색과 역 이름 검색이 안 돼요. 그래서 목록에 남겼어요. 빼기로 하시면 검색은 건물 이름·지번으로 DB 에 있는 것만 찾아요
+- 선택 (안 넣으면 기본값): `OFFICE_DB_SCHEMA`(office), `OFFICE_PG_POOL_MAX`(8. Vercel 은 서버가 여러 개 떠서 낮추는 것을 권하지만 값은 미리보기에서 재고 정해요), `OFFICE_PG_WARM`(2)
+
+**Vercel 에 넣지 않는 것**
+
+| 이름 | 이유 |
+|---|---|
+| `INTERNAL_ADMIN_TOKEN`, `ADMIN_ALLOWED_IPS` | 배포 환경에서 관리자 화면을 열지 않아요 (없으면 404) |
+| `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_URL` | 사진을 Storage 로 옮길 때만 쓰는 값이고 아직 쓰는 코드가 없어요. 전에는 없으면 DB 접속 설정이 멈추게 돼 있어서, 없어도 되게 고쳤어요 |
+| `RTMS_API_KEY`, `BLDRGST_API_KEY`, `DATA_GO_KR_KEY`, `R_ONE_API_KEY` | 수집에만 써요 |
+| `OFFICE_PG_SSL`, `OFFICE_DB_FILE`, `OFFICE_FINANCE_FIXTURE`, `OFFICE_PHOTO_BUCKET` | 시험용이거나 아직 안 쓰는 값 |
+
+**이 PC 수집과 관리자 작업에만 필요한 것** (`.env.local`)
+
+| 이름 | 용도 |
+|---|---|
+| `RTMS_API_KEY`, `BLDRGST_API_KEY`, `DATA_GO_KR_KEY` | 실거래, 건축물대장 |
+| `R_ONE_API_KEY` | 공공 통계 임대료·공실률 |
+| `VWORLD_API_KEY`, `SEOUL_OPENAPI_KEY`, `KAKAO_REST_API_KEY` | 수집에도 쓰고 화면에도 써요 (위 표와 같은 값) |
+| `SUPABASE_DB_URL` | 매일 수집 끝에 올리기. 이 PC 는 5432 주소 그대로 (연결 9개라 한도 안) |
+| `OFFICE_DB_BACKEND` | `supabase` (이 PC 화면과 매일 올리기) |
+| `INTERNAL_ADMIN_TOKEN` | 이 PC 관리자 화면 로그인 |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | 지금은 쓰는 곳이 없어요 (Storage 전환 때) |
+
+**브라우저 번들 확인 (정식 빌드 결과 `.next/static`, 파일 44개 2.2MB)**
+
+- `.env.local` 의 서버 전용 이름 20개 각각에 대해 값과 이름이 들어 있는지, DB 주소의 비밀번호·호스트·사용자, `service_role`·`sb_secret_` 글자, 인증서 내용이 들어 있는지 찾았어요
+- **`SUPABASE_SERVICE_ROLE_KEY` 는 값도 이름도 없어요.** `SUPABASE_DB_URL`, 카카오·VWorld·서울시·네이버 정적 지도 비밀 키, 관리자 토큰도 없어요
+- 값이 잡힌 것 2개는 원래 공개 값과 같은 값이에요: `NAVER_MAP_STATIC_KEY_ID`(= `NEXT_PUBLIC_NAVER_MAP_CLIENT_ID` 와 같은 값), `SUPABASE_URL`(= 다른 화면이 이미 쓰는 `NEXT_PUBLIC_SUPABASE_URL` 과 같은 값). 오피스 코드가 내보낸 것이 아니에요
+- **Vercel 에 넣을 값만 준 상태로 띄워 본 결과** (이 PC, 6543, Storage 키·관리자 토큰·수집 키 없이, `VERCEL=1`): 화면, 핀, 건물 상세, 주변 상권, 주소 검색, 역 검색, 금융 지점, 작은 지도 그림 모두 200. 여정 점검 54항목 통과
+
+### 4. 사진 올리기
+
+- 배포 환경(`VERCEL` 값이 있는 곳)에서는 사진 관리 화면과 사진 API 가 404 예요. 이 PC 에서 `VERCEL=1` 로 띄워 확인했어요: 로그인한 상태에서도 사진 API GET·POST 404, 사진 관리 화면 404, 임대 검수 API 는 200
+- 같이 막은 것: 이 PC 에서 사진을 올리면 행은 Supabase 에, 파일은 이 PC 폴더에만 남아요. 그대로면 배포 화면에 깨진 그림이 떠요. 그래서 배포 환경은 사진 행이 있어도 붙이지 않고 거리뷰 → 지도 순서로 넘어가요
+- 보기 순서(직접 찍은 사진 → 거리뷰 → 지도)는 그대로예요. 이 PC 화면은 전과 같아요
+
+### 5. 배포 순서
+
+1. 대표가 Vercel 에 3번의 "넣을 것"을 넣어요. `NEXT_PUBLIC_FF_OFFICE_MAP` 은 미리보기(Preview) 환경에만
+2. 네이버 클라우드 콘솔의 서비스 URL 에 미리보기 주소 추가 (없으면 지도와 거리뷰가 인증 실패로 안 떠요)
+3. 미리보기 배포
+4. 미리보기에서 재기 (기준: 핀 표시 1초, 건물 상세 첫 화면 2초, 주변 상권 동시 20개 최대 1초)
+   - 켠 직후 첫 요청: 배포 직후 바로 `python -m scripts.office.deploy.measure <미리보기 주소>` (핀, 상세, 주변 상권 한 번씩 → 동시 20개 세 번, 중앙값과 최대)
+   - 켠 직후 동시 20개: 다시 배포한 직후 `--burst-first` 로 (배포마다 한 번만 잴 수 있어요)
+   - 화면에 그려지는 시간: `node scripts/office/deploy/perf_browser.mjs <미리보기 주소> <건물 id>` (지도 이동 후 핀 표시, 상세 첫 화면)
+   - 제보 저장 한 번 (6543 쓰기), 여정 점검 `smoke.mjs`
+5. 공개 배포에서 스위치를 켜는 것은 측정 결과를 보고 대표가 정해요
+
+- 측정 도구 두 개는 이 PC 에서 돌려 동작만 확인했어요. Vercel 값은 못 잼(배포 전)
+- 미리보기 주소에 Vercel 로그인 보호가 걸려 있으면 측정 요청이 막혀요. 그때는 보호 우회 값이나 주소를 알려 주세요
+
+### 6. 출시 뒤로 미룸
+
+위 "출시 후" 목록에 3개를 넣었어요: 매일 수집을 이 PC 밖으로 옮기기, 사진 Storage 전환, 켠 직후 동시 20개 원인 추가 확인.
+
