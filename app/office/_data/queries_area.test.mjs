@@ -220,3 +220,14 @@ test('Supabase 루트 인증서: 화면용 상수와 스크립트용 파일이 �
   const { SUPABASE_CA } = await import('./supabaseCa.ts');
   assert.equal(SUPABASE_CA.trim(), readFileSync('scripts/office/deploy/supabase-ca-2021.crt', 'ascii').trim());
 });
+
+test('요약 표는 있는데 그 건물 행이 없으면 바로 계산하지 않고 pending 으로 내려준다', async () => {
+  const { SUMMARY_DDL } = await import('./queries_area.ts');
+  const { wrapSqlite } = await import('./dbx.ts');
+  const raw3 = new Database(':memory:');
+  raw3.exec(`CREATE TABLE building(id INTEGER PRIMARY KEY, lat REAL, lng REAL); INSERT INTO building VALUES(7, 37.5, 127.0); ${SUMMARY_DDL}`);
+  const a = await queryArea(wrapSqlite(raw3), 7, { available: true, securities: 3, banks: 11 });
+  assert.equal(a.pending, true); assert.equal(a.trade, null); assert.equal(a.living, null); assert.deepEqual(a.subway.stations, []);
+  assert.equal(a.finance.banks, 11);
+  assert.equal(await queryArea(wrapSqlite(raw3), 8, { available: false, securities: null, banks: null }), null);   // 없는 건물
+});

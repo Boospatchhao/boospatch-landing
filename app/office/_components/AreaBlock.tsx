@@ -71,6 +71,15 @@ export default function AreaBlock({ buildingId, state, foldable, highlight, onBr
       </div>
       {failed ? <ErrorLine onRetry={retry} /> : !area ? (
         <div className="o-col" style={{ gap: 'var(--space-3)' }} aria-busy="true"><Skel h={220} /><Skel h={88} /><Skel h={88} /></div>
+      ) : area.pending ? (
+        <>
+          {/* 요약 표에 아직 없는 건물: 통계는 다음 수집 때 들어온다. 금융 지점은 요청 때 세므로 그대로 보여준다 */}
+          <p className="o-sm o-mf" data-area-pending>{A.pending}</p>
+          <Part title={A.finance.title} head={A.finance.head} foldable={foldable}
+            lead={finance?.available ? A.ev.cluster(finance.securities, finance.banks) : A.none}>
+            <Finance f={finance} highlight={highlight} onHighlight={onHighlight} />
+          </Part>
+        </>
       ) : (
         <>
           <Conclusion area={area} />

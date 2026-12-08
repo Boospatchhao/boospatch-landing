@@ -160,6 +160,7 @@ export interface StationBlock {
 }
 export interface AreaBlock {
   builtAt: string | null;
+  pending?: boolean;   // 요약 표에 아직 없는 건물 (다음 수집 때 들어간다). 화면은 "다음 업데이트 때 반영돼요"를 보여준다
   conclusion: Conclusion;
   trade: TradeBlock | null;
   living: LivingBlock | null;

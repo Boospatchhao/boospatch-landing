@@ -79,9 +79,11 @@ export function translate(sql: string): string {
   return out;
 }
 
-let _pool: any | null = null;
+// 연결 풀은 프로세스에 하나만 둔다. Next 는 서버 시작 코드(instrumentation)와 경로 코드를 따로 묶어서,
+// 모듈 변수에 두면 미리 맺은 연결을 요청이 쓰지 못하고 풀이 둘이 된다. 그래서 globalThis 에 둔다
+const G = globalThis as unknown as { __officePgPool?: any };
 function pool(): any {
-  if (_pool) return _pool;
+  if (G.__officePgPool) return G.__officePgPool;
   const pg = require('pg');
   pg.types.setTypeParser(20, (v: string) => Number(v));     // bigint: 금액은 2^53 안이라 숫자로 받는다
   pg.types.setTypeParser(1700, (v: string) => Number(v));   // numeric (AVG 등)
@@ -91,7 +93,7 @@ function pool(): any {
   if (!m) throw new Error('SUPABASE_DB_URL 형식이 맞지 않아요');
   let password = m[2]!;
   try { password = decodeURIComponent(password); } catch { /* 인코딩되지 않은 값 그대로 */ }
-  _pool = new pg.Pool({
+  const _pool = new pg.Pool({
     host: m[3], port: Number(m[4]), user: m[1], password, database: m[5] || 'postgres',
     // 서버 인증서를 Supabase 루트 인증서로 검증하고 호스트 이름도 맞춰 본다 (sslmode=verify-full)
     ssl: cfg.sslVerify ? { ca: SUPABASE_CA, rejectUnauthorized: true } : { rejectUnauthorized: false },
@@ -102,6 +104,7 @@ function pool(): any {
     options: `-c search_path=${cfg.schema}`,
   });
   _pool.on('error', () => { /* 끊긴 유휴 연결은 풀이 다시 만든다 */ });
+  G.__officePgPool = _pool;
   return _pool;
 }
 
@@ -134,6 +137,13 @@ function pgDb(q: Query, top: boolean): Db {
   };
   return db;
 }
+/** 서버가 뜰 때 연결을 미리 맺어 둔다 (instrumentation.ts). 첫 요청이 연결 맺기를 기다리지 않게 한다. 실패해도 조용히 넘어간다 */
+export async function warmPg(n: number): Promise<number> {
+  if (backend() !== 'pg' || n <= 0) return 0;
+  const rs = await Promise.allSettled(Array.from({ length: n }, () => pool().query('SELECT 1')));
+  return rs.filter((r) => r.status === 'fulfilled').length;
+}
+
 let _pg: Db | null = null;
 export function getPgDb(): Db {
   return (_pg ??= pgDb((t, v) => pool().query(t, v), true));

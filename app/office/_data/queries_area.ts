@@ -360,7 +360,8 @@ export async function computeArea(db: Db, buildingId: number): Promise<AreaCore 
      · b{건물 id}  건물마다 한 행: 조건 판정용 숫자, 건물마다 다른 값(거리 등), 아래 조각들의 열쇠
      · h{해시}     여러 건물이 같이 쓰는 조각 (상권, 유동인구, 구·동 평균, 가까운 상권, 역). 같은 내용은 한 번만 저장한다
      · g0          모든 건물이 같이 쓰는 서울 기준값
-   화면은 이 표만 읽는다 (조회 2번). 표가 없거나 그 건물 행이 아직 없을 때만 바로 계산한다 (새로 들어온 건물, 다음 수집 전까지) */
+   화면은 이 표만 읽는다 (조회 2번). 그 건물 행이 아직 없으면(새로 들어온 건물, 다음 수집 전까지) pending 으로 내려주고
+   화면은 "다음 업데이트 때 반영돼요"를 보여준다. 요약을 만드는 원자료 표는 로컬 office.db 에만 있다 (Supabase 에는 올리지 않는다) */
 export const SUMMARY_TABLE = 'building_area_summary';
 export const SUMMARY_DDL = `CREATE TABLE IF NOT EXISTS ${SUMMARY_TABLE}(key TEXT PRIMARY KEY, json TEXT NOT NULL)`;
 const SHARED_KEYS = ['seoulPerHa', 'seoul', 'seoulQ'] as const;
@@ -428,11 +429,14 @@ const refsOf = (row: Packed): string[] => [
 
 const summaryReady = new WeakMap<Db, { ok: boolean; at: number }>();
 const globalPart = new WeakMap<Db, { v: unknown; at: number }>();
-async function readSummary(db: Db, buildingId: number): Promise<AreaCore | null> {
-  // 표가 있는지는 5분에 한 번만 확인한다
+/** 요약 표가 있는지. 5분에 한 번만 확인한다 */
+async function hasSummary(db: Db): Promise<boolean> {
   let r = summaryReady.get(db);
   if (!r || Date.now() - r.at > 300_000) { r = { ok: await hasTable(db, SUMMARY_TABLE), at: Date.now() }; summaryReady.set(db, r); }
-  if (!r.ok) return null;
+  return r.ok;
+}
+async function readSummary(db: Db, buildingId: number): Promise<AreaCore | null> {
+  if (db.kind !== 'pg' && !(await hasSummary(db))) return null;
   const own = await db.prepare(`SELECT json FROM ${SUMMARY_TABLE} WHERE key=?`).get(`b${buildingId}`);
   if (!own) return null;
   const row = JSON.parse(own.json) as Packed;
@@ -449,8 +453,19 @@ async function readSummary(db: Db, buildingId: number): Promise<AreaCore | null>
 }
 
 export async function queryArea(db: Db, buildingId: number, finance: AreaBlock['finance']): Promise<AreaBlock | null> {
-  const core = buildingId > 0 ? ((await readSummary(db, buildingId)) ?? (await computeArea(db, buildingId))) : null;
-  if (!core) return null;
+  if (!(buildingId > 0)) return null;
+  // 요약 표가 있으면 그 표만 읽는다. 표에 아직 없는 건물은 바로 계산하지 않고 '다음 업데이트 때 반영'으로 내려준다 (2026-12-08 대표 결정).
+  // Supabase 에는 요약을 만드는 원자료 표가 없다. 요약 표 자체가 없는 로컬 DB(예전 파일, 시험용)만 바로 계산한다
+  const summary = db.kind === 'pg' || (await hasSummary(db));
+  const core = summary ? (await readSummary(db, buildingId)) : (await computeArea(db, buildingId));
+  if (!core) {
+    if (!summary || !(await db.prepare('SELECT 1 FROM building WHERE id=?').get(buildingId))) return null;
+    const none = { dayNight: null, amAlightRatio: null, stationWithin: null, stationTopPct: null, foodRetailShare: null, workersTopPct: null, incomeTopPct: null };
+    return {
+      builtAt: null, pending: true, trade: null, living: null, subway: { period: null, hourlyYm: null, stations: [] }, finance,
+      conclusion: conclude({ ...none, securities: finance.available ? finance.securities : null, banks: finance.available ? finance.banks : null }),
+    };
+  }
   const m: AreaMetrics = {
     ...core.m,
     securities: finance.available ? finance.securities : null,

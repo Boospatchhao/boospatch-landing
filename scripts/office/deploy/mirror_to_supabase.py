@@ -33,6 +33,9 @@ sys.stdout.reconfigure(encoding="utf-8")
 
 FREE_DB_MB, SAFE_SHARE = 500, 0.8
 SKIP = {"building_rtree_rowid", "building_rtree_node", "building_rtree_parent", "rent_survey"}   # rent_survey 는 사용자 DB 것이 원본
+# 요약(building_area_summary)을 만드는 데만 쓰는 원자료. 화면이 읽지 않으므로 Supabase 에 올리지 않고 로컬 office.db 에만 둔다
+# (2026-12-08 대표 결정. 전에 올린 것이 있으면 지운다)
+LOCAL_ONLY = {"trade_area_store", "trade_area_sales", "trade_area_pop", "living_grid_w", "living_dong_w", "subway_hourly", "subway_daily"}
 USER_TABLES = ("rent_report", "survey_request", "building_photo", "rent_survey")
 # 시각별 행을 배열 한 행으로 묶는 표: 표 → (묶는 열, 값 열들)
 PIVOT = {"living_grid_w": (("cell", "week", "daytype"), ("pop_sum", "days")),
@@ -111,6 +114,13 @@ def ddl(con: sqlite3.Connection, t: str, schema: str) -> list[S.Composed]:
         uniq = con.execute("SELECT 1 FROM pragma_index_list(?) WHERE name=? AND \"unique\"=1", (t, iname)).fetchone()
         out.append(S.SQL("CREATE {} INDEX IF NOT EXISTS {} ON {}.{} ({})").format(
             S.SQL("UNIQUE" if uniq else ""), S.Identifier(iname), S.Identifier(schema), S.Identifier(t), S.SQL(", ").join(map(S.Identifier, icols))))
+    # 표 정의 안의 UNIQUE(...) 제약: SQLite 는 이름 없는 자동 인덱스로 만든다(sql 이 비어 위에서 빠진다). 같은 제약을 고유 인덱스로 만든다.
+    # 이것이 없으면 INSERT OR IGNORE(→ ON CONFLICT DO NOTHING)가 겹치는 행을 걸러내지 못한다 (조사 요청 하루 한 번)
+    for iname, origin in con.execute("SELECT name, origin FROM pragma_index_list(?)", (t,)).fetchall():
+        if origin == "u":
+            icols = [r[2] for r in con.execute(f'PRAGMA index_info("{iname}")')]
+            out.append(S.SQL("CREATE UNIQUE INDEX IF NOT EXISTS {} ON {}.{} ({})").format(
+                S.Identifier(f"{t}_uq_{'_'.join(icols)}"[:60]), S.Identifier(schema), S.Identifier(t), S.SQL(", ").join(map(S.Identifier, icols))))
     for i, expr in enumerate(EXTRA_INDEX.get(t, [])):
         out.append(S.SQL("CREATE INDEX IF NOT EXISTS {} ON {}.{} {}").format(S.Identifier(f"{t}_x{i}"), S.Identifier(schema), S.Identifier(t), S.SQL(expr)))
     return out
@@ -184,7 +194,7 @@ def main() -> None:
     ap.add_argument("--only", default="")
     ap.add_argument("--recreate", action="store_true", help="수집 결과 표를 지우고 다시 만든다 (자료형을 바꿨을 때). 사용자 표는 그대로 둔다")
     ap.add_argument("--other-mb", type=float, default=18, help="조직의 다른 프로젝트가 쓰는 DB 용량 (대시보드 조직 사용량 71MB − 이 프로젝트 53MB, 2026-12-08)")
-    ap.add_argument("--expect-mb", type=float, default=220, help="office 스키마 예상 용량 (2026-12-08 실제 217MB)")
+    ap.add_argument("--expect-mb", type=float, default=70, help="office 스키마 예상 용량 (원자료 표를 뺀 뒤)")
     a = ap.parse_args()
     schema = _config.schema()
     src = sqlite3.connect(f"file:{(DATA / 'office.db').as_posix()}?mode=ro", uri=True)
@@ -202,7 +212,14 @@ def main() -> None:
             return
         pg.execute(S.SQL("CREATE SCHEMA IF NOT EXISTS {}").format(S.Identifier(schema)))
         t0 = time.time()
-        for db, names, user in ((src, [t for t in tables_of(src) if t not in SKIP], False), (usr, [t for t in tables_of(usr)], True)):
+        if not only:   # 로컬에만 두는 원자료가 대상에 남아 있으면 지운다 (이 스키마 안에서만)
+            for t in sorted(LOCAL_ONLY):
+                for rel in (t, t + "_a"):
+                    kind = pg.execute("SELECT c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=%s AND c.relname=%s", (schema, rel)).fetchone()
+                    if kind:
+                        pg.execute(S.SQL("DROP {} {}.{} CASCADE").format(S.SQL("VIEW" if kind[0] == "v" else "TABLE"), S.Identifier(schema), S.Identifier(rel)))
+                        log(f"  {rel}: 대상에서 지움 (로컬에만 둔다)")
+        for db, names, user in ((src, [t for t in tables_of(src) if t not in SKIP and t not in LOCAL_ONLY], False), (usr, [t for t in tables_of(usr)], True)):
             for t in names:
                 if only and t not in only:
                     continue
