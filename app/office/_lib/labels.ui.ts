@@ -66,7 +66,8 @@ export const UI = {
     land: '대지', total: '연면적',
   },
   /* 상세 머리 (사진이 없으면 지도, 거리뷰) */
-  media: { map: '지도', pano: '거리뷰', panoAt: (d: string) => `거리뷰 · ${d}` },
+  // 2026-12-08 대표 지시: 사진 자리의 파노라마 이름과 출처 줄은 "네이버 로드뷰"로 쓴다
+  media: { map: '지도', pano: '로드뷰', panoCaption: '네이버 로드뷰', panoAt: (d: string) => `네이버 로드뷰 · 촬영 ${d}` },
   fav: { label: '관심 건물', saved: '관심 건물에 담았어요', removed: '관심 건물에서 뺐어요' },
   share: { label: '공유', copied: '주소를 복사했어요', failed: '주소를 복사하지 못했어요' },
   close: '닫기', back: '뒤로',

@@ -13,8 +13,8 @@ import type { BuildingDetail as Detail, RentBlock as Rent } from '../_lib/types'
 import { calcYield, yieldDefaults } from '../_lib/yield';
 import type { Branch } from '../_lib/finance';
 import AreaBlock, { typeSentence, useArea, type AreaState } from './AreaBlock';
-import { DetailMedia } from './media';
-import { Chip, ErrorLine, EvidenceBadge, RangeSlider, Skel, SourceLine, StatTriple, Thumb } from './bits';
+import { DetailMedia, PeekMedia } from './media';
+import { Chip, ErrorLine, EvidenceBadge, RangeSlider, Skel, SourceLine, StatTriple } from './bits';
 import { DealMark, Icon } from './icons';
 
 const EOK = 100_000_000, MAN = 10_000;
@@ -53,7 +53,7 @@ function Loaded(p: Props & { d: Detail }) {
     return (
       <div style={{ padding: '0 var(--space-4) var(--space-4)' }}>
         <div className="o-row" style={{ gap: 'var(--space-3)', alignItems: 'flex-start' }}>
-          <Thumb url={d.photoThumbUrl ?? d.photoUrl} size={22} className="s64" map={{ lat: d.lat, lng: d.lng, kind: d.kind }} />
+          <PeekMedia d={d} />
           <div className="o-grow">
             <h1 className="o-base o-b7">{d.jibunAddr.replace(/^서울특별시\s*/, '')}</h1>
             <p className="o-xs o-mf" style={{ marginTop: 2 }}>{subTitle(d)}</p>
