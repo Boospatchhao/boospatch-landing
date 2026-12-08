@@ -52,6 +52,7 @@ def main() -> None:
     ap.add_argument("--months", type=int, default=3)
     a = ap.parse_args()
     started = datetime.now().isoformat(timespec="seconds")
+    run("scripts.office.backup")   # 사용자 DB + 거래-건물 연결을 backups/ 에 날짜 붙여 남기고 30일 지난 것은 지운다
     run("scripts.office.ingest_deals", "--all", "--months", str(a.months))
     # 건축물대장: 서울시 대장 전체 표를 7일마다 새로 받는다 (매칭은 이 표를 써서 건축HUB API 를 거의 안 부른다)
     run("scripts.office.ingest_bldrgst_seoul", "--if-older", "7")

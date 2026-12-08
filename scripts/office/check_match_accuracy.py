@@ -19,7 +19,7 @@ import random
 import sys
 from collections import Counter
 
-from ._common import log, num, raw_db
+from ._common import QuotaExceeded, log, num, raw_db
 from .match_buildings import find_by_titles, find_parcel, land_char, titles_by_pnu
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -33,7 +33,7 @@ def mask_of(pnu: str) -> str:
     return ("산" if pnu[10] == "2" else "") + bun[0] + "*" * (len(bun) - 1)
 
 
-def nrg_samples(raw, n: int, rnd: random.Random) -> list[dict]:
+def nrg_samples(raw, n: int, rnd: random.Random, star: bool = False) -> list[dict]:
     dongs = sorted({k.split(":")[0] for (k,) in raw.execute("SELECT key FROM raw WHERE api='hub_dong_title'")})
     pool = []
     for d in dongs:
@@ -50,15 +50,23 @@ def nrg_samples(raw, n: int, rnd: random.Random) -> list[dict]:
                 continue
             pool.append({"truth": pnu, "dong": d, "src": "nrg", "jibun_mask": mask_of(pnu), "land_area": num(t.get("platArea")),
                          "bld_area": num(t.get("totArea")), "build_year": int(year), "use_name": use, "land_use": None, "amount": None})
+    if star:
+        pool = [p for p in pool if p["jibun_mask"].endswith("*") and len(p["jibun_mask"].lstrip("산")) == 1]
     rnd.shuffle(pool)
-    out = pool[:n]
-    for p in out:   # 신고 용도지역 = 정답 필지의 토지특성 용도지역 (실거래 원본에도 용도지역이 있다)
-        lc, _ = land_char(raw, p["truth"])
+    out = []
+    for p in pool:   # 신고 용도지역 = 정답 필지의 토지특성 용도지역 (실거래 원본에도 용도지역이 있다)
+        if len(out) >= n:
+            break
+        try:
+            lc, _ = land_char(raw, p["truth"])
+        except QuotaExceeded:   # 오늘 몫을 다 썼으면 이미 받아 둔 필지만 표본으로 쓴다
+            continue
         p["land_use"] = (lc.get("prposArea1Nm") or "").replace("지역", "") if lc else None
+        out.append(p)
     return out
 
 
-def land_samples(raw, n: int, rnd: random.Random) -> list[dict]:
+def land_samples(raw, n: int, rnd: random.Random, star: bool = False) -> list[dict]:
     pool = []
     for key, body in raw.execute("SELECT key, body FROM raw WHERE api='vworld_landchar'"):
         try:
@@ -75,6 +83,8 @@ def land_samples(raw, n: int, rnd: random.Random) -> list[dict]:
         pool.append({"truth": pnu, "dong": pnu[:10], "src": "land", "jibun_mask": mask_of(pnu), "land_area": area, "bld_area": None,
                      "build_year": None, "use_name": "대", "land_use": (r.get("prposArea1Nm") or "").replace("지역", ""),
                      "amount": int(num(r.get("pblntfPclnd")) * area * rnd.uniform(1.2, 3.5))})
+    if star:
+        pool = [p for p in pool if len(p["jibun_mask"].lstrip("산")) == 1]
     rnd.shuffle(pool)
     seen, out = set(), []
     for p in pool:
@@ -90,11 +100,15 @@ def run(raw, deals: list[dict]) -> Counter:
     for d in deals:
         stats: Counter = Counter()
         got, note = None, ""
-        if d["src"] == "nrg":
-            got, note, _ = find_by_titles(raw, d, d["dong"], stats)
-        if not got and note != "ambiguous" and not note.startswith("error"):
-            p, note = find_parcel(raw, d, d["dong"], stats)
-            got = p["pnu"] if p else None
+        try:
+            if d["src"] == "nrg":
+                got, note, _ = find_by_titles(raw, d, d["dong"], stats)
+            if not got and note != "ambiguous" and not note.startswith("error"):
+                p, note = find_parcel(raw, d, d["dong"], stats)
+                got = p["pnu"] if p else None
+        except QuotaExceeded:
+            res["한도로 못 봄"] += 1
+            continue
         if note.startswith("error"):
             res["오류"] += 1
         elif got:
@@ -111,17 +125,18 @@ def main() -> None:
     ap.add_argument("--n", type=int, default=500)
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--only", choices=["nrg", "land"])
+    ap.add_argument("--star", action="store_true", help="지번이 '*' 하나(본번 한 자리)인 거래만 검사")
     a = ap.parse_args()
     rnd = random.Random(a.seed)
     raw = raw_db()
-    nrg = nrg_samples(raw, a.n, rnd)   # 같은 seed 면 토지 표본도 늘 같게, 일반건물 표본을 먼저 뽑는다
-    land = land_samples(raw, a.n, rnd)
+    nrg = nrg_samples(raw, a.n, rnd, a.star)   # 같은 seed 면 토지 표본도 늘 같게, 일반건물 표본을 먼저 뽑는다
+    land = land_samples(raw, a.n, rnd, a.star)
     for name, deals in (("일반건물", nrg if a.only != "land" else []), ("토지", land if a.only != "nrg" else [])):
         if not deals:
             continue
         r = run(raw, deals)
         n = sum(r.values())
-        log(f"{name} {n}건: " + ", ".join(f"{k} {v}건 ({v * 100 / n:.1f}%)" for k, v in r.most_common()))
+        log(f"{name}{' (* 지번만)' if a.star else ''} {n}건: " + ", ".join(f"{k} {v}건 ({v * 100 / n:.1f}%)" for k, v in r.most_common()))
 
 
 if __name__ == "__main__":

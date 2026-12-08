@@ -46,7 +46,7 @@ def fetch_month(raw, key: str, src: str, gu: str, ym: str, recent: bool) -> tupl
     while True:
         url = (f"{RTMS_BASE}/{svc}/{op}?serviceKey={key}&LAWD_CD={gu}&DEAL_YMD={ym}"
                f"&numOfRows=1000&pageNo={page}")
-        body, err = cached(raw, f"rtms_{src}", f"{gu}:{ym}:{page}", url, quota="rtms",
+        body, err = cached(raw, f"rtms_{src}", f"{gu}:{ym}:{page}", url, quota="rtms_land" if src == "land" else "rtms",
                            max_age_days=1 if recent else None,
                            ok=lambda b: "<resultCode>000</resultCode>" in b or "<resultCode>00</resultCode>" in b)
         if err:
