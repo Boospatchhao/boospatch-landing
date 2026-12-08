@@ -72,7 +72,7 @@ export function AreaSummary({ data, failed, onRetry }: { data: Summary | null; f
   const s = data;
   const when = s?.baseDate ? (s.delayed ? UI.summary.delayed : mdText(s.baseDate)) : null;
   return (
-    <div>
+    <div className="o-area-summary">
       <div className="o-row o-between" style={{ marginBottom: 'var(--space-2)' }}>
         <h2 className="o-xs o-b6">{UI.summary.title}</h2>
         {s?.name && <span className="o-xs o-mf">{[s.name, when].filter(Boolean).join(' · ')}</span>}
@@ -82,7 +82,7 @@ export function AreaSummary({ data, failed, onRetry }: { data: Summary | null; f
           { label: UI.summary.landPpy, value: ppy(s.landPpy), none: UI.none.deal, sub: UI.summary.dealsSub(s.dealN) },
           s.rent1fPpy == null && s.rent1fDong
             ? { label: UI.summary.rent1f, value: `${UI.summary.rentPrefix} ${rentPpy(s.rent1fDong.ppy, 0)}`, small: true,
-                badge: <EvidenceBadge basis="nearby" />, sub: UI.summary.dongPublicSource(s.rent1fDong.scope, s.rent1fDong.quarter) }
+                badge: <EvidenceBadge basis="nearby" />, sub: UI.summary.dongPublicSource(s.rent1fDong) }
             : { label: UI.summary.rent1f, value: s.rent1fPpy != null ? `${UI.summary.rentPrefix} ${rentPpy(s.rent1fPpy, 0)}` : null, none: UI.none.rent,
                 sub: s.rent1fPublic ? UI.summary.publicSub : s.rent1fPpy != null ? UI.summary.surveySub(s.surveyN) : undefined },
           { label: UI.summary.vacancy, value: s.vacancy != null ? pct(s.vacancy * 100) : null, none: UI.none.rent, sub: UI.summary.vacancySub(s.vacancyQuarter) },

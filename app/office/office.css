@@ -582,3 +582,28 @@
 .o-media-toggle { position: absolute; right: var(--space-2); top: var(--space-2); z-index: 5; box-shadow: var(--shadow-sm); }
 .office-root.m .o-media-toggle button { min-height: 44px; height: 44px; }
 .office-root.m .o-media-toggle { height: 46px; }
+
+/* ── 모바일 점검 수정 (2026-12-08) ─────────────────────────────────────────
+   안전 영역, 누르는 영역 44×44 (눈에 보이는 크기는 그대로), 입력 시트 전체 화면 */
+.office-root.m .o-m-top { padding-top: calc(var(--space-3) + env(safe-area-inset-top, 0px)); }
+.office-root.m .o-m-full { padding-top: env(safe-area-inset-top, 0px); }
+.office-root.m .o-m-full > .o-scroll { padding-bottom: env(safe-area-inset-bottom, 0px); }
+.office-root.m .o-m-sheet { padding-bottom: env(safe-area-inset-bottom, 0px); }
+.office-root.m .o-filter-foot { padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px)); }
+/* 상세 상단 바의 지번: 두 줄까지 */
+.o-m-bar h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; word-break: keep-all; overflow-wrap: anywhere; padding: 4px 0; }
+/* 누르는 영역만 넓힌다: 투명한 ::after 가 클릭을 받아 버튼으로 전달한다 */
+.office-root.m .o-info-btn, .office-root.m .o-seg button, .office-root.m .o-filter-foot .o-link, .office-root.m .o-m-grab { position: relative; }
+.office-root.m .o-info-btn::after { content: ''; position: absolute; inset: -14px; }
+.office-root.m .o-seg { overflow: visible; }
+.office-root.m .o-seg button:first-child { border-radius: var(--radius-full) 0 0 var(--radius-full); }
+.office-root.m .o-seg button:last-child { border-radius: 0 var(--radius-full) var(--radius-full) 0; }
+.office-root.m .o-seg button::after { content: ''; position: absolute; left: 0; right: 0; top: -6px; bottom: -6px; }
+.office-root.m .o-filter-foot .o-link::after { content: ''; position: absolute; left: -6px; right: -6px; top: 0; bottom: 0; }
+.office-root.m .o-m-grab::after { content: ''; position: absolute; left: 30%; right: 30%; top: 0; height: 44px; }
+/* 임대료 입력 시트: 모바일은 전체 화면, 제출 버튼은 바닥(키보드가 올라오면 키보드 위) */
+.office-root.m .o-bottom-sheet.form { top: 0; border-radius: 0; border-top: 0; display: flex; flex-direction: column;
+  padding-top: calc(var(--space-3) + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(var(--space-4) + max(env(safe-area-inset-bottom, 0px), var(--kb, 0px))); }
+.office-root.m .o-bottom-sheet.form .o-sheet-body { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.office-root.m .o-bottom-sheet.form .o-sheet-foot { flex-shrink: 0; margin-top: var(--space-3) !important; }

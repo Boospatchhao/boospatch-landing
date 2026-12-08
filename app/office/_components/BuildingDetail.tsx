@@ -4,7 +4,7 @@
    데이터가 없으면 숫자를 만들지 않는다: 거래 기록 없음 / 자료 없음 / 계산 전. 임대료는 공공 통계로 채운다 (13-6).
    종류별 색은 쓰지 않는다 (지도, 범례, 목록의 색 점에만 쓴다).
    ========================================================================== */
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { YIELD_DEFAULT } from '../_lib/constants';
 import { ageYears, distText, inputNumber, mdText, monthText, monthly, parseNumber, pct, ppy, pyText, range, rentPpy, won, yearMonthText, ymText } from '../_lib/format';
 import { UI } from '../_lib/labels.ui';
@@ -144,7 +144,8 @@ function Summary({ d, size, area }: { d: Detail; size: 'lg' | 'xl'; area: AreaSt
           sub: d.estimate ? range(won(d.estimate.low), won(d.estimate.high)) : undefined },
         r.monthlyIncome == null && r.state === 'none' && d.rentDong
           ? { label: UI.detail.rentQuote, value: UI.summary.dongPublicValue(rentPpy(d.rentDong.ppy, 0) ?? ''), small: true,
-              badge: <EvidenceBadge basis="nearby" />, sub: UI.summary.dongPublicSource(d.rentDong.scope, d.rentDong.quarter) }
+              badge: <EvidenceBadge basis="nearby" />,
+              sub: <>{UI.summary.dongPublicSource(d.rentDong)}{d.rentDong.distM != null && <><br />{UI.summary.regionDist(distText(d.rentDong.distM))}</>}</> }
           : { label: UI.detail.rentQuote, value: r.monthlyIncome != null ? `${UI.rent.month} ${monthly(r.monthlyIncome)}` : null, none: UI.none.rent, sub: rentSub },
       ]} />
       {info && <p className="o-xs o-note" style={{ marginTop: 'var(--space-2)' }}>{UI.deals.methodBody}</p>}
@@ -179,7 +180,7 @@ function RentSection({ d, onReport }: { d: Detail; onReport: () => void; onToast
     r.nearbyContractN > 0 || r.nearbyAskingN > 0 ? R.nearby(r.nearbyContractN, r.nearbyAskingN) : null,
     r.lastSurveyDate ? R.lastSurvey(mdText(r.lastSurveyDate) ?? '') : null,
     r.lastSurveyMethod,
-    pub ? R.publicNote(pub.region) : null,
+    pub ? R.publicNote(pub.region, pub.distM != null ? distText(pub.distM) : null) : null,
   ].filter(Boolean).join(' · ');
   return (
     <section>
@@ -453,6 +454,16 @@ export function RentReportSheet({ buildingId, jibun, onClose, onDone, onToast }:
   buildingId: number; jibun: string; onClose: () => void; onDone: () => void; onToast: (t: string) => void;
 }) {
   const uid = useId();
+  // 화면 키보드가 올라오면 그 높이만큼 시트 아래를 띄워 제출 버튼이 키보드 위에 붙게 한다 (모바일 전체 화면 시트)
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const fit = () => sheetRef.current?.style.setProperty('--kb', `${Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop))}px`);
+    fit();
+    vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit);
+    return () => { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); };
+  }, []);
   const [floor, setFloor] = useState<string | null>(null);
   const [f, setF] = useState({ deposit: '', rent: '', fee: '', when: '' });
   const [busy, setBusy] = useState(false);
@@ -489,12 +500,12 @@ export function RentReportSheet({ buildingId, jibun, onClose, onDone, onToast }:
   return (
     <>
       <button type="button" className="o-dim" aria-label={UI.close} onClick={onClose} />
-      <div className="o-bottom-sheet" role="dialog" aria-label={R.title(jibun)}>
+      <div className="o-bottom-sheet form" ref={sheetRef} role="dialog" aria-label={R.title(jibun)}>
         <div className="o-sheet-head">
           <h2 className="o-base o-b7">{R.title(jibun)}</h2>
           <button type="button" className="o-icon-btn s44" style={{ marginRight: -10 }} aria-label={UI.close} onClick={onClose}><Icon name="x" /></button>
         </div>
-        <div className="o-col" style={{ gap: 'var(--space-3)', marginTop: 'var(--space-2)' }}>
+        <div className="o-col o-sheet-body" style={{ gap: 'var(--space-3)', marginTop: 'var(--space-2)' }}>
           <div className="o-col" style={{ gap: 6 }} role="group" aria-label={R.floor}>
             <span className="o-xs o-b5 o-mf">{R.floor}</span>
             <div className="o-chips">
@@ -510,7 +521,7 @@ export function RentReportSheet({ buildingId, jibun, onClose, onDone, onToast }:
             {input('when', R.when, null, R.whenPlaceholder, whenOk, 'contractYm')}
           </div>
         </div>
-        <div style={{ marginTop: 'var(--space-5)' }}>
+        <div className="o-sheet-foot" style={{ marginTop: 'var(--space-5)' }}>
           <button type="button" className="o-btn primary big" disabled={!valid || busy} onClick={send}>{R.send}</button>
         </div>
       </div>

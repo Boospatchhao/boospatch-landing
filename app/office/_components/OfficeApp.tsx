@@ -374,6 +374,18 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
   );
   const toastEl = toast && <div className="o-toast o-sm" role="status" aria-live="polite">{toast}</div>;
 
+  // 모바일 접힘 높이: 지역 요약이 잘리지 않게 요약 상자의 실제 높이에 맞춘다 (손잡이 20 + 요약 + 아래 여백 12)
+  const [sumH, setSumH] = useState(0);
+  useEffect(() => {
+    if (wide) return;
+    const el = document.querySelector<HTMLElement>('.o-m-sheet .o-area-summary');
+    if (!el) { setSumH(0); return; }
+    const ro = new ResizeObserver(() => setSumH(el.offsetHeight));
+    ro.observe(el);
+    setSumH(el.offsetHeight);
+    return () => ro.disconnect();
+  }, [wide, summary, buildingId, outside, summaryFailed]);
+
   // ══ 데스크톱 ══
   if (wide) {
     return (
@@ -429,10 +441,11 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
   }
 
   // ══ 모바일·태블릿 (1200 미만) ══
-  const fullH = Math.max(COLLAPSED, vh - TOP_GAP);
+  const collapsedH = Math.max(COLLAPSED, sumH ? 20 + sumH + 12 : 0);
+  const fullH = Math.max(collapsedH, vh - TOP_GAP);
   // 유동인구 상권·격자를 고르면 접힘 영역이 선택 카드로 바뀐다 (카드가 다 보이는 높이)
   const popPeek = popCard && snap === 'collapsed' ? 300 : null;
-  const snapH = buildingId != null ? PEEK : popPeek ?? (snap === 'collapsed' ? COLLAPSED : snap === 'half' ? Math.round(vh / 2) : fullH);
+  const snapH = buildingId != null ? PEEK : popPeek ?? (snap === 'collapsed' ? collapsedH : snap === 'half' ? Math.max(collapsedH, Math.round(vh / 2)) : fullH);
   const sheetH = dragH ?? snapH;
   const startDrag = (e: React.PointerEvent<HTMLButtonElement>) => {
     const y0 = e.clientY, h0 = sheetH;
@@ -451,7 +464,7 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
         return;
       }
       if (!moved) { setSnap((s) => (s === 'collapsed' ? 'half' : s === 'half' ? 'full' : 'collapsed')); return; }
-      const opts: [Snap, number][] = [['collapsed', COLLAPSED], ['half', Math.round(vh / 2)], ['full', fullH]];
+      const opts: [Snap, number][] = [['collapsed', collapsedH], ['half', Math.round(vh / 2)], ['full', fullH]];
       setSnap(opts.reduce((a, b) => (Math.abs(b[1] - h) < Math.abs(a[1] - h) ? b : a))[0]);
     };
     el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
@@ -493,7 +506,7 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
           {popOn && level === 'dong' && !outside && !popSel && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: 132, zIndex: 14, pointerEvents: 'none', maxWidth: 'calc(100vw - 24px)' }}><span className="o-count-pill" style={{ whiteSpace: 'normal', height: 'auto', minHeight: 30, padding: '4px 12px', wordBreak: 'keep-all', textAlign: 'center' }}>{UI.area.pop.zoomHint}</span></div>}
         </>
       )}
-      <div className={`o-m-sheet${dragH == null ? ' snap' : ''}`} style={{ height: sheetH }}>
+      <div className={`o-m-sheet${dragH == null ? ' snap' : ''}`} style={{ height: `calc(${sheetH}px + env(safe-area-inset-bottom, 0px))` }}>
         <button type="button" className="o-m-grab" aria-label={buildingId != null ? UI.detail.lastDeal : UI.list.title} onPointerDown={startDrag}><span /></button>
         {buildingId != null
           ? <div style={{ overflow: 'hidden' }}><BuildingDetail variant="peek" {...detailProps} /></div>
@@ -504,7 +517,7 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
         <div className="o-m-full" role="dialog" aria-label={detail?.jibun ?? UI.detail.lastDeal}>
           <div className="o-m-bar">
             <button type="button" className="o-icon-btn s44" aria-label={UI.back} onClick={() => setMFull(false)}><Icon name="back" /></button>
-            <h1 className="o-base o-b7 o-grow o-nw" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{detail?.jibunAddr.replace(/^서울특별시\s*/, '') ?? ''}</h1>
+            <h1 className="o-base o-b7 o-grow">{detail?.jibunAddr.replace(/^서울특별시\s*/, '') ?? ''}</h1>
             <HeadActions fav={detailProps.fav} onFav={detailProps.onFav} onShare={onShare} />
           </div>
           <div className="o-scroll" style={{ flex: '1 1 0', minHeight: 0 }}><BuildingDetail variant="full" {...detailProps} /></div>

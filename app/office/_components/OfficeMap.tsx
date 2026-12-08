@@ -188,7 +188,20 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
     let down: { x: number; y: number } | null = null;
     const onDown = (e: PointerEvent) => { down = { x: e.clientX, y: e.clientY }; };
     const onClick = (e: MouseEvent) => {
-      const t = (e.target as HTMLElement).closest?.('[data-pin],[data-area],[data-branch],[data-cluster],[data-trade]') as HTMLElement | null;
+      let t = (e.target as HTMLElement).closest?.('[data-pin],[data-area],[data-branch],[data-cluster],[data-trade]') as HTMLElement | null;
+      // 누르는 영역(44×44)끼리 겹치면 맨 위 것이 아니라, 누른 지점에서 눈에 보이는 핀 중심이 가장 가까운 것을 고른다
+      if (t && node && (t.dataset.pin || t.dataset.cluster)) {
+        let best = t, bestD = Infinity;
+        for (const c of node.querySelectorAll<HTMLElement>('[data-pin],[data-cluster]')) {
+          const hit = c.getBoundingClientRect();
+          if (e.clientX < hit.left || e.clientX > hit.right || e.clientY < hit.top || e.clientY > hit.bottom) continue;
+          const box = (c.querySelector('.o-pin, .o-pin-s, .o-cluster') ?? c).getBoundingClientRect();
+          if (!box.width) continue;
+          const d = Math.hypot(e.clientX - (box.left + box.width / 2), e.clientY - (box.top + box.height / 2));
+          if (d < bestD) { bestD = d; best = c; }
+        }
+        t = best;
+      }
       if (!t) {
         // 유동인구 격자: 지도를 끌지 않고 누른 곳의 격자를 고른다
         // 유동인구: 필지 단계는 격자 먼저, 아니면 누른 곳을 감싼 가장 작은 상권

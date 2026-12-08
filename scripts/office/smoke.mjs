@@ -171,7 +171,9 @@ const query = (page) => new URL(page.url()).searchParams;
   check('모바일: 시트 전체', (await sheetH()) > 700);
   await page.locator('.o-m-grab').click();
   await page.waitForTimeout(500);
-  check('모바일: 시트 접힘 약 120', Math.abs((await sheetH()) - 120) < 6);
+  // 접힘 높이는 지역 요약 상자에 맞춘다 (2026-12-08): 요약이 다 보이고, 화면의 1/3 을 넘지 않는다
+  const sum = await page.evaluate(() => { const t = document.querySelector('.o-m-sheet .o-area-summary')?.getBoundingClientRect(); return t ? { bottom: t.bottom, vh: innerHeight } : null; });
+  check('모바일: 시트 접힘에서 지역 요약이 다 보임', !!sum && sum.bottom <= sum.vh && (await sheetH()) < sum.vh / 3);
   check('모바일: 핀도 2단 말풍선 (종류 약어 · 거래연월 / 금액)', /^(근생|업무|상주|토지) · \d{2}\.\d{2}$/.test(await page.locator('[data-pin] .o-pin .band').first().innerText()));
 
   const small = await page.evaluate(() => [...document.querySelectorAll('.office-root button')].filter((b) => {
