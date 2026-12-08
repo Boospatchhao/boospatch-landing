@@ -16,7 +16,7 @@ export interface AreaSummary {
   baseDate: string | null; delayed: boolean;
   landPpy: number | null; dealN: number;
   rent1fPpy: number | null; surveyN: number; rent1fPublic: boolean;
-  rent1fDong?: DongPublicRent | null;   // 서울 전체 요약: 현장조사가 없을 때 동 단위 공공 통계의 평균 (보조 글자 크기로 보여준다)
+  rent1fDong?: DongPublicRent | null;   // 서울 전체 요약: 현장조사가 없을 때 공공 통계 상권 전체의 평균 (보조 글자 크기로 보여준다)
   vacancy: number | null; vacancyQuarter: string | null;
 }
 export interface Pin {
@@ -47,7 +47,7 @@ export interface RentBlock {
   monthlyIncome: number | null;       // 건물 전체 임대 수입 (공실 반영 뒤)
   vacancy: number | null; vacancyApplied: boolean;
   bases: RentBasis[];
-  publicSource: { region: string; quarter: string } | null;   // 공공 통계 값을 쓴 상권과 분기
+  publicSource: { region: string; quarter: string; distM?: number } | null;   // 공공 통계 값을 쓴 상권과 분기
 }
 export interface DealRow {
   ym: number; date: string; amount: number; landPpy: number | null;
@@ -78,7 +78,7 @@ export interface BuildingDetail {
   lastDeal: DealRow | null;
   estimate: Estimate | null;
   rent: RentBlock;
-  rentDong?: DongPublicRent | null;   // 임대료 자료가 없는 건물: 이 동의 공공 통계 1층 값 (보조 글자 크기로 보여준다)
+  rentDong?: DongPublicRent | null;   // 임대료 자료가 없는 건물(상권에서 1km 밖): 가장 가까운 상권의 공공 통계 1층 값 (보조 글자 크기로 보여준다)
   deals: DealRow[];
   comps: Comp[];
   info: BuildingInfo;
@@ -177,5 +177,6 @@ export interface FinanceResponse {
   branches: Branch[];
 }
 
-/** 동 단위 공공 통계 1층 임대료 (한국부동산원 임대동향, 동 중심에서 가장 가까운 상권). scope: 서울 전체는 동 평균, 건물은 그 동의 값 */
-export interface DongPublicRent { ppy: number; quarter: string | null; scope: 'seoul' | 'dong'; dongName?: string | null }
+/** 공공 통계(한국부동산원 임대동향, 상권 단위) 1층 임대료로 채운 값.
+ *  scope 'seoul': 서울 상권 n곳의 평균. scope 'near': 건물에서 가장 가까운 상권(region)의 값, distM 은 상권 중심까지 거리 */
+export interface DongPublicRent { ppy: number; quarter: string | null; scope: 'seoul' | 'near'; region?: string; distM?: number; n?: number }

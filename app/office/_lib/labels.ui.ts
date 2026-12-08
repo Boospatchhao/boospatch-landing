@@ -48,9 +48,11 @@ export const UI = {
     dealsSub: (n: number) => `최근 12개월 · ${n.toLocaleString('ko-KR')}건`,
     surveySub: (n: number) => `현장조사 ${n.toLocaleString('ko-KR')}곳`,
     publicSub: '공공 통계 기준',
-    // 동 단위 공공 통계로 채운 값의 출처 줄. 분기는 '202602' → '2026년 2분기'
-    dongPublicSource: (scope: 'seoul' | 'dong', q: string | null) =>
-      ['한국부동산원 임대동향', scope === 'seoul' ? '동 평균' : '이 동 기준', q && /^\d{6}$/.test(q) ? `${q.slice(0, 4)}년 ${Number(q.slice(4))}분기` : null].filter(Boolean).join(' · '),
+    // 공공 통계로 채운 값의 출처 줄. 임대동향은 상권 단위라 상권 이름을 적는다. 분기는 '202602' → '2026년 2분기'
+    dongPublicSource: (p: { scope: 'seoul' | 'near'; quarter: string | null; region?: string; n?: number }) =>
+      ['한국부동산원 임대동향', p.scope === 'seoul' ? `서울 상권 ${p.n ?? ''}곳 평균`.replace('  ', ' ') : `${p.region} 상권`,
+        p.quarter && /^\d{6}$/.test(p.quarter) ? `${p.quarter.slice(0, 4)}년 ${Number(p.quarter.slice(4))}분기` : null].filter(Boolean).join(' · '),
+    regionDist: (dist: string) => `상권 중심까지 ${dist}`,
     dongPublicValue: (v: string) => `1층 평당 ${v}`,
     vacancySub: (q: string | null) => (q ? `부동산원 · ${q}` : '부동산원'),
     rentPrefix: '평당',
@@ -97,7 +99,7 @@ export const UI = {
     vacancyMissing: '공실률 자료가 없어 반영하지 않았어요',
     vacancyNote: '공실률은 한국부동산원 임대동향 기준이에요',
     report: '이 건물 임대료 알려주기',
-    publicNote: (region: string) => `현장조사 값이 없는 층은 ${region} 상권의 공공 통계예요`,
+    publicNote: (region: string, dist?: string | null) => `현장조사 값이 없는 층은 ${region} 상권의 공공 통계예요${dist ? ` · 상권 중심까지 ${dist}` : ''}`,
     sourcePublic: (q: string) => `출처: 한국부동산원 상업용부동산 임대동향조사 · ${q}`,
     sourceSurveyPublic: (q: string) => `출처: 부스패치 현장조사, 한국부동산원 상업용부동산 임대동향조사 · ${q}`,
     sourceSurvey: '출처: 부스패치 현장조사',

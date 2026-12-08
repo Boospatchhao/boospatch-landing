@@ -153,9 +153,23 @@ def last_deals(rows: list[dict]) -> tuple[dict, dict]:
     return same, anyk
 
 
-def pick_prev(same: dict, anyk: dict, bid: int, is_land: bool, cross: bool | None = None) -> dict | None:
+CROSS_KINDS = ("nls", "office", "mixed")   # 토지 신고 거래를 지난 거래로 쓰는 건물 종류 (2026-12-08 대표 결정: 그 밖의 건물은 쓰지 않는다)
+SHARE_AREA_MIN = 0.9                       # 토지 거래면적이 필지 면적의 90% 미만이면 지분 거래로 보고 쓰지 않는다
+
+
+def pick_prev(same: dict, anyk: dict, bid: int, kind: str, cross: bool | None = None) -> dict | None:
+    """이 건물의 추정가에 쓸 지난 거래. 기본은 같은 종류의 가장 최근 거래.
+    플래그가 켜져 있으면 근린생활·업무·상가주택 건물에 한해, 더 최근의 토지 신고 거래(지분 아님)를 쓴다"""
     cross = CROSS_KIND_ANCHOR if cross is None else cross
-    return anyk.get(bid) if cross else same.get((bid, is_land))
+    own = same.get((bid, kind == "land"))
+    if not cross or kind not in CROSS_KINDS:
+        return own
+    other = anyk.get(bid)
+    if other is None or other is own or other["kind"] != "land":
+        return own
+    if not other.get("d_la") or other["d_la"] / other["land_area"] < SHARE_AREA_MIN:
+        return own
+    return other
 
 
 def load_rows(con, ref_ym: int | None = None, *, market_only: bool = True) -> list[dict]:

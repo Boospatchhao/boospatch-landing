@@ -192,7 +192,7 @@ def main() -> None:
                  "year": int(b["approved_date"][:4]) if b["approved_date"] and not is_land else None,
                  "floors": b["floors_up"], "zoning": b["zoning"], "road_class": b["road_class"],
                  "lat": b["lat"], "lng": b["lng"], "land_price": b["land_price"], "ym": ref}
-            prev = E.pick_prev(last_same, last_any, b["id"], is_land)
+            prev = E.pick_prev(last_same, last_any, b["id"], b["kind"])
             total, n = model.predict(q)
             seg = E.segment(q)
             # 오차 묶음은 지난 거래의 종류를 따른다 (토지로 신고된 거래는 흩어짐이 더 크다)

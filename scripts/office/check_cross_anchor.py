@@ -42,7 +42,7 @@ def main() -> None:
         if not (b["land_area"] and b["land_price"]):
             continue
         is_land = b["kind"] == "land"
-        old_prev, new_prev = E.pick_prev(same, anyk, b["id"], is_land, False), E.pick_prev(same, anyk, b["id"], is_land, True)
+        old_prev, new_prev = E.pick_prev(same, anyk, b["id"], b["kind"], False), E.pick_prev(same, anyk, b["id"], b["kind"], True)
         if old_prev is new_prev or (old_prev and new_prev and old_prev["id"] == new_prev["id"]):
             continue
         q = {"bid": b["id"], "gu": b["gu_code"], "kind": b["kind"], "land_area": b["land_area"],
@@ -55,11 +55,11 @@ def main() -> None:
         changed.append((abs(new / old - 1) if new < old else abs(old / new - 1), b, old, new, old_prev, new_prev))
     changed.sort(key=lambda x: -x[0])
     out = [f"기준이 바뀐 건물 {len(changed)}곳 (지금 DB 기준). 차이가 큰 순서 {a.top}곳\n",
-           "| 지번 | 건물 종류 | 이전 추정가 (기준) | 새 추정가 | 기준이 된 거래 (일자 · 금액 · 신고 유형) | 그때 건물 | 건축물대장 (지금) | 같은 필지의 다른 신고 |",
+           "| 지번 | 건물 종류 | 이전 추정가 (기준) | 새 추정가 | 기준이 된 거래 (일자 · 금액 · 신고 유형 · 면적) | 그때 건물 | 건축물대장 (지금) | 같은 필지의 다른 신고 |",
            "|---|---|---:|---:|---|---|---|---|"]
     kinds = {"nls": "근린생활시설", "office": "업무시설", "mixed": "상가주택", "land": "토지", "other": "그 밖의 건물"}
     for _, b, old, new, op, np_ in changed[: a.top]:
-        d = con.execute("SELECT deal_date, amount, src, bld_type, use_name, cancelled FROM deal WHERE id=?", (np_["id"],)).fetchone()
+        d = con.execute("SELECT deal_date, amount, src, bld_type, use_name, cancelled, land_area FROM deal WHERE id=?", (np_["id"],)).fetchone()
         titles = br.titles_of_pnu(b["pnu"]) if br.available() else []
         appr = sorted(str(t.get("useAprDay") or "") for t in titles if str(t.get("useAprDay") or "").strip())
         deal_day = d["deal_date"].replace("-", "")
@@ -74,7 +74,7 @@ def main() -> None:
         oth = ", ".join(f"{o['deal_date']} {eok(o['amount'])} {'토지' if o['src'] == 'land' else '건물'}{' 해제' if o['cancelled'] else ''}" for o in others) or "-"
         basis_old = f"같은 종류 지난 거래 {op['ym']}" if op else "식의 값(주변 거래)"
         out.append(f"| {b['jibun']} | {kinds.get(b['kind'], b['kind'])} | {eok(old)} ({basis_old}) | {eok(new)} | "
-                   f"{d['deal_date']} · {eok(d['amount'])} · {'토지' if d['src'] == 'land' else '상업업무용 일반'} | {then} | {reg} | {oth} |")
+                   f"{d['deal_date']} · {eok(d['amount'])} · {'토지' if d['src'] == 'land' else '상업업무용 일반'} · 거래면적 {d['land_area']:.0f}㎡ / 필지 {b['land_area']:.0f}㎡ | {then} | {reg} | {oth} |")
     # 전체 분포
     up = sum(1 for c in changed if c[3] > c[2])
     out.append(f"\n- 새 추정가가 오른 곳 {up}, 내린 곳 {len(changed) - up}. 차이 30% 넘는 곳 {sum(1 for c in changed if c[0] > 0.3)}, 50% 넘는 곳 {sum(1 for c in changed if c[0] > 0.5)}")

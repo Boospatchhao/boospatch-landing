@@ -15,7 +15,7 @@ export interface SurveyRow {
   basis: 'contract' | 'asking'; surveyDate: string; method: string | null;
 }
 export interface FloorRow { gb: 'B' | 'G'; no: number; area: number | null }
-export interface PublicRentRow { band: FloorBand; rentPpy: number; region: string; quarter: string }
+export interface PublicRentRow { band: FloorBand; rentPpy: number; region: string; quarter: string; distM?: number }
 
 export const BANDS: FloorBand[] = ['B', '1', '2', '3+'];
 export const bandOf = (gb: 'B' | 'G', no: number): FloorBand => (gb === 'B' ? 'B' : no <= 1 ? '1' : no === 2 ? '2' : '3+');
@@ -116,6 +116,6 @@ export function buildRentBlock(args: {
     vacancy, vacancyApplied: income != null && vacancy != null,
     bases: (['contract', 'asking', 'nearby', 'public'] as RentBasis[]).filter((b) => rows.some((r) => r.basis === b)),
     publicSource: rows.some((r) => r.basis === 'public') && args.publicRent?.length
-      ? { region: args.publicRent[0].region, quarter: args.publicRent[0].quarter } : null,
+      ? { region: args.publicRent[0].region, quarter: args.publicRent[0].quarter, distM: args.publicRent[0].distM } : null,
   };
 }

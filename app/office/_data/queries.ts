@@ -168,7 +168,6 @@ const publicQuarter = (db: Db): string | null => {
   const has = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='public_rent'").get();
   return has ? db.prepare('SELECT MAX(quarter) q FROM public_rent').get()?.q ?? null : null;
 };
-const hasDongPublic = (db: Db): boolean => db.prepare("SELECT 1 FROM pragma_table_info('area_stat') WHERE name='rent1f_public_ppy'").get() != null;
 
 const isoToday = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
@@ -192,9 +191,10 @@ export function querySummary(db: Db, lat: number, lng: number, level: 'gu' | 'do
   }
   // 서울 전체에 현장조사 값이 없으면 동 단위 공공 통계의 평균으로 채운다 (2026-12-08 대표 지시)
   let rent1fDong: AreaSummary['rent1fDong'] = null;
-  if (level === 'gu' && rent == null && hasDongPublic(db)) {
-    const a = db.prepare("SELECT AVG(rent1f_public_ppy) v, COUNT(rent1f_public_ppy) n FROM area_stat WHERE level='dong'").get();
-    if (a?.n) rent1fDong = { ppy: Math.round(a.v), quarter: publicQuarter(db), scope: 'seoul' };
+  // 한국부동산원 임대동향은 행정동이 아니라 상권 단위라, 서울 상권 전체(1층)의 평균을 쓰고 몇 곳인지 적는다
+  if (level === 'gu' && rent == null && publicQuarter(db)) {
+    const a = db.prepare("SELECT AVG(rent_ppy) v, COUNT(*) n FROM public_rent WHERE band='1'").get();
+    if (a?.n) rent1fDong = { ppy: Math.round(a.v), quarter: publicQuarter(db), scope: 'seoul', n: a.n };
   }
   return {
     rent1fDong,
@@ -221,11 +221,17 @@ const PUBLIC_RENT_RADIUS_M = 1000;
 function publicRentNear(db: Db, lat: number, lng: number): PublicRentRow[] {
   const has = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='public_rent_region'").get();
   if (!has) return [];
-  const regions: any[] = db.prepare('SELECT full, region, lat, lng FROM public_rent_region WHERE lat IS NOT NULL').all();
-  const near = regions.map((r) => ({ ...r, d: haversineM(lat, lng, r.lat, r.lng) })).filter((r) => r.d <= PUBLIC_RENT_RADIUS_M).sort((a, b) => a.d - b.d)[0];
-  if (!near) return [];
+  const near = nearestPublicRegion(db, lat, lng);
+  if (!near || near.d > PUBLIC_RENT_RADIUS_M) return [];
   return db.prepare('SELECT band, rent_ppy, quarter FROM public_rent WHERE full=?').all(near.full)
-    .map((r: any) => ({ band: r.band, rentPpy: r.rent_ppy, region: near.region, quarter: r.quarter }));
+    .map((r: any) => ({ band: r.band, rentPpy: r.rent_ppy, region: near.region, quarter: r.quarter, distM: Math.round(near.d) }));
+}
+/** 좌표에서 가장 가까운 공공 통계 상권 (거리 제한 없음). d 는 상권 중심까지 미터 */
+function nearestPublicRegion(db: Db, lat: number, lng: number): { full: string; region: string; d: number } | null {
+  const has = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='public_rent_region'").get();
+  if (!has) return null;
+  const regions: any[] = db.prepare('SELECT full, region, lat, lng FROM public_rent_region WHERE lat IS NOT NULL').all();
+  return regions.map((r) => ({ full: r.full, region: r.region, d: haversineM(lat, lng, r.lat, r.lng) })).sort((a, b) => a.d - b.d)[0] ?? null;
 }
 
 const dealRow = (d: any, landArea: number | null): DealRow => ({
@@ -289,9 +295,11 @@ export function queryDetail(
     } : null,
     rent, deals, comps,
     // 임대료 자료가 없는 건물(공공 통계 상권에서 1km 밖)은 이 동의 공공 통계 값으로 채운다 (2026-12-08 대표 지시)
-    rentDong: rent.state === 'none' && hasDongPublic(db) ? (() => {
-      const v = db.prepare('SELECT rent1f_public_ppy v FROM area_stat WHERE code=?').get(b.dong_code)?.v;
-      return v != null ? { ppy: v, quarter: publicQuarter(db), scope: 'dong' as const, dongName: b.dong_name } : null;
+    rentDong: rent.state === 'none' ? (() => {
+      const near = nearestPublicRegion(db, b.lat, b.lng);
+      if (!near) return null;
+      const r = db.prepare("SELECT rent_ppy, quarter FROM public_rent WHERE full=? AND band='1'").get(near.full);
+      return r ? { ppy: r.rent_ppy, quarter: r.quarter, scope: 'near' as const, region: near.region, distM: Math.round(near.d) } : null;
     })() : null,
     info: {
       landArea: b.land_area, totalArea: b.total_area, zoning: b.zoning, mainUse: b.main_use,
