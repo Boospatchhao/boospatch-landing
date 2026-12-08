@@ -16,6 +16,7 @@ export interface AreaSummary {
   baseDate: string | null; delayed: boolean;
   landPpy: number | null; dealN: number;
   rent1fPpy: number | null; surveyN: number; rent1fPublic: boolean;
+  rent1fDong?: DongPublicRent | null;   // 서울 전체 요약: 현장조사가 없을 때 동 단위 공공 통계의 평균 (보조 글자 크기로 보여준다)
   vacancy: number | null; vacancyQuarter: string | null;
 }
 export interface Pin {
@@ -77,6 +78,7 @@ export interface BuildingDetail {
   lastDeal: DealRow | null;
   estimate: Estimate | null;
   rent: RentBlock;
+  rentDong?: DongPublicRent | null;   // 임대료 자료가 없는 건물: 이 동의 공공 통계 1층 값 (보조 글자 크기로 보여준다)
   deals: DealRow[];
   comps: Comp[];
   info: BuildingInfo;
@@ -174,3 +176,6 @@ export interface FinanceResponse {
   brands: { brand: string; kind: BranchKind; count: number }[];
   branches: Branch[];
 }
+
+/** 동 단위 공공 통계 1층 임대료 (한국부동산원 임대동향, 동 중심에서 가장 가까운 상권). scope: 서울 전체는 동 평균, 건물은 그 동의 값 */
+export interface DongPublicRent { ppy: number; quarter: string | null; scope: 'seoul' | 'dong'; dongName?: string | null }

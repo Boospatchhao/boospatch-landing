@@ -48,6 +48,10 @@ export const UI = {
     dealsSub: (n: number) => `최근 12개월 · ${n.toLocaleString('ko-KR')}건`,
     surveySub: (n: number) => `현장조사 ${n.toLocaleString('ko-KR')}곳`,
     publicSub: '공공 통계 기준',
+    // 동 단위 공공 통계로 채운 값의 출처 줄. 분기는 '202602' → '2026년 2분기'
+    dongPublicSource: (scope: 'seoul' | 'dong', q: string | null) =>
+      ['한국부동산원 임대동향', scope === 'seoul' ? '동 평균' : '이 동 기준', q && /^\d{6}$/.test(q) ? `${q.slice(0, 4)}년 ${Number(q.slice(4))}분기` : null].filter(Boolean).join(' · '),
+    dongPublicValue: (v: string) => `1층 평당 ${v}`,
     vacancySub: (q: string | null) => (q ? `부동산원 · ${q}` : '부동산원'),
     rentPrefix: '평당',
     delayed: '어제 기준',

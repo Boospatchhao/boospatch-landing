@@ -163,6 +163,13 @@ export function queryAreas(db: Db, level: 'gu' | 'dong', b: Bounds | null): { ou
   return { outOfService: false, areas: rows.map(areaItem) };
 }
 
+/** 공공 통계 기준 분기 (가장 최근) */
+const publicQuarter = (db: Db): string | null => {
+  const has = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='public_rent'").get();
+  return has ? db.prepare('SELECT MAX(quarter) q FROM public_rent').get()?.q ?? null : null;
+};
+const hasDongPublic = (db: Db): boolean => db.prepare("SELECT 1 FROM pragma_table_info('area_stat') WHERE name='rent1f_public_ppy'").get() != null;
+
 const isoToday = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** GET /areas/summary — 지도 중심이 속한 동. 구 단계에서는 서울 전체 */
@@ -183,7 +190,14 @@ export function querySummary(db: Db, lat: number, lng: number, level: 'gu' | 'do
     surveyN = s?.n ?? 0;
     rent = row.rent1f_ppy; rentPub = false;
   }
+  // 서울 전체에 현장조사 값이 없으면 동 단위 공공 통계의 평균으로 채운다 (2026-12-08 대표 지시)
+  let rent1fDong: AreaSummary['rent1fDong'] = null;
+  if (level === 'gu' && rent == null && hasDongPublic(db)) {
+    const a = db.prepare("SELECT AVG(rent1f_public_ppy) v, COUNT(rent1f_public_ppy) n FROM area_stat WHERE level='dong'").get();
+    if (a?.n) rent1fDong = { ppy: Math.round(a.v), quarter: publicQuarter(db), scope: 'seoul' };
+  }
   return {
+    rent1fDong,
     outOfService: false, code: row.code, name: row.name, level: level === 'gu' ? 'seoul' : 'dong',
     baseDate: row.base_date, delayed: row.base_date < isoToday(today),
     landPpy: row.land_ppy, dealN: row.deal_n, rent1fPpy: rent, surveyN, rent1fPublic: rentPub && rent != null,
@@ -274,6 +288,11 @@ export function queryDetail(
       baseDate: est.base_date, errorRate: est.error_rate, sampleN: est.sample_n,
     } : null,
     rent, deals, comps,
+    // 임대료 자료가 없는 건물(공공 통계 상권에서 1km 밖)은 이 동의 공공 통계 값으로 채운다 (2026-12-08 대표 지시)
+    rentDong: rent.state === 'none' && hasDongPublic(db) ? (() => {
+      const v = db.prepare('SELECT rent1f_public_ppy v FROM area_stat WHERE code=?').get(b.dong_code)?.v;
+      return v != null ? { ppy: v, quarter: publicQuarter(db), scope: 'dong' as const, dongName: b.dong_name } : null;
+    })() : null,
     info: {
       landArea: b.land_area, totalArea: b.total_area, zoning: b.zoning, mainUse: b.main_use,
       floorsUp: b.floors_up, floorsDown: b.floors_down, approvedDate: b.approved_date,

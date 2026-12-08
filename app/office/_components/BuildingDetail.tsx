@@ -142,7 +142,10 @@ function Summary({ d, size, area }: { d: Detail; size: 'lg' | 'xl'; area: AreaSt
         { label: <>{UI.detail.estimate}<button type="button" className="o-info-btn" aria-label={UI.detail.estimateInfo} aria-expanded={info} onClick={() => setInfo((v) => !v)}><Icon name="info" size={14} /></button></>,
           value: won(d.estimate?.value), none: UI.none.estimate,
           sub: d.estimate ? range(won(d.estimate.low), won(d.estimate.high)) : undefined },
-        { label: UI.detail.rentQuote, value: r.monthlyIncome != null ? `${UI.rent.month} ${monthly(r.monthlyIncome)}` : null, none: UI.none.rent, sub: rentSub },
+        r.monthlyIncome == null && r.state === 'none' && d.rentDong
+          ? { label: UI.detail.rentQuote, value: UI.summary.dongPublicValue(rentPpy(d.rentDong.ppy, 0) ?? ''), small: true,
+              badge: <EvidenceBadge basis="nearby" />, sub: UI.summary.dongPublicSource(d.rentDong.scope, d.rentDong.quarter) }
+          : { label: UI.detail.rentQuote, value: r.monthlyIncome != null ? `${UI.rent.month} ${monthly(r.monthlyIncome)}` : null, none: UI.none.rent, sub: rentSub },
       ]} />
       {info && <p className="o-xs o-note" style={{ marginTop: 'var(--space-2)' }}>{UI.deals.methodBody}</p>}
       {y && <p className="o-base" style={{ marginTop: 'var(--space-3)' }}>{UI.detail.lineYield(y)[0]}<b className="o-b7">{y}</b>{UI.detail.lineYield(y)[2]}</p>}

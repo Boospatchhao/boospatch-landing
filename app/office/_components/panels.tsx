@@ -7,7 +7,7 @@ import { mdText, pct, ppy, pyText, rentPpy, won, ymText } from '../_lib/format';
 import { KIND_LABEL, UI } from '../_lib/labels.ui';
 import { api } from '../_lib/api';
 import type { AreaSummary as Summary, ListRow, SearchItem } from '../_lib/types';
-import { Chip, ErrorLine, KindDot, RangeSlider, Skel, StatTriple, Thumb } from './bits';
+import { Chip, ErrorLine, EvidenceBadge, KindDot, RangeSlider, Skel, StatTriple, Thumb } from './bits';
 import { Icon } from './icons';
 
 /* ── 검색 ─────────────────────────────────────────────────────────────── */
@@ -80,8 +80,11 @@ export function AreaSummary({ data, failed, onRetry }: { data: Summary | null; f
       {!s ? <Skel h={88} /> : (
         <StatTriple items={[
           { label: UI.summary.landPpy, value: ppy(s.landPpy), none: UI.none.deal, sub: UI.summary.dealsSub(s.dealN) },
-          { label: UI.summary.rent1f, value: s.rent1fPpy != null ? `${UI.summary.rentPrefix} ${rentPpy(s.rent1fPpy, 0)}` : null, none: UI.none.rent,
-            sub: s.rent1fPublic ? UI.summary.publicSub : s.rent1fPpy != null ? UI.summary.surveySub(s.surveyN) : undefined },
+          s.rent1fPpy == null && s.rent1fDong
+            ? { label: UI.summary.rent1f, value: `${UI.summary.rentPrefix} ${rentPpy(s.rent1fDong.ppy, 0)}`, small: true,
+                badge: <EvidenceBadge basis="nearby" />, sub: UI.summary.dongPublicSource(s.rent1fDong.scope, s.rent1fDong.quarter) }
+            : { label: UI.summary.rent1f, value: s.rent1fPpy != null ? `${UI.summary.rentPrefix} ${rentPpy(s.rent1fPpy, 0)}` : null, none: UI.none.rent,
+                sub: s.rent1fPublic ? UI.summary.publicSub : s.rent1fPpy != null ? UI.summary.surveySub(s.surveyN) : undefined },
           { label: UI.summary.vacancy, value: s.vacancy != null ? pct(s.vacancy * 100) : null, none: UI.none.rent, sub: UI.summary.vacancySub(s.vacancyQuarter) },
         ]} />
       )}

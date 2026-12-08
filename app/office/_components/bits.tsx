@@ -12,7 +12,7 @@ export function Chip({ on, onClick, children }: { on: boolean; onClick: () => vo
   );
 }
 
-export interface Stat { label: ReactNode; value: string | null; none?: string; sub?: ReactNode }
+export interface Stat { label: ReactNode; value: string | null; none?: string; sub?: ReactNode; small?: boolean; badge?: ReactNode }
 /** 요약 숫자 3개 영역 (상세 요약, 이 지역 요약, 수익률 결과) */
 export function StatTriple({ items, size = 'lg' }: { items: Stat[]; size?: 'lg' | 'xl' }) {
   return (
@@ -20,7 +20,9 @@ export function StatTriple({ items, size = 'lg' }: { items: Stat[]; size?: 'lg' 
       {items.map((s, i) => (
         <div key={i}>
           <div className="lab">{s.label}</div>
-          <div className={`val${s.value == null ? ' none' : ''}`}>{s.value ?? s.none}</div>
+          {/* small: 이 건물·지역의 값이 아니라 넓은 범위 통계로 채운 값. 큰 숫자 대신 보조 글자 크기 + 근거 배지 */}
+          <div className={`val${s.value == null ? ' none' : s.small ? ' sm' : ''}`}>{s.value ?? s.none}</div>
+          {s.badge != null && <div>{s.badge}</div>}
           {s.sub != null && <div className="sub">{s.sub}</div>}
         </div>
       ))}

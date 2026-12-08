@@ -177,6 +177,7 @@
 .o-triple.xl .val { font-size: var(--text-xl); line-height: var(--leading-xl); }
 .o-triple .val.none { color: var(--muted-foreground); font-weight: 600; font-size: var(--text-base); line-height: var(--leading-lg); }
 .o-triple.xl .val.none { line-height: var(--leading-xl); }
+.o-triple .val.sm, .o-triple.xl .val.sm { font-size: var(--text-sm); line-height: var(--leading-lg); font-weight: 600; color: var(--muted-foreground); white-space: normal; word-break: keep-all; }
 .o-triple .sub { font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted-foreground); }
 .o-info-btn { width: 16px; height: 16px; padding: 0; border: 0; background: none; color: var(--muted-foreground); display: inline-flex; }
 
