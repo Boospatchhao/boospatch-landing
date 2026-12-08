@@ -14,6 +14,11 @@ import { join } from 'node:path';
 
 const require = createRequire(import.meta.url);
 export const PHOTO_DIR = join(process.cwd(), 'data', 'office', 'photos');
+/** 사진 파일을 저장하고 내줄 수 있는 환경인지. 사진 파일은 아직 서버 폴더에 둔다(Storage 전환 전).
+ *  Vercel 은 폴더에 쓴 파일이 남지 않으므로 배포 환경에서는 사진 올리기를 숨기고(관리 화면·API 404),
+ *  이 PC 에서 올린 사진의 행이 DB 에 있어도 화면에 붙이지 않는다 (파일이 없어 깨진 그림이 된다).
+ *  보기 순서(직접 찍은 사진 → 거리뷰 → 지도)는 그대로다 (2026-12-08 대표 결정) */
+export const photoStoreReady = (): boolean => !process.env.VERCEL;
 export const PHOTO_SIZES = { thumb: 160, detailW: 840, detailH: 473 } as const;
 export const PHOTO_MAX_BYTES = 15 * 1024 * 1024;
 export const PHOTO_TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
@@ -53,6 +58,7 @@ export async function listPhotos(userDb: Db, buildingId: number): Promise<PhotoR
 
 /** 건물 여러 개의 대표 사진 (목록 썸네일) */
 export async function primaryPhotos(userDb: Db, ids: number[]): Promise<Map<number, PhotoRow>> {
+  if (!photoStoreReady()) return new Map();   // 배포 환경: 파일이 없으니 사진이 없는 것으로 본다 (거리뷰 → 지도 순서로 넘어간다)
   const out = new Map<number, PhotoRow>();
   if (!ids.length) return out;
   const rows = (await userDb.prepare(`SELECT * FROM building_photo WHERE is_primary=1 AND building_id IN (${ids.map(() => '?').join(',')})`).all(...ids));

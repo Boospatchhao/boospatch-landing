@@ -75,6 +75,13 @@ MONEY = ("amount", "estimate", "low", "high", "_part", "ppy", "deposit", "rent",
          "first_at", "locked_until", "income")
 
 
+def default_sql(dflt) -> str:
+    """SQLite 열 기본값 → Postgres 에 그대로 쓸 수 있는 것만 (숫자, 작은따옴표 문자열). 그 밖의 식은 옮기지 않고 대조 도구가 알려 준다"""
+    import re
+    v = "" if dflt is None else str(dflt).strip()
+    return v if re.fullmatch(r"-?\d+(\.\d+)?|'[^']*'", v) else ""
+
+
 def tables_of(con: sqlite3.Connection) -> list[str]:
     return [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
 
@@ -98,10 +105,12 @@ def ddl(con: sqlite3.Connection, t: str, schema: str) -> list[S.Composed]:
             S.Identifier(schema), S.Identifier(t), S.SQL(", ").join(sel), S.Identifier(schema), S.Identifier(base), S.Identifier(vals[0])))
         return out
     defs = []
-    for _, name, typ, notnull, _dflt, _pk in cols:
+    for _, name, typ, notnull, dflt, _pk in cols:
         d = S.SQL("{} {}").format(S.Identifier(name), S.SQL(pg_type(typ, con, t, name)))
         if notnull:
             d += S.SQL(" NOT NULL")
+        if default_sql(dflt):
+            d += S.SQL(" DEFAULT ") + S.SQL(default_sql(dflt))
         defs.append(d)
     pk = [c[1] for c in sorted(cols, key=lambda c: c[5]) if c[5]]
     if t in USER_TABLES and pk == ["id"]:   # 새 행의 id 를 DB 가 붙인다
@@ -121,6 +130,12 @@ def ddl(con: sqlite3.Connection, t: str, schema: str) -> list[S.Composed]:
             icols = [r[2] for r in con.execute(f'PRAGMA index_info("{iname}")')]
             out.append(S.SQL("CREATE UNIQUE INDEX IF NOT EXISTS {} ON {}.{} ({})").format(
                 S.Identifier(f"{t}_uq_{'_'.join(icols)}"[:60]), S.Identifier(schema), S.Identifier(t), S.SQL(", ").join(map(S.Identifier, icols))))
+    # 이미 만들어 둔 표에도 기본값과 NOT NULL 을 맞춘다 (CREATE TABLE IF NOT EXISTS 는 있는 표를 바꾸지 않는다)
+    for _, name, _typ, notnull, dflt, _pk in cols:
+        if default_sql(dflt):
+            out.append(S.SQL("ALTER TABLE {}.{} ALTER COLUMN {} SET DEFAULT ").format(S.Identifier(schema), S.Identifier(t), S.Identifier(name)) + S.SQL(default_sql(dflt)))
+        if notnull:
+            out.append(S.SQL("ALTER TABLE {}.{} ALTER COLUMN {} SET NOT NULL").format(S.Identifier(schema), S.Identifier(t), S.Identifier(name)))
     for i, expr in enumerate(EXTRA_INDEX.get(t, [])):
         out.append(S.SQL("CREATE INDEX IF NOT EXISTS {} ON {}.{} {}").format(S.Identifier(f"{t}_x{i}"), S.Identifier(schema), S.Identifier(t), S.SQL(expr)))
     return out

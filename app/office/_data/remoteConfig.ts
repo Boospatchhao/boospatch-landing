@@ -17,9 +17,8 @@ export interface RemoteConfig {
   sslVerify: boolean;      // 서버 인증서 검증 (기본 켬). OFFICE_PG_SSL=no-verify 일 때만 끈다 (문제를 가를 때만)
 }
 
-/** 원격 DB 를 쓸 수 있는지 (키 3개가 모두 있을 때만). 없으면 지금처럼 로컬 SQLite 를 쓴다 */
-export const remoteEnabled = (): boolean =>
-  !!(process.env.SUPABASE_DB_URL && process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+/** 원격 DB 에 붙을 수 있는지 (접속 주소가 있는지). Storage 키 둘은 사진을 옮길 때만 필요하다 */
+export const remoteEnabled = (): boolean => !!process.env.SUPABASE_DB_URL;
 
 export function remoteConfig(): RemoteConfig {
   const schema = process.env.OFFICE_DB_SCHEMA || 'office';
@@ -32,8 +31,10 @@ export function remoteConfig(): RemoteConfig {
   return {
     schema,
     dbUrl: need('SUPABASE_DB_URL'),
-    supabaseUrl: need('SUPABASE_URL'),
-    serviceRoleKey: need('SUPABASE_SERVICE_ROLE_KEY'),
+    // 아래 둘은 사진을 Storage 로 옮길 때만 쓴다 (아직 쓰는 코드가 없다). 조회·제보 저장에는 필요 없어서 없어도 멈추지 않는다.
+    // 쓰지 않는 서버 전용 키는 배포 환경에 넣지 않는다 (2026-12-08 대표 결정)
+    supabaseUrl: process.env.SUPABASE_URL ?? '',
+    serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY ?? '',
     photoBucket: process.env.OFFICE_PHOTO_BUCKET || 'office-photos',
     sslVerify: process.env.OFFICE_PG_SSL !== 'no-verify',
   };

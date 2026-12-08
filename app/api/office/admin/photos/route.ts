@@ -1,5 +1,6 @@
 import { getOfficeDb, getUserDb } from '@/app/office/_data/db';
-import { addPhoto, listPhotos, validatePhoto, type PhotoSource } from '@/app/office/_data/photos';
+import { NextResponse } from 'next/server';
+import { addPhoto, listPhotos, photoStoreReady, validatePhoto, type PhotoSource } from '@/app/office/_data/photos';
 import { searchBuildings } from '@/app/office/_data/queries';
 import { guard, noStore } from '../_guard';
 
@@ -8,7 +9,7 @@ export const dynamic = 'force-dynamic';
 
 /** GET ?q=검색어 → 건물 찾기, ?buildingId= → 그 건물의 사진 목록 (관리자) */
 export async function GET(req: Request) {
-  const g = await guard(req);
+  const g = (await guard(req)) ?? closed();
   if (g) return g;
   const sp = new URL(req.url).searchParams;
   const db = getOfficeDb();
@@ -22,7 +23,7 @@ export async function GET(req: Request) {
 /** POST multipart (buildingId, file, shotDate, source, sourceNote, isFront, uploader) → 사진 올리기 (관리자).
     원본과 썸네일(정사각 160), 상세용(16:9, 840)을 만든다 */
 export async function POST(req: Request) {
-  const g = await guard(req);
+  const g = (await guard(req)) ?? closed();
   if (g) return g;
   const form = await req.formData().catch(() => null);
   if (!form) return noStore({ error: 'form' }, 400);
@@ -42,4 +43,9 @@ export async function POST(req: Request) {
   } catch {
     return noStore({ error: 'image' }, 400);   // 이미지로 읽을 수 없는 파일
   }
+}
+
+/** 배포 환경에서는 사진 올리기를 숨긴다 (Storage 전환 전). 없는 주소처럼 404 */
+function closed() {
+  return photoStoreReady() ? null : NextResponse.json({ error: 'not_found' }, { status: 404 });
 }
