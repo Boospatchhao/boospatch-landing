@@ -1179,3 +1179,35 @@ npm run test:office && npm run check:office && npm run typecheck && npm run buil
 - 확인이 필요한 것: 개인 프로젝트가 뚝심패스 운영 DB(`ttuksim-pass`)가 맞는지. 맞다면 그 DB 는 출시한 앱의 운영 데이터와 무료 500MB 를 같이 써요
 - 방법 두 가지: (가) 대표가 대시보드에서 service role 키와 풀러 주소를 복사해 `boospatch-landing/.env.local` 에 넣기 (나) 이 PC 에 로그인돼 있는 Supabase CLI 로 진행 — 현재 사용량 조회와 스키마 적용을 CLI 로 할 수 있어요. 다만 운영 DB 에 쓰는 일이라 허락을 받고 해요
 - 이 PC 에는 Postgres 접속 패키지(psycopg)가 없고 설치가 권한 검사에 막혀요. (가)로 가면 패키지 설치 허용이 필요해요
+
+## Supabase 대상 확정과 이관 전 확인 — 멈춤 (DB 비밀번호), 2026-12-08
+
+대상(2026-12-08 대표 확정): 대표 개인 조직의 `realestate-chatbot` 프로젝트(ref `wtogjcvuitpreyeygjdr`, 서울, Nano). `office` 스키마에만 만든다. `public` 과 기존 챗봇 표는 읽지도 바꾸지도 않는다. **`ttuksim-pass`(뚝심패스 운영 DB)는 건드리지 않는다.** 앞 절의 "뚝심패스 프로젝트 확인"은 이 결정으로 대체됐어요.
+
+### 확인한 것
+
+| 항목 | 결과 |
+|---|---|
+| `.env.local` 의 키 3개 | 모두 들어와 있어요. `SUPABASE_URL` 의 ref 가 대상 프로젝트와 같아요. `SUPABASE_DB_URL` 은 세션 풀러(5432), 사용자 이름 형식(`postgres.<ref>`)도 맞아요 |
+| 새 방식 서비스 키(`sb_secret_…`) | 받아요. Auth·REST·Storage 모두 200. `apikey` 헤더만 보내도, `Authorization` 을 같이 보내도 돼요. 프로젝트에 깔린 `supabase-js` 2.104.1 로 Storage 버킷 목록 조회 성공(0개). 코드(`remoteConfig.ts`, `_config.py`)는 키 모양을 가리지 않아요 |
+| 프로젝트 응답 (Unhealthy 관련) | API 쪽은 살아 있어요: Auth 상태 200(0.96초), REST 200(첫 호출 1.28초, 다음 0.55초), Storage 200(0.2~0.3초). DB 안쪽(연결 수, 오래 도는 질의, 용량)은 아래 이유로 아직 못 봤어요 |
+| **DB 접속** | **실패: 비밀번호 인증 실패** (`password authentication failed`). 풀러 주소와 포트까지는 닿았어요 |
+
+### 멈춘 이유
+
+`SUPABASE_DB_URL` 의 비밀번호 자리가 대괄호로 감싸진 8글자예요(대괄호 포함). 대시보드 예시의 `[YOUR-PASSWORD]` 자리에 넣다가 대괄호가 남은 형태로 보여, 대괄호를 뺀 값으로도 한 번 시험했지만(파일은 바꾸지 않음) 똑같이 인증 실패였어요. 그 이상은 시도하지 않았어요.
+
+- 대표가 할 일: Supabase 대시보드 → Project Settings → Database 에서 DB 비밀번호를 확인(모르면 Reset database password)하고, `SUPABASE_DB_URL` 을 `postgresql://postgres.<ref>:비밀번호@…pooler.supabase.com:5432/postgres` 형태로 다시 넣어 주세요. 대괄호는 빼고, 비밀번호에 `@ : / ? # %` 가 있으면 URL 인코딩이 필요해요
+- 비밀번호를 재설정하면 이 DB 에 비밀번호로 붙는 다른 프로그램도 새 비밀번호가 필요해요. 챗봇 백엔드는 예전 점검(2026-09-03) 기준으로 API 키(REST)로만 붙고 있었어요
+
+### 아직 못 한 것 (DB 접속이 되면 바로)
+
+1. `python -m scripts.office.deploy.inspect_remote` — 이미 있는 스키마·표 이름과 용량(카탈로그만, 행은 읽지 않음), DB 용량, PostGIS 유무, 연결 수, 1분 넘게 도는 질의 → Unhealthy 원인 판단
+2. 합친 예상 용량: 조직 사용량 71MB(대표 확인값) + office 139MB = **약 210MB (500MB 의 42%)**. 400MB(80%) 아래라 옮겨도 되는 범위예요. 실제 DB 용량을 재서 다시 계산해요
+3. 이관 → 성능(필지 단계 핀 1초, 상세 첫 화면 2초, 중앙값/최대)과 월 전송량 추정
+
+### 이관 범위에 대해 미리 알릴 것
+
+- 지금 조회 코드(`app/office/_data/queries*.ts` 등)는 전부 SQLite 용이에요. 데이터를 옮기는 것과 별개로 조회 코드를 Postgres 용으로 바꿔야 화면이 Supabase 를 읽어요. 12-07 에 써 둔 `schema.sql` 은 PostGIS 도형·배열로 다시 짠 구조라 조회 SQL 을 대부분 새로 써야 해요
+- 권하는 순서: (1) 먼저 SQLite 와 같은 표·열 이름 그대로 `office` 스키마에 옮기고(좌표 범위 열 + 일반 인덱스, 생활인구만 배열로 묶어 용량을 줄임) 조회 코드는 SQL 방언과 비동기 호출만 바꿔요 → 성능을 재요. (2) PostGIS 구조로 바꾸는 일은 기준을 못 맞출 때만 해요. 이렇게 하면 화면 동작이 달라질 위험이 작아요
+- 접속이 되면 이 순서로 진행하고, 성능 표는 [C] 4번과 같은 형식으로 적어요
