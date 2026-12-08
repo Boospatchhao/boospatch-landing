@@ -37,7 +37,14 @@ def _dotenv(name: str) -> str:
 
 
 def db_url() -> str:
-    return env_key("SUPABASE_DB_URL")
+    """연결 문자열. 비밀번호에 @ : / ? # % 같은 글자가 그대로 들어 있어도 되게, 마지막 @ 를 기준으로 나눠 비밀번호를 인코딩한다"""
+    from urllib.parse import quote, unquote
+    raw = env_key("SUPABASE_DB_URL")
+    m = re.match(r"^(postgres(?:ql)?://)([^:/@]+):(.*)@([^@/]+)(/.*)?$", raw, re.S)
+    if not m:
+        return raw
+    scheme, user, pw, host, rest = m.groups()
+    return f"{scheme}{user}:{quote(unquote(pw), safe='')}@{host}{rest or '/postgres'}"
 
 
 def supabase_url() -> str:

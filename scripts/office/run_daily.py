@@ -66,6 +66,13 @@ def main() -> None:
     run("scripts.office.ingest_living_zip", "--days", "35")
     run("scripts.office.build_area")
     run("scripts.office.ingest_public_rent")   # 공공 통계 임대료·공실률 (13-6)
+    # 화면이 Supabase 를 읽고 있으면(.env.local 의 OFFICE_DB_BACKEND=supabase) 수집 결과를 office 스키마로 다시 올린다
+    try:
+        from ._common import env_key
+        if env_key("OFFICE_DB_BACKEND") == "supabase":
+            run("scripts.office.deploy.mirror_to_supabase", "--apply")
+    except SystemExit:
+        pass   # 값이 없으면 로컬 SQLite 만 쓴다
     failed = [s for s in STEPS if s["code"]]
     logs = DATA / "logs"
     logs.mkdir(parents=True, exist_ok=True)
