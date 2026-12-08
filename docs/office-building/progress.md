@@ -723,3 +723,65 @@ npm run test:office && npm run check:office && npm run typecheck && npm run buil
 - 반경·표본 수·줄임 계수·반감기·규제 강도를 바꿔 봤지만 차이가 1%p 안이라 기본값을 뒀다
 - 주변 거래의 흩어진 정도로 신뢰 구간을 셋으로 나누면 건물 오차가 15.9% / 16.7% / 20.1% 로 갈린다. 화면 등급으로 쓰기엔 차이가 작아 넣지 않았다
 - 나무 기반 모델(scikit-learn)은 이 PC 에 패키지가 없고 설치가 막혀 시험하지 못했다
+
+## 서울 출시 준비 [D] 배포 준비 마무리 — 멈춤 (키 대기), 2026-12-08
+
+`.env.local` 에 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` 는 있지만 서버용 키가 없어 옮기지 않았어요.
+
+### 넣어 주실 키
+
+| 이름 | 어디에 | 쓰는 곳 | 지금 |
+|---|---|---|---|
+| `SUPABASE_URL` | `.env.local`, Vercel, GitHub Secrets | 서버에서 Storage 접근 | 없음 (`NEXT_PUBLIC_SUPABASE_URL` 과 같은 프로젝트를 쓸지 정해 주세요) |
+| `SUPABASE_SERVICE_ROLE_KEY` | `.env.local`, Vercel, GitHub Secrets | 사진 올리기, 서명 URL. 서버 전용 | 없음 |
+| `SUPABASE_DB_URL` | `.env.local`, Vercel, GitHub Secrets | 옮기기 스크립트, 매일 수집, 조회 API | 없음 |
+
+### GitHub Secrets (매일 수집을 Actions 로 옮길 때)
+
+`SUPABASE_DB_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_URL`, `RTMS_API_KEY`, `BLDRGST_API_KEY`, `DATA_GO_KR_KEY`, `VWORLD_API_KEY`, `SEOUL_OPENAPI_KEY`, `KAKAO_REST_API_KEY`, `R_ONE_API_KEY`
+
+### Vercel 환경 변수
+
+`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL`, `NEXT_PUBLIC_NAVER_MAP_CLIENT_ID`, `NAVER_MAP_STATIC_KEY_ID`, `NAVER_MAP_STATIC_KEY`, `KAKAO_REST_API_KEY`, `INTERNAL_ADMIN_TOKEN`, `NEXT_PUBLIC_FF_OFFICE_MAP`
+
+### 키가 들어오면 할 순서
+
+1. `deploy/schema.sql` 적용 → `migrate_to_supabase.py` 로 SQLite → Supabase (건수 대조)
+2. 사진을 Storage 로, 조회 API 를 Postgres 로 전환 (`OFFICE_DB` 스위치)
+3. `office-daily.yml.draft` 를 켜서 Actions 로 하루 돌려 보고 결과 대조
+4. 이틀 연속 같으면 이 PC 예약 작업 `Boospatch_Office_Daily` 끄기
+
+- 전환 전에 확인할 것: GitHub Actions 는 해외 서버에서 돌아요. VWorld 와 공공데이터포털이 해외 IP 요청을 받는지 첫 실행에서 확인해야 해요(확인 전). 막히면 수집만 이 PC 나 국내 서버에 두고 DB 만 Supabase 로 써요
+- Actions 에서는 `data/office/raw.db`(원본 캐시 1.1GB)가 없어요. 하루 한도 계산(`call_count`)과 캐시를 Supabase 표로 옮기거나 Actions 캐시에 두는 작업이 3번에 포함돼요
+
+### 관리자 화면 보호 안 (적용은 확인 뒤)
+
+지금: `INTERNAL_ADMIN_TOKEN` 을 입력하면 해시 쿠키를 받는 방식. 토큰이 없으면 주소 자체가 없어요(404).
+
+| 안 | 내용 | 작업량(추정) | 장단점 |
+|---|---|---|---|
+| A (권장, 지금) | 토큰 로그인 유지 + 접속 IP 허용 목록(`ADMIN_ALLOW_IPS`) + 로그인 시도 제한(10분에 5번) + 쿠키 `Secure`·`HttpOnly`·`SameSite=Strict`·12시간 만료 | 3~4시간 | 빠르고 새 서비스가 필요 없어요. 사무실 밖에서 쓰려면 IP 를 추가해야 해요 |
+| B (로그인 붙일 때) | Supabase 로그인 + 관리자 이메일 허용 목록 | 1~1.5일 | 사람별 기록이 남아요. 관심 건물 로그인([E])을 하게 되면 같이 하는 게 좋아요 |
+| C | Vercel 배포 보호(비밀번호) | 설정만 | 유료 기능이고 관리자 경로만 따로 걸 수 없어요 |
+
+## 서울 출시 준비 [E] 출시 범위 정리 — 멈춤 (대표 결정), 2026-12-08
+
+작업량은 지금 코드 기준으로 잡은 추정이에요.
+
+| 항목 | 지금 상태 | 넣을 때 작업량(추정) | 빼면 생기는 문제 |
+|---|---|---|---|
+| 4종 밖 건물 | 731곳(재매칭 뒤, 전 502곳). 단독주택 291, 숙박 202, 교육연구 55, 공동주택 49, 노유자 28, 의료 18, 종교 17, 판매 16 등. DB·추정가는 있고 핀만 안 찍어요 | 4~6시간 (종류 '그 밖의 건물' 핀·필터·범례, 캡처 검수). 단독·공동주택 340곳은 상업용이 아니라 계속 빼는 게 맞아 보여요 | 숙박·판매·의료 건물 거래가 지도에 안 보여요. 동·상권 평당가 통계에는 이미 들어 있어 숫자와 핀 수가 안 맞아 보일 수 있어요 |
+| 구분상가 거래 | 24,676건 수집만. 핀·통계에 안 써요 | 4~6일 (호 단위 매칭, 전유부 대장 수집, 건물 하나에 여러 호를 보여 주는 핀·상세, 평당가 기준이 달라 통계 분리, 정답률 검사) | 집합상가·지식산업센터·오피스 호실 거래가 없어요. 거래 건수로는 전체의 80% 라 "거래가 적다"는 인상을 줄 수 있어요. 통매매와 성격이 달라 출시 뒤 2차로 넣어도 화면 구조는 안 바뀌어요 |
+| 관심 건물 로그인 연동 | 기기 저장(localStorage). boospatch-landing 에 로그인이 없어요 | 2~3일 (Supabase 로그인, `favorite` 표·API, 기기 저장분 옮기기, 화면 상태). Supabase 키가 먼저 필요해요 | 기기나 브라우저를 바꾸면 사라져요. 관심 건물 새 거래 알림을 못 해요 |
+| 층별 업종 | 표(`building_tenant`)와 화면 자리는 있고 값이 없어요. 활용신청 승인 대기 | 승인 뒤 1~1.5일 (수집기, 층 맞추기, 화면 검수) | 건물 상세의 층별 업종이 빈 상태로 나가요. 임대료·수익률 화면에는 영향이 없어요 |
+| 앱 형태: 웹앱(PWA) | 매니페스트·아이콘·서비스워커가 없어요. 모바일 하단 탭과 반응형은 돼 있어요 | 4~8시간 (매니페스트, 아이콘, 홈 화면 추가 안내, 오프라인 안내 화면) | - |
+| 앱 형태: 스토어 앱 | 이 작업 폴더에는 스토어 앱 소스가 없어요(모두 Next.js 웹). 기존 부스패치 앱에 붙이려면 그 앱의 웹뷰 구조를 봐야 해요 | 안드로이드(TWA) 1~2일 + 심사, iOS(웹뷰 래핑) 3~5일 + 심사. 기존 앱에 웹뷰 메뉴로 붙이면 앱 쪽 작업 1일 안팎으로 보지만 앱 소스를 못 봐서 확인 전이에요 | 스토어 검색·푸시 알림이 없어요. iOS 는 웹뷰만 감싼 앱이 심사에서 반려될 수 있어요 |
+
+- 붙일 구조: `/office` 는 boospatch-landing 의 한 경로이고 `NEXT_PUBLIC_FF_OFFICE_MAP` 으로 켜요. 헤더 메뉴에는 아직 없어요(헤더는 랜딩 탭 9개만). 기존 앱이나 웹에서는 이 주소를 링크하거나 웹뷰로 열면 돼요
+- 권하는 순서: PWA 로 먼저 내고, 4종 밖 건물(주택 제외)은 출시에 넣고, 구분상가·로그인·스토어 앱은 출시 뒤. 층별 업종은 승인 시점에 따라
+
+## 서울 출시 준비 [F] 브랜치 정리 — 2026-12-08
+
+- PR 초안 본문: `docs/office-building/pr_draft.md`. 이 PC 에 GitHub CLI 가 없어 PR 은 만들지 않았어요. 문서 맨 위 주소에서 본문을 붙여 만들면 돼요
+- 원격 `feat/office-building` 에는 388MB 캐시 파일과 그 커밋이 없어요(office 커밋만 골라 올림). 1MB 넘는 파일은 3개: landing-v2 에 있던 재개발 JSON 2개(5.4MB, 3.2MB)와 검수 캡처 1장(1.2MB)
+- 주의: 이 브랜치는 `redesign/landing-v2` 위에 있어 `main` 에 없는 landing-v2 커밋 13개가 PR 에 함께 들어와요. landing-v2 를 먼저 머지할지, base 를 바꿀지 정해 주세요
