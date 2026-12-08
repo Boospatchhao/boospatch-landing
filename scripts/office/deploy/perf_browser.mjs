@@ -8,6 +8,14 @@ const { chromium } = createRequire(join(process.env.PLAYWRIGHT_DIR ?? process.cw
 const [BASE, IDS] = process.argv.slice(2);
 const ids = IDS.split(',');
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
+// Vercel 로그인 보호가 걸린 미리보기: 대표가 만든 자동화용 우회 값을 환경변수로 받으면, 그 주소에만 한 번 보내 쿠키를 받아 둔다.
+// (모든 요청 머리말에 붙이면 지도 같은 바깥 서비스로도 값이 나가므로 그렇게 하지 않는다. 값은 출력하지 않는다)
+async function newCtx(opts) {
+  const ctx = await browser.newContext(opts);
+  const secret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+  if (secret) await ctx.request.get(`${BASE}/office`, { headers: { 'x-vercel-protection-bypass': secret, 'x-vercel-set-bypass-cookie': 'true' }, maxRedirects: 0 }).catch(() => {});
+  return ctx;
+}
 const med = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : null; };
 const out = {};
 const SPOTS = [['강남역', 37.4995, 127.0308], ['역삼', 37.5, 127.033], ['여의도', 37.5216, 126.9242], ['종로', 37.5704, 126.9838]];
@@ -16,7 +24,7 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
   const O = (out[w] = { move: [], detailCold: [], detailClick: [] });
   // ── 지도 이동 후 핀 ──
   for (const [name, lat, lng] of SPOTS) {
-    const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: false, isMobile: false });
+    const ctx = await newCtx({ viewport: { width: w, height: h }, hasTouch: false, isMobile: false });
     const p = await ctx.newPage();
     const api = [];
     p.on('requestfinished', async (r) => { if (r.url().includes('/api/office/')) { const t = r.timing(); api.push({ u: new URL(r.url()).pathname, ms: Math.round(t.responseEnd), size: (await r.sizes().catch(() => null))?.responseBodySize ?? null, at: Date.now() }); } });
@@ -60,7 +68,7 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
   }
   // ── 건물 상세 첫 화면: 주소로 바로 열기 (캐시 없는 새 창) ──
   for (const id of ids) {
-    const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: w < 800, isMobile: w < 800 });
+    const ctx = await newCtx({ viewport: { width: w, height: h }, hasTouch: w < 800, isMobile: w < 800 });
     const p = await ctx.newPage();
     const api = [];
     p.on('requestfinished', (r) => { if (r.url().includes('/api/office/')) api.push({ u: new URL(r.url()).pathname.replace('/api/office', ''), ms: Math.round(r.timing().responseEnd) }); });
@@ -79,7 +87,7 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
   }
   // ── 건물 상세 첫 화면: 목록에서 눌러 열기 ──
   {
-    const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: false, isMobile: false });
+    const ctx = await newCtx({ viewport: { width: w, height: h }, hasTouch: false, isMobile: false });
     const p = await ctx.newPage();
     await p.goto(`${BASE}/office?lat=37.5&lng=127.033&z=17`, { waitUntil: 'networkidle', timeout: 60000 });
     await p.waitForTimeout(3000);

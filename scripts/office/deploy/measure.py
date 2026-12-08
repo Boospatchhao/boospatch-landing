@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import random
 import sqlite3
 import statistics
@@ -25,6 +26,20 @@ from concurrent.futures import ThreadPoolExecutor
 from .._common import DATA
 
 sys.stdout.reconfigure(encoding="utf-8")
+
+# 미리보기 주소에 Vercel 로그인 보호가 걸려 있으면 요청이 로그인 화면으로 넘어간다(302).
+# 대표가 Vercel 에서 만든 자동화용 우회 값을 환경변수 VERCEL_AUTOMATION_BYPASS_SECRET 로 주면 머리말에 붙여 보낸다. 값은 출력하지 않는다
+HEADERS = {"User-Agent": "office-measure"}
+if os.environ.get("VERCEL_AUTOMATION_BYPASS_SECRET"):
+    HEADERS["x-vercel-protection-bypass"] = os.environ["VERCEL_AUTOMATION_BYPASS_SECRET"]
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):   # 로그인 화면으로 넘어간 것을 성공(200)으로 세지 않는다
+    def redirect_request(self, *a, **k):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(_NoRedirect))
 
 
 def main() -> None:
@@ -45,7 +60,7 @@ def main() -> None:
     def get(path: str) -> tuple[int, float, str]:
         t = time.time()
         try:
-            with urllib.request.urlopen(urllib.request.Request(base + path, headers={"User-Agent": "office-measure"}), timeout=60) as r:
+            with urllib.request.urlopen(urllib.request.Request(base + path, headers=HEADERS), timeout=60) as r:
                 r.read()
                 return r.status, time.time() - t, r.headers.get("x-vercel-cache", "")
         except Exception as e:   # 실패도 시간과 함께 센다
