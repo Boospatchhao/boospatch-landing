@@ -8,7 +8,7 @@ const Database = createRequire(import.meta.url)('better-sqlite3');
 let db;
 const NOFIN = { available: false, securities: null, banks: null };
 
-before(() => {
+before(async () => {
   db = new Database(':memory:');
   db.exec(`
     CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
@@ -65,8 +65,8 @@ before(() => {
   link.run(2, null, null, null, 'zz', JSON.stringify(['zz']), null, JSON.stringify([{ name: '없는역', dist: 900 }]));
 });
 
-test('상권 구조: 점포, 업종 구성, 점포당 추정 매출, 전년 같은 분기 대비', () => {
-  const t = queryArea(db, 1, NOFIN).trade;
+test('상권 구조: 점포, 업종 구성, 점포당 추정 매출, 전년 같은 분기 대비', async () => {
+  const t = (await queryArea(db, 1, NOFIN)).trade;
   assert.equal(t.name, '역삼역'); assert.equal(t.quarter, '20262'); assert.equal(t.basis, 'in');
   assert.equal(t.stores, 102);
   assert.equal(t.salesMonthly, Math.round(10_900_000_000 / 3));
@@ -81,12 +81,12 @@ test('상권 구조: 점포, 업종 구성, 점포당 추정 매출, 전년 같�
   assert.ok(Math.abs(t.weekdayShare - 0.75) < 1e-9);
   assert.equal(t.ages.label, '30~40대');
 });
-test('점포 수가 3개 미만인 업종은 점포당 평균 매출을 보여주지 않는다', () => {
-  const t = queryArea(db, 1, NOFIN).trade;
+test('점포 수가 3개 미만인 업종은 점포당 평균 매출을 보여주지 않는다', async () => {
+  const t = (await queryArea(db, 1, NOFIN)).trade;
   assert.equal(t.rows.find((r) => r.name === '호프-간이주점').perStore, null);
 });
-test('유동인구: 격자는 평일·주말이 모두 쌓였을 때만. 그 전에는 행정동 단위', () => {
-  const l = queryArea(db, 1, NOFIN).living;
+test('유동인구: 격자는 평일·주말이 모두 쌓였을 때만. 그 전에는 행정동 단위', async () => {
+  const l = (await queryArea(db, 1, NOFIN)).living;
   assert.equal(l.scope, 'dong');
   assert.equal(l.weekday[14], 32000); assert.equal(l.weekend[14], 16000);
   assert.equal(l.dayNight, 3.2); assert.equal(l.weekdayWeekend, 2);
@@ -94,13 +94,13 @@ test('유동인구: 격자는 평일·주말이 모두 쌓였을 때만. 그 전
   assert.equal(l.ages.label, '30~40대'); assert.equal(l.ages.share, 0.58);
   assert.equal(l.period, '20261203~20261203');
   for (let h = 0; h < 24; h++) for (let i = 0; i < 9; i++) db.prepare('INSERT INTO living_grid_w VALUES(?,?,?,?,?,?)').run(`c${i}`, '20261130', 'we', h, 300, 1);
-  const g = queryArea(db, 1, NOFIN).living;
+  const g = (await queryArea(db, 1, NOFIN)).living;
   assert.equal(g.scope, 'grid');
   assert.equal(g.weekday[14], 1400 * 9); assert.equal(g.weekend[14], 300 * 9);
   assert.equal(g.dayNight, 3.5);
 });
-test('지하철: 일평균, 서울 내 위치, 출근 시간 하차 ÷ 승차, 추이', () => {
-  const s = queryArea(db, 1, NOFIN).subway;
+test('지하철: 일평균, 서울 내 위치, 출근 시간 하차 ÷ 승차, 추이', async () => {
+  const s = (await queryArea(db, 1, NOFIN)).subway;
   assert.equal(s.hourlyYm, '202611');
   const st = s.stations[0];
   assert.equal(st.name, '역삼역'); assert.equal(st.distM, 280); assert.equal(st.within, true);
@@ -110,22 +110,22 @@ test('지하철: 일평균, 서울 내 위치, 출근 시간 하차 ÷ 승차, �
   assert.ok(Math.abs(st.weekdayWeekend - 110000 / 45000) < 1e-9);
   assert.equal(st.series.length, 2);
 });
-test('결론: 금융 지점 자료와 소득 자료가 없으면 분모에서 빠진다', () => {
-  const c = queryArea(db, 1, NOFIN).conclusion;
+test('결론: 금융 지점 자료와 소득 자료가 없으면 분모에서 빠진다', async () => {
+  const c = (await queryArea(db, 1, NOFIN)).conclusion;
   assert.equal(c.type, 'office');
   assert.equal(c.met, 3); assert.equal(c.total, 3);
-  const withFin = queryArea(db, 1, { available: true, securities: 3, banks: 11 }).conclusion;
+  const withFin = (await queryArea(db, 1, { available: true, securities: 3, banks: 11 })).conclusion;
   assert.equal(withFin.met, 4); assert.equal(withFin.total, 4); assert.equal(withFin.bonus, true);
 });
-test('자료가 없는 건물: 영역은 null, 숫자를 지어내지 않는다', () => {
-  const a = queryArea(db, 2, NOFIN);
+test('자료가 없는 건물: 영역은 null, 숫자를 지어내지 않는다', async () => {
+  const a = (await queryArea(db, 2, NOFIN));
   assert.equal(a.trade, null); assert.equal(a.living, null);
   assert.equal(a.subway.stations[0].dailyAvg, null); assert.equal(a.subway.stations[0].within, false);
   assert.equal(a.conclusion.type, null);
   assert.deepEqual(a.conclusion.conditions.map((x) => x.state), ['na', 'na', 'na', 'unmet', 'na']);
-  const none = queryArea(db, 3, NOFIN);
+  const none = (await queryArea(db, 3, NOFIN));
   assert.equal(none.trade, null); assert.deepEqual(none.subway.stations, []); assert.equal(none.conclusion.total, 0);
-  assert.equal(queryArea(db, 999, NOFIN), null);
+  assert.equal((await queryArea(db, 999, NOFIN)), null);
 });
 
 test('유동인구 지도 격자: 범위 안 격자의 시각별 인구와 서울 상업지 1칸 평균 (기획서 12-13)', async () => {
@@ -139,7 +139,7 @@ test('유동인구 지도 격자: 범위 안 격자의 시각별 인구와 서�
     CREATE TABLE living_ref(scope TEXT, daytype TEXT, hour INTEGER, avg REAL, n INTEGER, q_json TEXT);
   `);
   // 격자가 아직 없으면 빈 결과
-  assert.deepEqual(queryPopulationGrid(g, { swLat: 37.49, swLng: 127.02, neLat: 37.51, neLng: 127.05 }, 'wd').cells, []);
+  assert.deepEqual((await queryPopulationGrid(g, { swLat: 37.49, swLng: 127.02, neLat: 37.51, neLng: 127.05 }, 'wd')).cells, []);
   const poly = JSON.stringify([[127.03, 37.5], [127.033, 37.5], [127.033, 37.502], [127.03, 37.502]]);
   g.prepare('INSERT INTO grid_geo VALUES(?,?,?,?,?,?)').run('A', 37.5, 127.03, 37.502, 127.033, poly);
   g.prepare('INSERT INTO grid_geo VALUES(?,?,?,?,?,?)').run('FAR', 37.6, 127.1, 37.602, 127.103, poly);
@@ -151,7 +151,7 @@ test('유동인구 지도 격자: 범위 안 격자의 시각별 인구와 서�
   }
   g.prepare("INSERT INTO meta VALUES('living_ref_weeks', '[\"20261130\",\"20261109\"]')").run();
   g.prepare("INSERT INTO area_ingest_log VALUES('living_grid','20261110',1,1,''), ('living_grid','20261203',1,1,'')").run();
-  const r = queryPopulationGrid(g, { swLat: 37.49, swLng: 127.02, neLat: 37.51, neLng: 127.05 }, 'wd');
+  const r = (await queryPopulationGrid(g, { swLat: 37.49, swLng: 127.02, neLat: 37.51, neLng: 127.05 }, 'wd'));
   assert.deepEqual(r.cells.map((c) => c.id), ['A']);           // 범위 밖, 자료 없는 격자는 빠진다
   assert.equal(r.cells[0].pop[14], 1014);
   assert.equal(r.seoul[14], 400);
@@ -181,7 +181,7 @@ test('유동인구 상권 영역 (캔버스 C-21): 1ha당 인구, 배수, 상위
   }
   g.prepare("INSERT INTO building VALUES(1,'nls',1000), (2,'office',NULL), (3,'land',500)").run();
   g.prepare("INSERT INTO building_trade VALUES(1,'T1'), (2,'T1'), (3,'T1')").run();
-  const r = queryPopulationTrades(g, { swLat: 37.49, swLng: 127.02, neLat: 37.51, neLng: 127.05 }, 'wd');
+  const r = (await queryPopulationTrades(g, { swLat: 37.49, swLng: 127.02, neLat: 37.51, neLng: 127.05 }, 'wd'));
   assert.deepEqual(r.trades.map((t) => t.code), ['T1']);          // 범위 밖 상권은 빠진다
   const t = r.trades[0];
   assert.equal(t.mult[14], 2.6); assert.equal(t.perHa[14], 260); assert.equal(t.top[14], 9);

@@ -5,12 +5,13 @@ import { createRequire } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PHOTO_DDL, PHOTO_DIR, addPhoto, deletePhoto, listPhotos, primaryPhotos, safePhotoFile, setPrimary, validatePhoto } from './photos.ts';
+import { wrapSqlite } from './dbx.ts';
 
 const require = createRequire(import.meta.url);
 const Database = require('better-sqlite3');
 const sharp = require('sharp');
 
-test('입력 검사: 파일 형식·크기, 출처 구분, 날짜, 등록자', () => {
+test('입력 검사: 파일 형식·크기, 출처 구분, 날짜, 등록자', async () => {
   const ok = { buildingId: 1, bytes: Buffer.from('x'), mime: 'image/jpeg', shotDate: '2026-11-28', source: 'field', sourceNote: null, isFront: true, uploader: '하오' };
   assert.equal(validatePhoto(ok), null);
   assert.equal(validatePhoto({ ...ok, mime: 'image/gif' }), 'file_type');
@@ -36,11 +37,11 @@ test('올리기: 썸네일 160 정사각, 상세 840×473(16:9), 첫 사진은 �
   assert.deepEqual([t.width, t.height], [160, 160]);
   assert.deepEqual([d.width, d.height], [840, 473]);
   assert.ok(existsSync(file(a.origUrl)));
-  assert.equal(setPrimary(db, b.id), true);
-  assert.equal(primaryPhotos(db, [999001]).get(999001).id, b.id);
-  assert.equal(deletePhoto(db, b.id), true);
-  assert.equal(primaryPhotos(db, [999001]).get(999001).id, a.id);
+  assert.equal((await setPrimary(wrapSqlite(db), b.id)), true);
+  assert.equal((await primaryPhotos(db, [999001])).get(999001).id, b.id);
+  assert.equal((await deletePhoto(db, b.id)), true);
+  assert.equal((await primaryPhotos(db, [999001])).get(999001).id, a.id);
   assert.equal(existsSync(file(b.thumbUrl)), false);
-  deletePhoto(db, a.id);
-  assert.deepEqual(listPhotos(db, 999001), []);
+  (await deletePhoto(db, a.id));
+  assert.deepEqual((await listPhotos(db, 999001)), []);
 });

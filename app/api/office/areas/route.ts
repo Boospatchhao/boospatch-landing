@@ -13,5 +13,5 @@ export async function GET(req: Request) {
   if (level !== 'gu' && level !== 'dong') return bad('level');
   const bounds = parseBounds(sp.get('bbox'));
   if (level === 'dong' && !bounds) return bad('bbox');
-  return ok(queryAreas(db, level, bounds), 300);
+  return ok((await queryAreas(db, level, bounds)), 300);
 }

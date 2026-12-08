@@ -10,17 +10,17 @@ export const dynamic = 'force-dynamic';
 export async function POST(req: Request) {
   if (!adminEnabled() || !ipAllowed(req.headers)) return NextResponse.json({ error: 'not_found' }, { status: 404 });
   const db = getUserDb(), ip = clientIp(req.headers);
-  const wait = lockedFor(db, ip);
+  const wait = (await lockedFor(db, ip));
   if (wait) return NextResponse.json({ error: 'locked', retryAfterSec: wait }, { status: 429, headers: { 'Retry-After': String(wait) } });
   const body = (await req.json().catch(() => ({}))) as { token?: string };
   const v = cookieFor(String(body.token ?? ''));
   if (!v) {
-    const locked = recordFail(db, ip);
+    const locked = (await recordFail(db, ip));
     return locked
       ? NextResponse.json({ error: 'locked', retryAfterSec: locked }, { status: 429, headers: { 'Retry-After': String(locked) } })
       : NextResponse.json({ error: 'token' }, { status: 401 });
   }
-  clearFails(db, ip);
+  (await clearFails(db, ip));
   const res = NextResponse.json({ ok: true });
   res.cookies.set(ADMIN_COOKIE, v, { httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 12 * 3600 });
   return res;

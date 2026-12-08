@@ -7,6 +7,7 @@
      어떤 이미지를 올릴지는 약관 확인 결과에 따라 운영에서 정한다 (13-2, 11장 2번)
    ========================================================================== */
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import type { Db } from './dbx';
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -46,15 +47,15 @@ const row = (r: any): PhotoRow => ({
   uploader: r.uploader, createdAt: r.created_at,
 });
 
-export function listPhotos(userDb: any, buildingId: number): PhotoRow[] {
-  return userDb.prepare('SELECT * FROM building_photo WHERE building_id=? ORDER BY is_primary DESC, id DESC').all(buildingId).map(row);
+export async function listPhotos(userDb: Db, buildingId: number): Promise<PhotoRow[]> {
+  return (await userDb.prepare('SELECT * FROM building_photo WHERE building_id=? ORDER BY is_primary DESC, id DESC').all(buildingId)).map(row);
 }
 
 /** 건물 여러 개의 대표 사진 (목록 썸네일) */
-export function primaryPhotos(userDb: any, ids: number[]): Map<number, PhotoRow> {
+export async function primaryPhotos(userDb: Db, ids: number[]): Promise<Map<number, PhotoRow>> {
   const out = new Map<number, PhotoRow>();
   if (!ids.length) return out;
-  const rows = userDb.prepare(`SELECT * FROM building_photo WHERE is_primary=1 AND building_id IN (${ids.map(() => '?').join(',')})`).all(...ids);
+  const rows = (await userDb.prepare(`SELECT * FROM building_photo WHERE is_primary=1 AND building_id IN (${ids.map(() => '?').join(',')})`).all(...ids));
   for (const r of rows) out.set(r.building_id, row(r));
   return out;
 }
@@ -76,7 +77,7 @@ export function validatePhoto(p: Partial<NewPhoto>): string | null {
 }
 
 /** 원본을 저장하고 썸네일(정사각 160)과 상세용(16:9, 840)을 만든다. 첫 사진이면 대표로 */
-export async function addPhoto(userDb: any, p: NewPhoto): Promise<PhotoRow> {
+export async function addPhoto(userDb: Db, p: NewPhoto): Promise<PhotoRow> {
   const sharp = require('sharp');
   mkdirSync(PHOTO_DIR, { recursive: true });
   const stamp = `${p.buildingId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -85,34 +86,34 @@ export async function addPhoto(userDb: any, p: NewPhoto): Promise<PhotoRow> {
   await img.clone().resize(PHOTO_SIZES.thumb, PHOTO_SIZES.thumb, { fit: 'cover' }).webp({ quality: 80 }).toFile(join(PHOTO_DIR, files.thumb));
   await img.clone().resize(PHOTO_SIZES.detailW, PHOTO_SIZES.detailH, { fit: 'cover' }).webp({ quality: 82 }).toFile(join(PHOTO_DIR, files.detail));
   writeFileSync(join(PHOTO_DIR, files.orig), p.bytes);
-  const first = !userDb.prepare('SELECT 1 FROM building_photo WHERE building_id=?').get(p.buildingId);
-  const r = userDb.prepare(`INSERT INTO building_photo(building_id, orig_file, thumb_file, detail_file, shot_date, source, source_note, is_front, is_primary, uploader, created_at)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(p.buildingId, files.orig, files.thumb, files.detail, p.shotDate, p.source, p.sourceNote, p.isFront ? 1 : 0, first ? 1 : 0, p.uploader, new Date().toISOString());
-  return row(userDb.prepare('SELECT * FROM building_photo WHERE id=?').get(r.lastInsertRowid));
+  const first = !(await userDb.prepare('SELECT 1 FROM building_photo WHERE building_id=?').get(p.buildingId));
+  const r = (await userDb.prepare(`INSERT INTO building_photo(building_id, orig_file, thumb_file, detail_file, shot_date, source, source_note, is_front, is_primary, uploader, created_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(p.buildingId, files.orig, files.thumb, files.detail, p.shotDate, p.source, p.sourceNote, p.isFront ? 1 : 0, first ? 1 : 0, p.uploader, new Date().toISOString()));
+  return row((await userDb.prepare('SELECT * FROM building_photo WHERE id=?').get(r.lastInsertRowid)));
 }
 
-export function setPrimary(userDb: any, id: number): boolean {
-  const p = userDb.prepare('SELECT building_id FROM building_photo WHERE id=?').get(id);
+export async function setPrimary(userDb: Db, id: number): Promise<boolean> {
+  const p = (await userDb.prepare('SELECT building_id FROM building_photo WHERE id=?').get(id));
   if (!p) return false;
-  userDb.transaction(() => {
-    userDb.prepare('UPDATE building_photo SET is_primary=0 WHERE building_id=?').run(p.building_id);
-    userDb.prepare('UPDATE building_photo SET is_primary=1 WHERE id=?').run(id);
-  })();
+  await userDb.transaction(async (tx) => {
+    await tx.prepare('UPDATE building_photo SET is_primary=0 WHERE building_id=?').run(p.building_id);
+    await tx.prepare('UPDATE building_photo SET is_primary=1 WHERE id=?').run(id);
+  });
   return true;
 }
 
 /** 지운 사진이 대표였으면 가장 최근 사진을 대표로 */
-export function deletePhoto(userDb: any, id: number): boolean {
-  const p = userDb.prepare('SELECT * FROM building_photo WHERE id=?').get(id);
+export async function deletePhoto(userDb: Db, id: number): Promise<boolean> {
+  const p = (await userDb.prepare('SELECT * FROM building_photo WHERE id=?').get(id));
   if (!p) return false;
-  userDb.prepare('DELETE FROM building_photo WHERE id=?').run(id);
+  (await userDb.prepare('DELETE FROM building_photo WHERE id=?').run(id));
   for (const f of [p.orig_file, p.thumb_file, p.detail_file]) {
     const path = join(PHOTO_DIR, f);
     try { if (existsSync(path)) unlinkSync(path); } catch { /* 파일이 잠겨 있으면(Windows, 동기화 중) 기록만 지우고 파일은 남긴다 */ }
   }
   if (p.is_primary) {
-    const next = userDb.prepare('SELECT id FROM building_photo WHERE building_id=? ORDER BY id DESC LIMIT 1').get(p.building_id);
-    if (next) userDb.prepare('UPDATE building_photo SET is_primary=1 WHERE id=?').run(next.id);
+    const next = (await userDb.prepare('SELECT id FROM building_photo WHERE building_id=? ORDER BY id DESC LIMIT 1').get(p.building_id));
+    if (next) (await userDb.prepare('UPDATE building_photo SET is_primary=1 WHERE id=?').run(next.id));
   }
   return true;
 }

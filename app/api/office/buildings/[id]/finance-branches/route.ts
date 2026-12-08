@@ -10,7 +10,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (fail) return fail;
   const { id } = await params;
   if (!/^[0-9]+$/.test(id)) return bad('id');
-  const b = db.prepare('SELECT lat, lng FROM building WHERE id=?').get(Number(id)) as { lat: number; lng: number } | undefined;
+  const b = (await db.prepare('SELECT lat, lng FROM building WHERE id=?').get(Number(id))) as { lat: number; lng: number } | undefined;
   if (!b) return bad('not_found', 404);
   return ok(await financeBranches(b.lat, b.lng), 300);
 }

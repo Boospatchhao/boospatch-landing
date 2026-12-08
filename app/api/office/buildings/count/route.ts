@@ -8,5 +8,5 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: Request) {
   const { db, fail } = openDb();
   if (fail) return fail;
-  return ok({ count: queryCount(db, filterOf(req)) });
+  return ok({ count: (await queryCount(db, filterOf(req))) });
 }

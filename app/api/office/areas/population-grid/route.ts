@@ -14,5 +14,5 @@ export async function GET(req: Request) {
   const b = parseBounds(sp.get('bbox'));
   if (!b) return bad('bbox');
   const dt = sp.get('daytype') === 'we' ? 'we' : 'wd';
-  return ok(queryPopulationGrid(db, b, dt), 3600);
+  return ok((await queryPopulationGrid(db, b, dt)), 3600);
 }

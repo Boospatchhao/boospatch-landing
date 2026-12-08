@@ -2,14 +2,15 @@
 import { NextResponse } from 'next/server';
 import { notFound } from 'next/navigation';
 import { getOfficeDb } from '@/app/office/_data/db';
+import type { Db } from '@/app/office/_data/dbx';
 import { FF_OFFICE_MAP } from '@/app/office/_lib/flags';
 import { parseFilter } from '@/app/office/_lib/filters';
 
 /** 플래그가 꺼져 있으면 404. 수집 DB 가 없으면 503 응답을 돌려준다 */
-export function openDb(): { db: ReturnType<typeof getOfficeDb>; fail: NextResponse | null } {
+export function openDb(): { db: Db; fail: null } | { db: null; fail: NextResponse } {
   if (!FF_OFFICE_MAP) notFound();
   const db = getOfficeDb();
-  return { db, fail: db ? null : NextResponse.json({ error: 'no_data' }, { status: 503 }) };
+  return db ? { db, fail: null } : { db: null, fail: NextResponse.json({ error: 'no_data' }, { status: 503 }) };
 }
 
 /** 조회 응답. 집계는 하루 한 번 바뀌므로 짧게 캐시한다 */

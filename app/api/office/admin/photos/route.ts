@@ -12,11 +12,11 @@ export async function GET(req: Request) {
   if (g) return g;
   const sp = new URL(req.url).searchParams;
   const db = getOfficeDb();
-  if (sp.get('q') != null) return noStore({ items: db ? searchBuildings(db, sp.get('q') ?? '', 10) : [] });
+  if (sp.get('q') != null) return noStore({ items: db ? (await searchBuildings(db, sp.get('q') ?? '', 10)) : [] });
   const id = Number(sp.get('buildingId'));
   if (!Number.isInteger(id) || id <= 0) return noStore({ error: 'buildingId' }, 400);
   const b = db?.prepare('SELECT id, jibun, jibun_addr, name FROM building WHERE id=?').get(id) ?? null;
-  return noStore({ building: b, photos: listPhotos(getUserDb(), id) });
+  return noStore({ building: b, photos: (await listPhotos(getUserDb(), id)) });
 }
 
 /** POST multipart (buildingId, file, shotDate, source, sourceNote, isFront, uploader) → 사진 올리기 (관리자).

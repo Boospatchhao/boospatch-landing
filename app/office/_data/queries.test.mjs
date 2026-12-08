@@ -13,7 +13,7 @@ const GANGNAM = { swLat: 37.49, swLng: 127.02, neLat: 37.51, neLng: 127.05 };
 const BUSAN = { swLat: 35.1, swLng: 129.0, neLat: 35.2, neLng: 129.1 };
 const sq = (lng, lat, d = 0.0001) => JSON.stringify([[lng - d, lat - d], [lng + d, lat - d], [lng + d, lat + d], [lng - d, lat + d], [lng - d, lat - d]]);
 
-before(() => {
+before(async () => {
   db = new Database(':memory:');
   db.exec(`
     CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
@@ -70,75 +70,75 @@ before(() => {
     CREATE TABLE survey_request(id INTEGER PRIMARY KEY AUTOINCREMENT, dong_code TEXT, requested_on TEXT, device_id TEXT, UNIQUE(dong_code, requested_on, device_id));`);
 });
 
-test('bbox 파싱', () => {
+test('bbox 파싱', async () => {
   assert.deepEqual(parseBounds('127.02,37.49,127.05,37.51'), GANGNAM);
   assert.equal(parseBounds('1,2,3'), null);
   assert.equal(parseBounds('127.05,37.49,127.02,37.51'), null);
   assert.equal(parseBounds(null), null);
 });
-test('핀: 실거래가 있는 4종만, 종류와 최근 실거래가 내려온다', () => {
-  const r = queryPins(db, GANGNAM, DEFAULT_FILTER);
+test('핀: 실거래가 있는 4종만, 종류와 최근 실거래가 내려온다', async () => {
+  const r = (await queryPins(db, GANGNAM, DEFAULT_FILTER));
   assert.equal(r.outOfService, false);
   assert.deepEqual(r.pins.map((p) => p.id).sort(), [1, 2, 3, 4]);
   const p = r.pins.find((x) => x.id === 2);
   assert.equal(p.kind, 'office'); assert.equal(p.jibun, '역삼동 818-1'); assert.equal(p.amount, 19_000_000_000); assert.equal(p.ym, 202610); assert.equal(p.hasRent, false);
   assert.equal(p.polygon.length, 5);
 });
-test('서울 밖 범위는 빈 목록과 outOfService: true', () => {
-  assert.deepEqual(queryPins(db, BUSAN, DEFAULT_FILTER), { outOfService: true, pins: [], truncated: false, total: 0, surveyInView: false });
-  assert.deepEqual(queryList(db, BUSAN, DEFAULT_FILTER, null), { outOfService: true, rows: [], nextCursor: null });
-  assert.deepEqual(queryAreas(db, 'dong', BUSAN), { outOfService: true, areas: [] });
-  assert.equal(querySummary(db, 35.15, 129.05, 'parcel', today).outOfService, true);
+test('서울 밖 범위는 빈 목록과 outOfService: true', async () => {
+  assert.deepEqual((await queryPins(db, BUSAN, DEFAULT_FILTER)), { outOfService: true, pins: [], truncated: false, total: 0, surveyInView: false });
+  assert.deepEqual((await queryList(db, BUSAN, DEFAULT_FILTER, null)), { outOfService: true, rows: [], nextCursor: null });
+  assert.deepEqual((await queryAreas(db, 'dong', BUSAN)), { outOfService: true, areas: [] });
+  assert.equal((await querySummary(db, 35.15, 129.05, 'parcel', today)).outOfService, true);
 });
-test('서울 안인데 건물이 없는 범위는 빈 결과', () => {
+test('서울 안인데 건물이 없는 범위는 빈 결과', async () => {
   const empty = { swLat: 37.515, swLng: 127.02, neLat: 37.519, neLng: 127.03 };
-  const r = queryPins(db, empty, DEFAULT_FILTER);
+  const r = (await queryPins(db, empty, DEFAULT_FILTER));
   assert.equal(r.outOfService, false); assert.deepEqual(r.pins, []);
-  assert.deepEqual(queryList(db, empty, DEFAULT_FILTER, null).rows, []);
+  assert.deepEqual((await queryList(db, empty, DEFAULT_FILTER, null)).rows, []);
 });
-test('목록은 최근 거래순', () => {
-  const r = queryList(db, GANGNAM, DEFAULT_FILTER, null);
+test('목록은 최근 거래순', async () => {
+  const r = (await queryList(db, GANGNAM, DEFAULT_FILTER, null));
   assert.deepEqual(r.rows.map((x) => x.id), [2, 3, 4, 1]);
   assert.equal(r.rows[0].builtYear, 2003);
   assert.equal(r.nextCursor, null);
-  assert.deepEqual(queryList(db, GANGNAM, DEFAULT_FILTER, '2026-06-20_3').rows.map((x) => x.id), [4, 1]);
+  assert.deepEqual((await queryList(db, GANGNAM, DEFAULT_FILTER, '2026-06-20_3')).rows.map((x) => x.id), [4, 1]);
 });
-test('필터: 유형, 매매가, 대지면적, 준공연도, 도로, 용도지역, 구', () => {
+test('필터: 유형, 매매가, 대지면적, 준공연도, 도로, 용도지역, 구', async () => {
   const f = (patch) => Object.assign(cloneFilter(DEFAULT_FILTER), patch);
-  assert.equal(queryCount(db, DEFAULT_FILTER), 4);
-  assert.equal(queryCount(db, f({ kinds: ['office', 'land'] })), 2);
-  assert.equal(queryCount(db, f({ price: [90, 120] })), 1);
-  assert.equal(queryCount(db, f({ price: [100, 500] })), 1);
-  assert.equal(queryCount(db, f({ land: [0, 60] })), 1);
-  assert.equal(queryCount(db, f({ road: ['main'] })), 1);
-  assert.equal(queryCount(db, f({ zoning: ['r2'] })), 2);
-  assert.equal(queryCount(db, f({ gu: ['11650'] })), 0);
+  assert.equal((await queryCount(db, DEFAULT_FILTER)), 4);
+  assert.equal((await queryCount(db, f({ kinds: ['office', 'land'] }))), 2);
+  assert.equal((await queryCount(db, f({ price: [90, 120] }))), 1);
+  assert.equal((await queryCount(db, f({ price: [100, 500] }))), 1);
+  assert.equal((await queryCount(db, f({ land: [0, 60] }))), 1);
+  assert.equal((await queryCount(db, f({ road: ['main'] }))), 1);
+  assert.equal((await queryCount(db, f({ zoning: ['r2'] }))), 2);
+  assert.equal((await queryCount(db, f({ gu: ['11650'] }))), 0);
   assert.match(filterWhere(f({ age: 10 }), today).params.at(-1), /^2016-12-04$/);
-  assert.equal(queryPins(db, GANGNAM, f({ age: 10 })).pins.length, 1);
+  assert.equal((await queryPins(db, GANGNAM, f({ age: 10 }))).pins.length, 1);
   // 거래 시기 (기획서 3-3): 가장 최근 실거래가 N년 이내
   assert.match(filterWhere(f({ period: 3 }), today).params.at(-1), /^2023-12-04$/);
   assert.ok(filterWhere(f({ period: 1 }), today).sql.includes('b.last_deal_date >= ?'));
   // 지금 지도에 N개 건물: 잘리지 않았으면 핀 수와 같다
-  const all = queryPins(db, GANGNAM, DEFAULT_FILTER);
+  const all = (await queryPins(db, GANGNAM, DEFAULT_FILTER));
   assert.equal(all.total, all.pins.length);
 });
-test('말풍선: 구는 25개 전부(좌표 있는 것), 동은 범위 안. 임대 조사가 없으면 null', () => {
-  const gu = queryAreas(db, 'gu', null).areas;
+test('말풍선: 구는 25개 전부(좌표 있는 것), 동은 범위 안. 임대 조사가 없으면 null', async () => {
+  const gu = (await queryAreas(db, 'gu', null)).areas;
   assert.equal(gu.length, 2);
   assert.equal(gu.find((a) => a.code === '11650').landPpy, null);
-  const dong = queryAreas(db, 'dong', GANGNAM).areas;
+  const dong = (await queryAreas(db, 'dong', GANGNAM)).areas;
   assert.equal(dong.length, 1);
   assert.equal(dong[0].landPpy, 119_000_000); assert.equal(dong[0].rent1fPpy, null);
 });
-test('이 지역 요약: 필지·동 단계는 중심 동, 구 단계는 서울 전체. 기준일이 지났으면 지연', () => {
-  const d = querySummary(db, 37.5, 127.035, 'parcel', today);
+test('이 지역 요약: 필지·동 단계는 중심 동, 구 단계는 서울 전체. 기준일이 지났으면 지연', async () => {
+  const d = (await querySummary(db, 37.5, 127.035, 'parcel', today));
   assert.equal(d.name, '역삼동'); assert.equal(d.landPpy, 119_000_000); assert.equal(d.dealN, 68);
   assert.equal(d.rent1fPpy, null); assert.equal(d.vacancy, null); assert.equal(d.delayed, true);
-  const s = querySummary(db, 37.5, 127.035, 'gu', today);
+  const s = (await querySummary(db, 37.5, 127.035, 'gu', today));
   assert.equal(s.name, '서울'); assert.equal(s.level, 'seoul'); assert.equal(s.delayed, false);
 });
-test('상세: 요약 값, 실거래(해제 포함), 추정가, 비교 거래, 임대 자료 없음', () => {
-  const x = queryDetail(db, 1, { today });
+test('상세: 요약 값, 실거래(해제 포함), 추정가, 비교 거래, 임대 자료 없음', async () => {
+  const x = (await queryDetail(db, 1, { today }));
   assert.equal(x.jibunAddr, '서울특별시 강남구 역삼동 836-37');
   assert.equal(x.lastDeal.amount, 9_900_000_000);
   assert.equal(x.deals.length, 3); assert.equal(x.deals[0].cancelled, true);
@@ -148,15 +148,15 @@ test('상세: 요약 값, 실거래(해제 포함), 추정가, 비교 거래, �
   assert.ok(x.comps[0].distanceM > 100 && x.comps[0].distanceM < 200);
   assert.equal(x.info.farLimit, 250); assert.equal(x.info.bcrLimit, 50);
   assert.deepEqual(x.tenants, []);
-  assert.equal(queryDetail(db, 999), null);
-  assert.equal(queryDetail(db, 4, { today }).estimate, null);
+  assert.equal((await queryDetail(db, 999)), null);
+  assert.equal((await queryDetail(db, 4, { today })).estimate, null);
 });
-test('건물 검색', () => {
-  assert.deepEqual(searchBuildings(db, '818').map((s) => s.buildingId), [2]);
-  assert.deepEqual(searchBuildings(db, '에이빌딩').map((s) => s.buildingId), [1]);
-  assert.deepEqual(searchBuildings(db, '8'), []);
+test('건물 검색', async () => {
+  assert.deepEqual((await searchBuildings(db, '818')).map((s) => s.buildingId), [2]);
+  assert.deepEqual((await searchBuildings(db, '에이빌딩')).map((s) => s.buildingId), [1]);
+  assert.deepEqual((await searchBuildings(db, '8')), []);
 });
-test('임대료 알려주기: 층과 월세는 필수, 숫자가 아니거나 0 이하면 받지 않는다', () => {
+test('임대료 알려주기: 층과 월세는 필수, 숫자가 아니거나 0 이하면 받지 않는다', async () => {
   assert.deepEqual(validateRentReport({ floor: '1', rent: 750, deposit: 2 }), { ok: true, value: { band: '1', deposit: 200_000_000, rent: 7_500_000, fee: null, contractYm: null } });
   assert.deepEqual(validateRentReport({ rent: 750 }), { ok: false, field: 'floor' });
   assert.deepEqual(validateRentReport({ floor: '1' }), { ok: false, field: 'rent' });
@@ -166,19 +166,19 @@ test('임대료 알려주기: 층과 월세는 필수, 숫자가 아니거나 0 
   assert.equal(validateRentReport({ floor: '3+', rent: 300, contractYm: '25년 3월' }).value.contractYm, '2025-03');
   assert.deepEqual(validateRentReport({ floor: '1', rent: 300, contractYm: '25년 13월' }), { ok: false, field: 'contractYm' });
 });
-test('제보는 검수 대기로 저장된다', () => {
+test('제보는 검수 대기로 저장된다', async () => {
   const v = validateRentReport({ floor: '1', rent: 750 });
-  const id = insertRentReport(userDb, 1, v.value, 'device-0001', today);
+  const id = (await insertRentReport(userDb, 1, v.value, 'device-0001', today));
   assert.equal(userDb.prepare('SELECT status FROM rent_report WHERE id=?').get(id).status, 'pending');
 });
-test('조사 요청: 같은 기기에서 같은 동은 하루 한 번만 센다', () => {
-  assert.deepEqual(requestSurvey(userDb, '1168010100', 'device-0001', today), { counted: true, total: 1 });
-  assert.deepEqual(requestSurvey(userDb, '1168010100', 'device-0001', today), { counted: false, total: 1 });
-  assert.deepEqual(requestSurvey(userDb, '1168010100', 'device-0002', today), { counted: true, total: 2 });
-  assert.deepEqual(requestSurvey(userDb, '1168010100', 'device-0001', new Date(2026, 11, 5)), { counted: true, total: 3 });
-  assert.equal(surveyRequestCount(userDb, '1168010600'), 0);
+test('조사 요청: 같은 기기에서 같은 동은 하루 한 번만 센다', async () => {
+  assert.deepEqual((await requestSurvey(userDb, '1168010100', 'device-0001', today)), { counted: true, total: 1 });
+  assert.deepEqual((await requestSurvey(userDb, '1168010100', 'device-0001', today)), { counted: false, total: 1 });
+  assert.deepEqual((await requestSurvey(userDb, '1168010100', 'device-0002', today)), { counted: true, total: 2 });
+  assert.deepEqual((await requestSurvey(userDb, '1168010100', 'device-0001', new Date(2026, 11, 5))), { counted: true, total: 3 });
+  assert.equal((await surveyRequestCount(userDb, '1168010600')), 0);
 });
-test('연속 요청 제한: 같은 기기 분당 5회', () => {
+test('연속 요청 제한: 같은 기기 분당 5회', async () => {
   _resetRateLimit();
   const t = 1_000_000;
   for (let i = 0; i < 5; i++) assert.equal(rateLimited('dev-aaaaaaa', t + i), false);

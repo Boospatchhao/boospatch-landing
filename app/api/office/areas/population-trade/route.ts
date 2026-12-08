@@ -13,5 +13,5 @@ export async function GET(req: Request) {
   const sp = paramsOf(req);
   const b = parseBounds(sp.get('bbox'));
   if (!b) return bad('bbox');
-  return ok(queryPopulationTrades(db, b, sp.get('daytype') === 'we' ? 'we' : 'wd'), 3600);
+  return ok((await queryPopulationTrades(db, b, sp.get('daytype') === 'we' ? 'we' : 'wd')), 3600);
 }

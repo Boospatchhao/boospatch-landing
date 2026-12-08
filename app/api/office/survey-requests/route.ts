@@ -16,7 +16,7 @@ export async function POST(req: Request) {
   if (!device) return bad('device');
   if (rateLimited(device)) return bad('too_many', 429);
   const dong = typeof body.dongCode === 'string' ? body.dongCode : '';
-  if (!db.prepare("SELECT 1 FROM area_stat WHERE code=? AND level='dong'").get(dong)) return bad('dong');
-  const r = requestSurvey(getUserDb(), dong, device);
+  if (!(await db.prepare("SELECT 1 FROM area_stat WHERE code=? AND level='dong'").get(dong))) return bad('dong');
+  const r = (await requestSurvey(getUserDb(), dong, device));
   return NextResponse.json({ ok: true, counted: r.counted, total: r.total }, { status: r.counted ? 201 : 200 });
 }

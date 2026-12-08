@@ -14,6 +14,6 @@ export async function GET(req: Request) {
   const lat = Number(sp.get('lat')), lng = Number(sp.get('lng'));
   if (!sp.get('lat') || !sp.get('lng') || !Number.isFinite(lat) || !Number.isFinite(lng)) return bad('center');
   const radius = Math.min(1000, Math.max(100, Number(sp.get('radius')) || FINANCE.radiusM));
-  if (!inSeoul(db, lat, lng)) return ok({ available: true, outOfService: true, radiusM: radius, fetchedAt: null, securities: 0, banks: 0, nearestSecuritiesM: null, nearestBankM: null, brands: [], branches: [] });
+  if (!(await inSeoul(db, lat, lng))) return ok({ available: true, outOfService: true, radiusM: radius, fetchedAt: null, securities: 0, banks: 0, nearestSecuritiesM: null, nearestBankM: null, brands: [], branches: [] });
   return ok(await financeBranches(lat, lng, radius), 300);
 }

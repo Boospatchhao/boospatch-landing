@@ -17,9 +17,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const device = cleanDeviceId((body as Record<string, unknown>).deviceId);
   if (!device) return bad('device');
   if (rateLimited(device)) return bad('too_many', 429);
-  if (!db.prepare('SELECT 1 FROM building WHERE id=?').get(Number(id))) return bad('not_found', 404);
+  if (!(await db.prepare('SELECT 1 FROM building WHERE id=?').get(Number(id)))) return bad('not_found', 404);
   const v = validateRentReport(body);
   if (!v.ok) return bad('invalid', 400, { field: v.field });
-  insertRentReport(getUserDb(), Number(id), v.value, device);
+  (await insertRentReport(getUserDb(), Number(id), v.value, device));
   return NextResponse.json({ ok: true, status: 'pending' }, { status: 201 });
 }

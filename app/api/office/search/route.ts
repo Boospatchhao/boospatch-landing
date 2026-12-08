@@ -11,7 +11,7 @@ export async function GET(req: Request) {
   if (fail) return fail;
   const q = (paramsOf(req).get('q') ?? '').trim().slice(0, 60);
   if (q.length < 2) return ok({ items: [] });
-  const own = searchBuildings(db, q);
+  const own = (await searchBuildings(db, q));
   const ext = await searchPlaces(q);
   return ok({ items: [...own, ...ext.items].slice(0, 10), partial: ext.failed }, 300);
 }

@@ -8,6 +8,7 @@
    DB 핸들을 받는 함수 — 테스트는 임시 DB 를 넣는다.
    ========================================================================== */
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import type { Db } from './dbx';
 import type { FloorBand } from '../_lib/types.ts';
 
 export const RENT_SURVEY_DDL = `
@@ -94,55 +95,55 @@ export function validateSurvey(i: SurveyInput, opts: { fromReport?: boolean; tod
 
 export const rentPpy = (rentWon: number, areaM2: number) => Math.round(rentWon / (areaM2 / PY));
 
-export function addSurvey(userDb: any, v: SurveyValue, at: { lat: number; lng: number }, reportId: number | null = null, now = new Date()): number {
-  const r = userDb.prepare(
+export async function addSurvey(userDb: Db, v: SurveyValue, at: { lat: number; lng: number }, reportId: number | null = null, now = new Date()): Promise<number> {
+  const r = (await userDb.prepare(
     `INSERT INTO rent_survey(building_id, lat, lng, floor_band, area, deposit, rent, fee, rent_ppy, basis, survey_date, method, contract_ym, report_id, surveyor, created_at)
      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   ).run(v.buildingId, at.lat, at.lng, v.band, v.area, v.deposit, v.rent, v.fee, rentPpy(v.rent, v.area), v.basis, v.surveyDate, v.method,
-    v.contractYm, reportId, v.surveyor, now.toISOString());
+    v.contractYm, reportId, v.surveyor, now.toISOString()));
   return Number(r.lastInsertRowid);
 }
 
-export function deleteSurvey(userDb: any, id: number): boolean {
-  return userDb.prepare('DELETE FROM rent_survey WHERE id=?').run(id).changes > 0;
+export async function deleteSurvey(userDb: Db, id: number): Promise<boolean> {
+  return (await userDb.prepare('DELETE FROM rent_survey WHERE id=?').run(id)).changes > 0;
 }
 
-export function listSurveys(userDb: any, opts: { buildingId?: number; limit?: number } = {}): any[] {
+export async function listSurveys(userDb: Db, opts: { buildingId?: number; limit?: number } = {}): Promise<any[]> {
   const lim = Math.min(opts.limit ?? 50, 200);
   return opts.buildingId
-    ? userDb.prepare('SELECT * FROM rent_survey WHERE building_id=? ORDER BY survey_date DESC, id DESC LIMIT ?').all(opts.buildingId, lim)
-    : userDb.prepare('SELECT * FROM rent_survey ORDER BY id DESC LIMIT ?').all(lim);
+    ? (await userDb.prepare('SELECT * FROM rent_survey WHERE building_id=? ORDER BY survey_date DESC, id DESC LIMIT ?').all(opts.buildingId, lim))
+    : (await userDb.prepare('SELECT * FROM rent_survey ORDER BY id DESC LIMIT ?').all(lim));
 }
 
 /** 상세 화면용: 건물 하나 또는 상자 안 조사 (office.db 의 rent_survey 와 같은 열 이름) */
-export function userSurveysOf(userDb: any, buildingId: number): any[] {
-  return userDb.prepare('SELECT * FROM rent_survey WHERE building_id=?').all(buildingId);
+export async function userSurveysOf(userDb: Db, buildingId: number): Promise<any[]> {
+  return (await userDb.prepare('SELECT * FROM rent_survey WHERE building_id=?').all(buildingId));
 }
-export function userSurveysIn(userDb: any, box: { swLat: number; swLng: number; neLat: number; neLng: number }): any[] {
-  return userDb.prepare('SELECT * FROM rent_survey WHERE lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?').all(box.swLat, box.neLat, box.swLng, box.neLng);
+export async function userSurveysIn(userDb: Db, box: { swLat: number; swLng: number; neLat: number; neLng: number }): Promise<any[]> {
+  return (await userDb.prepare('SELECT * FROM rent_survey WHERE lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?').all(box.swLat, box.neLat, box.swLng, box.neLng));
 }
 /** queryDetail 의 opts.userSurveys 로 넘길 묶음 */
-export const userSurveySource = (userDb: any) => ({
-  of: (id: number) => userSurveysOf(userDb, id),
-  near: (box: { swLat: number; swLng: number; neLat: number; neLng: number }) => userSurveysIn(userDb, box),
+export const userSurveySource = (userDb: Db) => ({
+  of: async (id: number) => (await userSurveysOf(userDb, id)),
+  near: async (box: { swLat: number; swLng: number; neLat: number; neLng: number }) => (await userSurveysIn(userDb, box)),
 });
 
-export function listReports(userDb: any, status: 'pending' | 'applied' | 'rejected' = 'pending', limit = 100): any[] {
-  return userDb.prepare('SELECT * FROM rent_report WHERE status=? ORDER BY created_at DESC LIMIT ?').all(status, Math.min(limit, 500));
+export async function listReports(userDb: Db, status: 'pending' | 'applied' | 'rejected' = 'pending', limit = 100): Promise<any[]> {
+  return (await userDb.prepare('SELECT * FROM rent_report WHERE status=? ORDER BY created_at DESC LIMIT ?').all(status, Math.min(limit, 500)));
 }
-export function reportCounts(userDb: any): Record<string, number> {
+export async function reportCounts(userDb: Db): Promise<Record<string, number>> {
   const out: Record<string, number> = { pending: 0, applied: 0, rejected: 0 };
-  for (const r of userDb.prepare('SELECT status, COUNT(*) n FROM rent_report GROUP BY status').all()) out[r.status] = r.n;
+  for (const r of (await userDb.prepare('SELECT status, COUNT(*) n FROM rent_report GROUP BY status').all())) out[r.status] = r.n;
   return out;
 }
 
 /** 제보 반영: 관리자가 넣은 전용면적·구분·조사일로 rent_survey 한 행을 만들고 제보를 applied 로. 대기 중인 제보만 */
-export function applyReport(
-  userDb: any, reportId: number,
+export async function applyReport(
+  userDb: Db, reportId: number,
   extra: { area?: unknown; basis?: unknown; surveyDate?: unknown; surveyor?: unknown },
   at: { lat: number; lng: number }, now = new Date(),
-): { ok: true; surveyId: number } | { ok: false; field: Field | 'report' } {
-  const rep = userDb.prepare("SELECT * FROM rent_report WHERE id=? AND status='pending'").get(reportId);
+): Promise<{ ok: true; surveyId: number } | { ok: false; field: Field | 'report' }> {
+  const rep = (await userDb.prepare("SELECT * FROM rent_report WHERE id=? AND status='pending'").get(reportId));
   if (!rep) return { ok: false, field: 'report' };
   const v = validateSurvey({
     buildingId: rep.building_id, band: rep.floor_band, area: extra.area,
@@ -150,14 +151,14 @@ export function applyReport(
     basis: extra.basis, surveyDate: extra.surveyDate, method: REPORT_METHOD, contractYm: rep.contract_ym, surveyor: extra.surveyor,
   }, { fromReport: true, today: now });
   if (!v.ok) return v;
-  const tx = userDb.transaction(() => {
-    const id = addSurvey(userDb, v.value, at, reportId, now);
-    userDb.prepare("UPDATE rent_report SET status='applied' WHERE id=?").run(reportId);
+  const surveyId = await userDb.transaction(async (tx) => {
+    const id = await addSurvey(tx, v.value, at, reportId, now);
+    await tx.prepare("UPDATE rent_report SET status='applied' WHERE id=?").run(reportId);
     return id;
   });
-  return { ok: true, surveyId: tx() };
+  return { ok: true, surveyId };
 }
 
-export function rejectReport(userDb: any, reportId: number): boolean {
-  return userDb.prepare("UPDATE rent_report SET status='rejected' WHERE id=? AND status='pending'").run(reportId).changes > 0;
+export async function rejectReport(userDb: Db, reportId: number): Promise<boolean> {
+  return (await userDb.prepare("UPDATE rent_report SET status='rejected' WHERE id=? AND status='pending'").run(reportId)).changes > 0;
 }

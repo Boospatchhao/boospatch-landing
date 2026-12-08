@@ -6,6 +6,7 @@
      · 로그인 없이 받되 같은 기기의 연속 요청을 제한한다 (분당 5회)
    ========================================================================== */
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import type { Db } from './dbx';
 import { LIMITS } from '../_lib/constants.ts';
 import type { FloorBand } from '../_lib/types.ts';
 
@@ -70,21 +71,21 @@ export function rateLimited(deviceId: string, now: number = Date.now()): boolean
 }
 export const _resetRateLimit = () => hits.clear();
 
-export function insertRentReport(userDb: any, buildingId: number, v: Extract<Validated, { ok: true }>['value'], deviceId: string, now: Date = new Date()): number {
-  const r = userDb.prepare(
+export async function insertRentReport(userDb: Db, buildingId: number, v: Extract<Validated, { ok: true }>['value'], deviceId: string, now: Date = new Date()): Promise<number> {
+  const r = (await userDb.prepare(
     `INSERT INTO rent_report(building_id, floor_band, deposit, rent, fee, contract_ym, status, created_at, device_id)
      VALUES(?,?,?,?,?,?, 'pending', ?, ?)`,
-  ).run(buildingId, v.band, v.deposit, v.rent, v.fee, v.contractYm, now.toISOString(), deviceId);
+  ).run(buildingId, v.band, v.deposit, v.rent, v.fee, v.contractYm, now.toISOString(), deviceId));
   return Number(r.lastInsertRowid);
 }
 
 const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** (새로 세었는지, 그 동의 누적 요청 수) */
-export function requestSurvey(userDb: any, dongCode: string, deviceId: string, now: Date = new Date()): { counted: boolean; total: number } {
-  const r = userDb.prepare('INSERT OR IGNORE INTO survey_request(dong_code, requested_on, device_id) VALUES(?,?,?)').run(dongCode, day(now), deviceId);
-  return { counted: r.changes > 0, total: surveyRequestCount(userDb, dongCode) };
+export async function requestSurvey(userDb: Db, dongCode: string, deviceId: string, now: Date = new Date()): Promise<{ counted: boolean; total: number }> {
+  const r = (await userDb.prepare('INSERT OR IGNORE INTO survey_request(dong_code, requested_on, device_id) VALUES(?,?,?)').run(dongCode, day(now), deviceId));
+  return { counted: r.changes > 0, total: (await surveyRequestCount(userDb, dongCode)) };
 }
-export function surveyRequestCount(userDb: any, dongCode: string): number {
-  return userDb.prepare('SELECT COUNT(*) n FROM survey_request WHERE dong_code=?').get(dongCode).n;
+export async function surveyRequestCount(userDb: Db, dongCode: string): Promise<number> {
+  return (await userDb.prepare('SELECT COUNT(*) n FROM survey_request WHERE dong_code=?').get(dongCode)).n;
 }

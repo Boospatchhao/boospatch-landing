@@ -5,6 +5,7 @@
    · 기존 방식(Authorization: Bearer / x-admin-token 헤더)에 더해, 브라우저에서 쓰도록 로그인 쿠키를 받는다.
      쿠키에는 토큰이 아니라 토큰의 해시를 넣는다
    ========================================================================== */
+import type { Db } from './dbx';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 export const ADMIN_COOKIE = 'office_admin';
@@ -56,26 +57,26 @@ export const LOGIN_MAX_FAILS = 5;
 export const LOGIN_LOCK_MS = 15 * 60_000;
 export const LOGIN_FAIL_DDL = `CREATE TABLE IF NOT EXISTS admin_login_fail(ip TEXT PRIMARY KEY, fails INTEGER NOT NULL, first_at INTEGER NOT NULL, locked_until INTEGER NOT NULL DEFAULT 0);`;
 /** 잠겨 있으면 풀릴 때까지 남은 초, 아니면 0 */
-export function lockedFor(db: any, ip: string, now = Date.now()): number {
-  db.exec(LOGIN_FAIL_DDL);
-  const r = db.prepare('SELECT locked_until FROM admin_login_fail WHERE ip=?').get(ip);
+export async function lockedFor(db: Db, ip: string, now = Date.now()): Promise<number> {
+  await db.exec(LOGIN_FAIL_DDL);
+  const r = (await db.prepare('SELECT locked_until FROM admin_login_fail WHERE ip=?').get(ip));
   return r && r.locked_until > now ? Math.ceil((r.locked_until - now) / 1000) : 0;
 }
 /** 틀린 시도를 적는다. 15분 안에 5번째면 잠근다. 돌려주는 값: 잠겼으면 남은 초, 아니면 0 */
-export function recordFail(db: any, ip: string, now = Date.now()): number {
-  db.exec(LOGIN_FAIL_DDL);
-  const r = db.prepare('SELECT fails, first_at FROM admin_login_fail WHERE ip=?').get(ip);
+export async function recordFail(db: Db, ip: string, now = Date.now()): Promise<number> {
+  await db.exec(LOGIN_FAIL_DDL);
+  const r = (await db.prepare('SELECT fails, first_at FROM admin_login_fail WHERE ip=?').get(ip));
   const fresh = !r || now - r.first_at > LOGIN_LOCK_MS;
   const fails = fresh ? 1 : r.fails + 1;
   const locked = fails >= LOGIN_MAX_FAILS ? now + LOGIN_LOCK_MS : 0;
-  db.prepare(`INSERT INTO admin_login_fail(ip, fails, first_at, locked_until) VALUES(?,?,?,?)
+  (await db.prepare(`INSERT INTO admin_login_fail(ip, fails, first_at, locked_until) VALUES(?,?,?,?)
               ON CONFLICT(ip) DO UPDATE SET fails=excluded.fails, first_at=excluded.first_at, locked_until=excluded.locked_until`)
-    .run(ip, locked ? 0 : fails, fresh ? now : r.first_at, locked);
+    .run(ip, locked ? 0 : fails, fresh ? now : r.first_at, locked));
   return locked ? Math.ceil(LOGIN_LOCK_MS / 1000) : 0;
 }
-export function clearFails(db: any, ip: string): void {
-  db.exec(LOGIN_FAIL_DDL);
-  db.prepare('DELETE FROM admin_login_fail WHERE ip=?').run(ip);
+export async function clearFails(db: Db, ip: string): Promise<void> {
+  await db.exec(LOGIN_FAIL_DDL);
+  (await db.prepare('DELETE FROM admin_login_fail WHERE ip=?').run(ip));
 }
 
 /** 헤더 토큰 또는 로그인 쿠키. 허용된 접속 주소가 아니면 토큰이 맞아도 관리자가 아니다 */

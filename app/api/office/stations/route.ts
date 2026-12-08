@@ -11,5 +11,5 @@ export async function GET(req: Request) {
   if (fail) return fail;
   const b = parseBounds(paramsOf(req).get('bbox'));
   if (!b) return bad('bbox');
-  return ok({ stations: queryStations(db, b) }, 3600);
+  return ok({ stations: (await queryStations(db, b)) }, 3600);
 }

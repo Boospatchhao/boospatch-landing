@@ -7,6 +7,7 @@
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { backend, getPgDb, wrapSqlite, type Db } from './dbx';
 import { PHOTO_DDL } from './photos';
 import { RENT_SURVEY_DDL } from './rentAdmin';
 
@@ -14,17 +15,19 @@ import { RENT_SURVEY_DDL } from './rentAdmin';
 const require = createRequire(import.meta.url);
 const DIR = join(process.cwd(), 'data', 'office');
 
-let _db: any | null = null;
+let _db: Db | null = null;
 let _path = '';
 
-/** 수집 DB. 파일이 없으면 null — 화면은 오류 상태를 보여준다 */
-export function getOfficeDb(): any | null {
-  // OFFICE_DB_FILE: 화면 상태 확인용 픽스처 DB 로 바꿔 끼울 때만 쓴다 (기본은 office.db)
+/** 수집 DB. 파일이 없으면 null — 화면은 오류 상태를 보여준다.
+ *  OFFICE_DB_BACKEND=supabase 면 Supabase 의 office 스키마를 읽는다 (dbx.ts). 기본은 로컬 SQLite */
+export function getOfficeDb(): Db | null {
+  // OFFICE_DB_FILE: 화면 상태 확인용 픽스처 DB 로 바꿔 끼울 때만 쓴다 (기본은 office.db). 픽스처는 언제나 로컬 파일
+  if (backend() === 'pg' && !process.env.OFFICE_DB_FILE) return getPgDb();
   const path = join(DIR, process.env.OFFICE_DB_FILE || 'office.db');
   if (_db && _path === path) return _db;
   if (!existsSync(path)) return null;
   const Database = require('better-sqlite3');
-  _db = new Database(path, { readonly: true, fileMustExist: true });
+  _db = wrapSqlite(new Database(path, { readonly: true, fileMustExist: true }));
   _path = path;
   return _db;
 }
@@ -53,15 +56,18 @@ CREATE TABLE IF NOT EXISTS survey_request (
 CREATE INDEX IF NOT EXISTS ix_survey_request_dong ON survey_request(dong_code);
 `;
 
-let _user: any | null = null;
-export function getUserDb(): any {
+let _user: Db | null = null;
+/** 사용자 제보·조사 요청·사진·현장조사. Supabase 를 쓰면 같은 office 스키마 안의 표 */
+export function getUserDb(): Db {
+  if (backend() === 'pg') return getPgDb();
   if (_user) return _user;
   const Database = require('better-sqlite3');
   mkdirSync(DIR, { recursive: true });
-  _user = new Database(join(DIR, 'office_user.db'));
-  _user.pragma('journal_mode = WAL');
-  _user.exec(USER_DDL);
-  _user.exec(PHOTO_DDL);   // 건물 사진 (13-2)
-  _user.exec(RENT_SURVEY_DDL);   // 현장조사·검수한 제보 (다음 작업 [5])
+  const raw = new Database(join(DIR, 'office_user.db'));
+  raw.pragma('journal_mode = WAL');
+  raw.exec(USER_DDL);
+  raw.exec(PHOTO_DDL);   // 건물 사진 (13-2)
+  raw.exec(RENT_SURVEY_DDL);   // 현장조사·검수한 제보 (다음 작업 [5])
+  _user = wrapSqlite(raw);
   return _user;
 }

@@ -13,5 +13,5 @@ export async function GET(req: Request) {
   const level = sp.get('level');
   if (!sp.get('lat') || !sp.get('lng') || !Number.isFinite(lat) || !Number.isFinite(lng)) return bad('center');
   if (level !== 'gu' && level !== 'dong' && level !== 'parcel') return bad('level');
-  return ok(querySummary(db, lat, lng, level), 300);
+  return ok((await querySummary(db, lat, lng, level)), 300);
 }

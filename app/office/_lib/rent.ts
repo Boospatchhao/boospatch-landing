@@ -116,6 +116,6 @@ export function buildRentBlock(args: {
     vacancy, vacancyApplied: income != null && vacancy != null,
     bases: (['contract', 'asking', 'nearby', 'public'] as RentBasis[]).filter((b) => rows.some((r) => r.basis === b)),
     publicSource: rows.some((r) => r.basis === 'public') && args.publicRent?.length
-      ? { region: args.publicRent[0].region, quarter: args.publicRent[0].quarter, distM: args.publicRent[0].distM } : null,
+      ? { region: args.publicRent[0].region, quarter: args.publicRent[0].quarter, ...(args.publicRent[0].distM != null ? { distM: args.publicRent[0].distM } : {}) } : null,
   };
 }
