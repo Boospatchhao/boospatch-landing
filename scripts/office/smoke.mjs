@@ -57,7 +57,7 @@ const query = (page) => new URL(page.url()).searchParams;
   await page.waitForTimeout(2000);
   check('목록 행을 누르면 건물 고유 주소로 간다', /^\/office\/b\/\d+$/.test(path(page)));
   check('상세가 열린다', await page.locator('.o-right h1').isVisible());
-  check('선택한 핀이 검은색 하나', (await page.locator('.o-pin.sel').count()) === 1);
+  check('선택한 핀이 검은색 하나', (await page.locator('.o-map-canvas .o-pin.sel').count()) === 1);
   check('선택한 핀이 맨 위', await page.evaluate(() => {
     const sel = document.querySelector('.o-pin.sel')?.closest('[data-pin]')?.parentElement;
     const z = (e) => Number(getComputedStyle(e).zIndex) || 0;

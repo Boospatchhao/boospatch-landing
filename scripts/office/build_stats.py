@@ -175,9 +175,9 @@ def main() -> None:
     if len(rows) >= 300:
         model = E.Model(rows, ref)
         by_seg = E.backtest(rows, ref)["summary"]
-        last: dict[tuple[int, bool], dict] = {}
+        last: dict[int, dict] = {}   # 같은 필지의 가장 최근 거래 (건물이 있는 필지가 토지로 거래된 것도 포함)
         for r in sorted(rows, key=lambda r: (r["ym"], r["id"])):
-            last[(r["bid"], r["kind"] == "land")] = r
+            last[r["bid"]] = r
         used = []
         for b in con.execute("SELECT * FROM building").fetchall():
             if not (b["land_area"] and b["land_price"]):
@@ -188,11 +188,13 @@ def main() -> None:
                  "year": int(b["approved_date"][:4]) if b["approved_date"] and not is_land else None,
                  "floors": b["floors_up"], "zoning": b["zoning"], "road_class": b["road_class"],
                  "lat": b["lat"], "lng": b["lng"], "land_price": b["land_price"], "ym": ref}
-            prev = last.get((b["id"], is_land))
+            prev = last.get(b["id"])
             total, n = model.predict(q)
             seg = E.segment(q)
-            if prev and by_seg.get(("land" if is_land else "bld") + "_prev", (0, 0))[1] >= 30:
-                total, seg, n = E.anchored(model, q, prev), ("land" if is_land else "bld") + "_prev", n + 1
+            # 오차 묶음은 지난 거래의 종류를 따른다 (토지로 신고된 거래는 흩어짐이 더 크다)
+            pseg = ("land" if prev["kind"] == "land" else "bld") + "_prev" if prev else None
+            if prev and by_seg.get(pseg, (0, 0))[1] >= 30:
+                total, seg, n = E.anchored(model, q, prev), pseg, n + 1
             if seg not in by_seg or by_seg[seg][1] < 30:
                 continue
             e = round(by_seg[seg][0], 4)

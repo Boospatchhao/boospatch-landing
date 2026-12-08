@@ -149,6 +149,7 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
   const radiusObj = useRef<{ circle: any; label: any } | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [zoomV, setZoomV] = useState(0);   // 확대가 바뀌면 구 말풍선 자리를 다시 잡는다
 
   // ── 지도 만들기 (한 번) ──
   useEffect(() => {
@@ -175,6 +176,7 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
         if (timer) clearTimeout(timer);
         timer = setTimeout(emit, MAP.idleDebounceMs);
         layoutRef.current();   // 확대 단계가 바뀌면 겹침을 다시 본다
+        setZoomV(m.getZoom());
       }));
       listeners.push(nm.Event.addListener(m, 'dragstart', () => cb.current.onUserMove()));
       listeners.push(nm.Event.addListener(m, 'pinch', () => cb.current.onUserMove()));
@@ -268,16 +270,39 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
     const want = level === 'parcel' || (popOn && level === 'dong') ? [] : areas.filter((a) => a.level === level);
     const keep = new Set(want.map((a) => a.code));
     for (const [code, o] of have) if (!keep.has(code)) { o.marker.setMap(null); have.delete(code); }
+    // 구 단계: 말풍선끼리 겹치면 숫자가 가려진다. 겹친 쌍을 조금씩 밀어내 자리를 잡는다 (최대 44px)
+    const shift = new Map<string, { x: number; y: number }>();
+    if (level === 'gu' && map.current && want.length > 1) {
+      const proj = map.current.getProjection();
+      const W = showRent ? 96 : 88, H = 54;
+      const pts = want.map((a) => { const o = proj.fromCoordToOffset(new nm.LatLng(a.lat, a.lng)); return { code: a.code, ox: o.x, oy: o.y, x: o.x, y: o.y }; });
+      for (let it = 0; it < 40; it++) {
+        let moved = false;
+        for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
+          const p = pts[i]!, q = pts[j]!;
+          const dx = q.x - p.x, dy = q.y - p.y, ox = W - Math.abs(dx), oy = H - Math.abs(dy);
+          if (ox <= 0 || oy <= 0) continue;
+          moved = true;
+          if (ox / W < oy / H) { const d = (ox / 2 + 0.5) * (dx >= 0 ? 1 : -1); p.x -= d; q.x += d; }
+          else { const d = (oy / 2 + 0.5) * (dy >= 0 ? 1 : -1); p.y -= d; q.y += d; }
+        }
+        for (const p of pts) { p.x = Math.max(p.ox - 44, Math.min(p.ox + 44, p.x)); p.y = Math.max(p.oy - 44, Math.min(p.oy + 44, p.y)); }
+        if (!moved) break;
+      }
+      for (const p of pts) shift.set(p.code, { x: Math.round(p.x - p.ox), y: Math.round(p.y - p.oy) });
+    }
     for (const a of want) {
       const html = areaHtml(a, showRent);
+      const sh = shift.get(a.code) ?? { x: 0, y: 0 };
+      const sig = `${html}|${sh.x},${sh.y}`, anchor = new nm.Point(-sh.x, -sh.y);
       const cur = have.get(a.code);
-      if (cur) { if (cur.sig !== html) { cur.marker.setIcon({ content: html, anchor: new nm.Point(0, 0) }); cur.sig = html; } continue; }
+      if (cur) { if (cur.sig !== sig) { cur.marker.setIcon({ content: html, anchor }); cur.sig = sig; } continue; }
       have.set(a.code, {
-        sig: html,
-        marker: new nm.Marker({ map: map.current, position: new nm.LatLng(a.lat, a.lng), icon: { content: html, anchor: new nm.Point(0, 0) }, clickable: false }),
+        sig,
+        marker: new nm.Marker({ map: map.current, position: new nm.LatLng(a.lat, a.lng), icon: { content: html, anchor }, clickable: false }),
       });
     }
-  }, [ready, areas, level, showRent, popOn]);
+  }, [ready, areas, level, showRent, popOn, zoomV]);
 
   // ── 건물 핀과 건물 영역 ──
   // 그리는 순서: 유동인구 격자 < 건물 영역 < 금융 지점·지하철역 < 작은 핀 < 기본 핀(최근 거래가 위) < 묶음 핀 < 선택한 핀
@@ -531,22 +556,30 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
     if (!parcel && m && trades.length) {
       const proj = m.getProjection();
       const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
+      // 지하철역 마커 자리. 상권 라벨이 역 이름을 덮지 않게 위나 아래로 비켜 놓는다
+      const stRects = (props.stations ?? []).map((s) => {
+        const o = proj.fromCoordToOffset(new nm.LatLng(s.lat, s.lng)), sw = s.name.length * 12 + 30;
+        return { x0: o.x - sw / 2, x1: o.x + sw / 2, y0: o.y - 14, y1: o.y + 14 };
+      });
+      const hit = (r: { x0: number; x1: number; y0: number; y1: number }, list: typeof placed) => list.some((q) => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0);
       const order = [...trades].sort((a, b) =>
         Number(pop?.sel?.kind === 'trade' && pop.sel.code === b.code) - Number(pop?.sel?.kind === 'trade' && pop.sel.code === a.code) || b.mult[hour]! - a.mult[hour]!);
       for (const t of order) {
         const sel = pop?.sel?.kind === 'trade' && pop.sel.code === t.code;
         const pt = proj.fromCoordToOffset(new nm.LatLng(t.label[0], t.label[1]));
         const w = Math.max(t.name.length * 12, 40) + 18, hgt = 38;
-        const r = { x0: pt.x - w / 2, x1: pt.x + w / 2, y0: pt.y - hgt / 2, y1: pt.y + hgt / 2 };
-        if (!sel && placed.some((q) => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0)) continue;
+        const at = (dy: number) => ({ x0: pt.x - w / 2, x1: pt.x + w / 2, y0: pt.y + dy - hgt / 2, y1: pt.y + dy + hgt / 2 });
+        const dy = [0, -36, 36].find((d) => !hit(at(d), stRects) && !hit(at(d), placed)) ?? (hit(at(0), placed) ? null : 0);
+        if (dy == null && !sel) continue;
+        const off = dy ?? 0, r = at(off);
         placed.push(r);
         const mult = t.mult[hour]!;
         const html = `<button type="button" class="o-trade-label${sel ? ' sel' : ''}" data-trade="${esc(t.code)}" aria-label="${esc(UI.area.pop.tradeAria(t.name, mult >= 10 ? mult.toFixed(0) : mult.toFixed(1)))}" aria-pressed="${sel}">
           <span class="n">${esc(t.name)}</span><span class="v">${mult >= 10 ? mult.toFixed(0) : mult.toFixed(1)}배</span></button>`;
-        tradeLabels.current.push(new nm.Marker({ map: m, position: new nm.LatLng(t.label[0], t.label[1]), clickable: false, zIndex: sel ? 900 : 300, icon: { content: html, anchor: new nm.Point(0, 0) } }));
+        tradeLabels.current.push(new nm.Marker({ map: m, position: new nm.LatLng(t.label[0], t.label[1]), clickable: false, zIndex: sel ? 900 : 300, icon: { content: html, anchor: new nm.Point(0, -off) } }));
       }
     }
-  }, [ready, pop, level]);
+  }, [ready, pop, level, props.stations]);
 
   // ── 지하철역 마커 (금융 지점 레이어, 유동인구 레이어). 건물 핀보다 아래에 그린다 ──
   const { stations } = props;

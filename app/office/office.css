@@ -135,6 +135,10 @@
 .o-chips.scroll { flex-wrap: nowrap; overflow-x: auto; margin: 0 calc(var(--space-4) * -1); padding: 0 var(--space-4); scrollbar-width: none; }
 .o-chips.scroll::-webkit-scrollbar { display: none; }
 .o-left .o-chips.scroll { mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); }   /* 더 있다는 표시 */
+/* 필터 시트의 구 칩: 넓은 화면에서는 25개를 여러 줄로 모두 보여 준다 (캔버스 C-4). 모바일은 한 줄 넘김 */
+@media (min-width: 768px) {
+  .o-filter-body .o-chips.scroll { flex-wrap: wrap; overflow-x: visible; margin: 0; padding: 0; mask-image: none; }
+}
 .o-seg { display: inline-flex; height: 32px; border: 1px solid var(--border); border-radius: var(--radius-full); overflow: hidden; background: var(--background); }
 .o-seg button { height: 30px; padding: 0 var(--space-3); border: 0; font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: 500;
   white-space: nowrap; background: var(--background); color: var(--foreground); }

@@ -76,6 +76,11 @@ function hoursOf(rows: any[]): number[] | null {
 
 /** 최근 4주 (기획서 12-4 '최근 1개월'). 표마다 가장 최근 주를 기준으로 그 앞 3주까지 */
 function recentWeeks(db: Db, table: string): string[] {
+  // 격자 표는 226만 행이라 DISTINCT 가 느리다(다른 요청까지 줄을 세운다). 수집 때 적어 둔 최근 4주를 먼저 쓴다
+  if (table === 'living_grid_w') {
+    const w = meta(db, 'living_ref_weeks') as string[] | null;
+    if (w?.length) return w.slice(0, AREA_RULES.livingWeeks);
+  }
   return db.prepare(`SELECT DISTINCT week FROM ${table} ORDER BY week DESC LIMIT ${AREA_RULES.livingWeeks}`).all().map((r: any) => r.week);
 }
 
