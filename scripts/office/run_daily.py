@@ -47,6 +47,25 @@ def run(*args: str) -> int:
     return code
 
 
+def run_node(script: str, *args: str) -> int:
+    """화면과 같은 계산 코드를 쓰는 단계 (Node)"""
+    import shutil
+    log("▶ node", script, *args)
+    t0 = time.time()
+    node = shutil.which("node")
+    try:
+        code = subprocess.call([node, script, *args], cwd=ROOT) if node else -1
+        if not node:
+            log("  ! node 를 찾지 못했어요")
+    except Exception as e:
+        log("  ! 실행 실패:", e)
+        code = -1
+    STEPS.append({"step": "node " + script, "code": code, "sec": round(time.time() - t0)})
+    if code:
+        log(f"  ! 실패 (종료 코드 {code}). 화면은 요약이 없는 건물만 바로 계산해서 보여줘요")
+    return code
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--months", type=int, default=3)
@@ -66,6 +85,8 @@ def main() -> None:
     run("scripts.office.ingest_living_zip", "--days", "35")
     run("scripts.office.build_area")
     run("scripts.office.ingest_public_rent")   # 공공 통계 임대료·공실률 (13-6)
+    # 주변 상권 요약을 건물마다 미리 계산해 둔다 (화면은 이 표만 읽는다). 수집 결과가 그대로면 건너뛴다
+    run_node("scripts/office/build_area_summary.mjs")
     # 화면이 Supabase 를 읽고 있으면(.env.local 의 OFFICE_DB_BACKEND=supabase) 수집 결과를 office 스키마로 다시 올린다
     try:
         from ._common import env_key

@@ -38,7 +38,7 @@ def http(url: str, key: str) -> str:
 
 def main() -> None:
     t = time.time()
-    with psycopg.connect(_config.db_url(), connect_timeout=20) as con:
+    with psycopg.connect(_config.db_url(), connect_timeout=20, **_config.connect_kwargs()) as con:
         log(f"DB 접속 {(time.time() - t) * 1000:.0f}ms")
         q = lambda sql, *a: con.execute(sql, a).fetchall()
         log("버전:", q("show server_version")[0][0], "· 복구 중:", q("select pg_is_in_recovery()")[0][0])

@@ -190,3 +190,33 @@ test('유동인구 상권 영역 (캔버스 C-21): 1ha당 인구, 배수, 상위
   assert.equal(t.buildings, 2);                                      // 실거래가 있는 건물만
   assert.deepEqual(t.label, [37.501, 127.032]);
 });
+
+test('미리 계산한 요약 표: 나눠 저장한 것을 읽어도 바로 계산한 것과 같다 (열 순서까지)', async () => {
+  const { computeArea, packArea, SUMMARY_DDL, SUMMARY_TABLE } = await import('./queries_area.ts');
+  const FIN = { available: true, securities: 3, banks: 11 };
+  const live = {};
+  for (const id of [1, 2, 3]) live[id] = JSON.stringify(await queryArea(db, id, FIN));
+  // 같은 내용의 DB 를 새로 열어(표가 있는지 확인한 결과가 남지 않게) 요약 표를 채운다
+  const raw2 = new Database(':memory:');
+  raw2.exec(SUMMARY_DDL);
+  const pieces = new Map();
+  let n = 0;
+  const put = (json) => { for (const [k, v] of pieces) if (v === json) return k; const k = `h${++n}`; pieces.set(k, json); return k; };
+  const ins = raw2.prepare(`INSERT INTO ${SUMMARY_TABLE} VALUES(?, ?)`);
+  for (const id of [1, 2, 3]) {
+    const { row, global } = packArea(await computeArea(db, id), put);
+    if (global) ins.run('g0', global);
+    ins.run(`b${id}`, JSON.stringify(row));
+  }
+  for (const [k, v] of pieces) ins.run(k, v);
+  // 요약 표만 있는 DB: 다른 표를 읽으면 오류가 나므로, 통과하면 요약 표만 읽은 것이다
+  const { wrapSqlite } = await import('./dbx.ts');
+  const only = wrapSqlite(raw2);
+  for (const id of [1, 2, 3]) assert.equal(JSON.stringify(await queryArea(only, id, FIN)), live[id]);
+});
+
+test('Supabase 루트 인증서: 화면용 상수와 스크립트용 파일이 같다', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { SUPABASE_CA } = await import('./supabaseCa.ts');
+  assert.equal(SUPABASE_CA.trim(), readFileSync('scripts/office/deploy/supabase-ca-2021.crt', 'ascii').trim());
+});

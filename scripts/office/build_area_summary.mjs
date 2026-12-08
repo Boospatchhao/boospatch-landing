@@ -1,0 +1,83 @@
+/* 주변 상권 요약을 건물마다 미리 계산해 building_area_summary 표에 넣는다 (2026-12-08 대표 지시)
+
+     node scripts/office/build_area_summary.mjs            # 수집 결과가 바뀌었을 때만 다시 계산
+     node scripts/office/build_area_summary.mjs --force    # 무조건 다시
+     node scripts/office/build_area_summary.mjs --verify 200   # 저장한 값과 바로 계산한 값이 같은지 200곳 확인 (쓰지 않는다)
+
+   · 계산은 화면이 쓰던 함수 그대로다 (app/office/_data/queries_area.ts 의 computeArea). 숫자를 따로 만들지 않는다
+   · 화면(GET /buildings/{id}/area)은 이 표 한 번만 읽는다. 금융 지점 수와 입지 결론은 요청 때 붙인다
+   · 같은 상권·역·격자 값은 한 번만 저장한다 (건물 행은 그 열쇠만 갖는다). 표 모양은 queries_area.ts 의 설명 참고
+   · 매일 수집 끝(run_daily.py)에서 build_area 다음에 돈다. Supabase 로는 mirror_to_supabase 가 같이 올린다 */
+import { createRequire } from 'node:module';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { computeArea, packArea, queryArea, SUMMARY_DDL, SUMMARY_TABLE } from '../../app/office/_data/queries_area.ts';
+import { wrapSqlite } from '../../app/office/_data/dbx.ts';
+
+const require = createRequire(import.meta.url);
+const Database = require('better-sqlite3');
+const args = process.argv.slice(2);
+const force = args.includes('--force');
+const verifyN = args.includes('--verify') ? Number(args[args.indexOf('--verify') + 1] || 100) : 0;
+const path = join(process.cwd(), 'data', 'office', process.env.OFFICE_DB_FILE || 'office.db');
+if (!existsSync(path)) { console.error('office.db 가 없어요'); process.exit(1); }
+
+const raw = new Database(path, verifyN ? { readonly: true } : {});
+raw.pragma('busy_timeout = 30000');
+const db = wrapSqlite(raw);
+const ids = raw.prepare('SELECT id FROM building ORDER BY id').all().map((r) => r.id);
+
+if (verifyN) {
+  const NOFIN = { available: false, securities: null, banks: null, savings: null, coops: null };
+  let bad = 0;
+  const step = Math.max(1, Math.floor(ids.length / verifyN));
+  let n = 0;
+  for (let i = 0; i < ids.length; i += step) {
+    const saved = JSON.stringify(await queryArea(db, ids[i], NOFIN));
+    const core = await computeArea(db, ids[i]);
+    const live = JSON.stringify(await queryArea({ ...db, prepare: (sql) => (sql.includes(SUMMARY_TABLE) ? { all: async () => [], get: async () => undefined } : db.prepare(sql)) }, ids[i], NOFIN));
+    n += 1;
+    if (!core || saved !== live) { bad += 1; if (bad <= 5) console.log('  다름: 건물', ids[i]); }
+  }
+  console.log(`확인 ${n}곳 · 다른 곳 ${bad}`);
+  process.exit(bad ? 1 : 0);
+}
+
+const metaGet = (k) => { const r = raw.prepare('SELECT value FROM meta WHERE key=?').get(k); return r ? JSON.parse(r.value) : null; };
+const count = (t) => { try { return raw.prepare(`SELECT COUNT(*) n FROM ${t}`).get().n; } catch { return 0; } };
+// 입력이 바뀌었는지: 주변 상권 집계 시각, 건물 수, 연결 수
+const sig = JSON.stringify([metaGet('area_built_at'), ids.length, count('building_area_link'), metaGet('living_ref_weeks')]);
+if (!force && metaGet('area_summary_sig') === sig && count(SUMMARY_TABLE) > ids.length) {
+  console.log('주변 상권 요약: 수집 결과가 그대로라 다시 계산하지 않아요');
+  process.exit(0);
+}
+
+const t0 = Date.now();
+const pieces = new Map();   // 열쇠 → 조각 JSON
+const put = (json) => { const k = 'h' + createHash('sha1').update(json).digest('hex').slice(0, 16); pieces.set(k, json); return k; };
+const rows = [];
+let globalJson = null;
+for (const id of ids) {
+  const core = await computeArea(db, id);
+  if (!core) continue;
+  const { row, global } = packArea(core, put);
+  if (global) {
+    if (globalJson == null) globalJson = global;
+    else if (globalJson !== global) { console.error('서울 기준값이 건물마다 달라요. 저장하지 않고 멈춰요 (건물', id, ')'); process.exit(1); }
+  }
+  rows.push([`b${id}`, JSON.stringify(row)]);
+}
+// 표 모양이 바뀌었으면(이전: building_id 열) 새로 만든다
+if (!raw.prepare(`SELECT 1 FROM pragma_table_info('${SUMMARY_TABLE}') WHERE name='key'`).get()) raw.exec(`DROP TABLE ${SUMMARY_TABLE}`);
+raw.exec(SUMMARY_DDL);
+const ins = raw.prepare(`INSERT INTO ${SUMMARY_TABLE}(key, json) VALUES (?, ?)`);
+raw.transaction(() => {
+  raw.exec(`DELETE FROM ${SUMMARY_TABLE}`);
+  if (globalJson) ins.run('g0', globalJson);
+  for (const [k, j] of pieces) ins.run(k, j);
+  for (const r of rows) ins.run(r[0], r[1]);
+  raw.prepare('INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run('area_summary_sig', JSON.stringify(sig));
+})();
+const bytes = rows.reduce((s, r) => s + r[1].length, 0) + [...pieces.values()].reduce((s, j) => s + j.length, 0);
+console.log(`주변 상권 요약: 건물 ${rows.length.toLocaleString()}곳 · 같이 쓰는 조각 ${pieces.size.toLocaleString()}개 · 합계 ${(bytes / 1e6).toFixed(1)}MB · ${((Date.now() - t0) / 1000).toFixed(0)}초`);

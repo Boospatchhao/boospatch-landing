@@ -36,7 +36,15 @@ SKIP = {"building_rtree_rowid", "building_rtree_node", "building_rtree_parent", 
 USER_TABLES = ("rent_report", "survey_request", "building_photo", "rent_survey")
 # 시각별 행을 배열 한 행으로 묶는 표: 표 → (묶는 열, 값 열들)
 PIVOT = {"living_grid_w": (("cell", "week", "daytype"), ("pop_sum", "days")),
-         "living_cell": (("cell", "daytype"), ("pop", "pop9"))}
+         "living_cell": (("cell", "daytype"), ("pop", "pop9")),
+         "living_dong_w": (("adong_code", "week", "daytype"), ("pop_sum", "days", "ages_json"))}   # 2026-12-08 추가 (30MB → 약 1/3)
+# 배열 원소 자료형: (배열, 뷰에서 내보낼 때). 따로 적지 않은 값은 4바이트 실수면 충분하다(유효 숫자 7자리)
+ARR = {"days": ("smallint[]", "bigint"), "ages_json": ("text[]", "text"), ("living_dong_w", "pop_sum"): ("double precision[]", "double precision")}
+ARR_DEFAULT = ("real[]", "double precision")
+arr_type = lambda t, v: ARR.get((t, v)) or ARR.get(v) or ARR_DEFAULT
+# 분기 자료는 최근 8분기만 올린다 (화면은 최근 분기와 1년 전 분기만 읽는다). 로컬 office.db 는 그대로 두고,
+# 올리지 않은 분기는 data/office/archive/ 에 파일로도 남긴다
+QUARTER_KEEP = {"trade_area_store": 8, "trade_area_sales": 8}
 EXTRA_INDEX = {   # SQLite 의 rtree·자동 인덱스를 대신하는 것
     "building_rtree": ["(min_lat, max_lat)", "(min_lng, max_lng)", "(id)"],
     "building": ["(lat)", "(lng)", "(last_deal_date DESC, id DESC)", "(gu_code)"],
@@ -75,14 +83,13 @@ def ddl(con: sqlite3.Connection, t: str, schema: str) -> list[S.Composed]:
         keys, vals = PIVOT[t]
         base = t + "_a"
         defs = [S.SQL("{} {} NOT NULL").format(S.Identifier(c[1]), S.SQL(pg_type(c[2]))) for c in cols if c[1] in keys]
-        # 인구 값은 4바이트 실수면 충분하다(유효 숫자 7자리). 날 수는 작은 정수
-        defs += [S.SQL("{} {}").format(S.Identifier(v), S.SQL("smallint[]" if v == "days" else "real[]")) for v in vals]
+        defs += [S.SQL("{} {}").format(S.Identifier(v), S.SQL(arr_type(t, v)[0])) for v in vals]
         out.append(S.SQL("CREATE TABLE IF NOT EXISTS {}.{} ({}, PRIMARY KEY ({}))").format(
             S.Identifier(schema), S.Identifier(base), S.SQL(", ").join(defs), S.SQL(", ").join(map(S.Identifier, keys))))
         # 원래 모양(시각마다 한 행)의 뷰. 값이 없는 시각은 내보내지 않는다
         sel = [S.SQL("a.{}").format(S.Identifier(k)) for k in keys] + [S.SQL("(h - 1) AS hour")]
         for v in vals:
-            typ = "bigint" if v == "days" else "double precision"
+            typ = arr_type(t, v)[1]
             sel.append(S.SQL("(a.{}[h])::{} AS {}").format(S.Identifier(v), S.SQL(typ), S.Identifier(v)))
         out.append(S.SQL("CREATE OR REPLACE VIEW {}.{} AS SELECT {} FROM {}.{} a CROSS JOIN generate_series(1, 24) h WHERE a.{}[h] IS NOT NULL").format(
             S.Identifier(schema), S.Identifier(t), S.SQL(", ").join(sel), S.Identifier(schema), S.Identifier(base), S.Identifier(vals[0])))
@@ -133,12 +140,36 @@ def copy_table(src: sqlite3.Connection, pg: psycopg.Connection, t: str, schema: 
             if cur_key is not None:
                 cp.write_row((*cur_key, *arrs)); n += 1
         return n
+    where = ""
+    if t in QUARTER_KEEP:
+        qs = [r[0] for r in src.execute(f'SELECT DISTINCT quarter FROM "{t}" ORDER BY quarter DESC')]
+        keep, old = qs[: QUARTER_KEEP[t]], qs[QUARTER_KEEP[t]:]
+        archive_quarters(src, t, old)
+        where = " WHERE quarter IN ({})".format(", ".join("'" + q.replace("'", "") + "'" for q in keep))
+        log(f"  {t}: 분기 {len(qs)}개 중 최근 {len(keep)}개만 올림" + (f" (보관 파일로 남긴 분기 {len(old)}개)" if old else " (지운 분기 없음)"))
     pg.execute(S.SQL("TRUNCATE {}.{}").format(S.Identifier(schema), S.Identifier(t)))
     with pg.cursor().copy(S.SQL("COPY {}.{} ({}) FROM STDIN").format(
             S.Identifier(schema), S.Identifier(t), S.SQL(", ").join(map(S.Identifier, cols)))) as cp:
-        for row in src.execute(f'SELECT {", ".join(chr(34) + c + chr(34) for c in cols)} FROM "{t}"'):
+        for row in src.execute(f'SELECT {", ".join(chr(34) + c + chr(34) for c in cols)} FROM "{t}"' + where):
             cp.write_row(row); n += 1
     return n
+
+
+def archive_quarters(src: sqlite3.Connection, t: str, quarters: list[str]) -> None:
+    """Supabase 에 올리지 않는 분기를 data/office/archive/{표}_{분기}.csv.gz 로 남긴다 (이미 있으면 그대로 둔다)"""
+    import csv
+    import gzip
+    out = DATA / "archive"
+    for q in quarters:
+        f = out / f"{t}_{q}.csv.gz"
+        if f.exists():
+            continue
+        out.mkdir(parents=True, exist_ok=True)
+        cur = src.execute(f'SELECT * FROM "{t}" WHERE quarter=?', (q,))
+        with gzip.open(f, "wt", encoding="utf-8", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow([d[0] for d in cur.description])
+            w.writerows(cur)
 
 
 def sizes(pg: psycopg.Connection, schema: str) -> list[tuple[str, int, int]]:
@@ -153,13 +184,13 @@ def main() -> None:
     ap.add_argument("--only", default="")
     ap.add_argument("--recreate", action="store_true", help="수집 결과 표를 지우고 다시 만든다 (자료형을 바꿨을 때). 사용자 표는 그대로 둔다")
     ap.add_argument("--other-mb", type=float, default=18, help="조직의 다른 프로젝트가 쓰는 DB 용량 (대시보드 조직 사용량 71MB − 이 프로젝트 53MB, 2026-12-08)")
-    ap.add_argument("--expect-mb", type=float, default=230, help="office 스키마 예상 용량 (2026-12-08 실제 229MB)")
+    ap.add_argument("--expect-mb", type=float, default=220, help="office 스키마 예상 용량 (2026-12-08 실제 217MB)")
     a = ap.parse_args()
     schema = _config.schema()
     src = sqlite3.connect(f"file:{(DATA / 'office.db').as_posix()}?mode=ro", uri=True)
     usr = sqlite3.connect(f"file:{(DATA / 'office_user.db').as_posix()}?mode=ro", uri=True)
     only = {x for x in a.only.split(",") if x}
-    with psycopg.connect(_config.db_url(), connect_timeout=20, autocommit=True) as pg:
+    with psycopg.connect(_config.db_url(), connect_timeout=20, autocommit=True, **_config.connect_kwargs()) as pg:
         db_mb = pg.execute("SELECT pg_database_size(current_database())").fetchone()[0] / 1e6
         have_mb = sum(s for _, s, _ in sizes(pg, schema)) / 1e6
         after = (db_mb - have_mb) + a.other_mb + max(a.expect_mb, have_mb)
@@ -178,6 +209,10 @@ def main() -> None:
                 if a.recreate and not user:   # 이 스키마 안의 수집 결과 표만 지운다
                     pg.execute(S.SQL("DROP VIEW IF EXISTS {}.{}").format(S.Identifier(schema), S.Identifier(t))) if t in PIVOT else None
                     pg.execute(S.SQL("DROP TABLE IF EXISTS {}.{}").format(S.Identifier(schema), S.Identifier(t + "_a" if t in PIVOT else t)))
+                if t in PIVOT:   # 전에 시각마다 한 행인 표로 올린 것이 있으면 지운다 (같은 이름의 뷰를 만들 자리)
+                    kind = pg.execute("SELECT c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=%s AND c.relname=%s", (schema, t)).fetchone()
+                    if kind and kind[0] == "r":
+                        pg.execute(S.SQL("DROP TABLE {}.{}").format(S.Identifier(schema), S.Identifier(t)))
                 for stmt in ddl(db, t, schema):
                     pg.execute(stmt)
                 if user:

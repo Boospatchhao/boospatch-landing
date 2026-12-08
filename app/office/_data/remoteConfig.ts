@@ -14,6 +14,7 @@ export interface RemoteConfig {
   supabaseUrl: string;     // SUPABASE_URL
   serviceRoleKey: string;  // SUPABASE_SERVICE_ROLE_KEY
   photoBucket: string;     // OFFICE_PHOTO_BUCKET (기본 office-photos)
+  sslVerify: boolean;      // 서버 인증서 검증 (기본 켬). OFFICE_PG_SSL=no-verify 일 때만 끈다 (문제를 가를 때만)
 }
 
 /** 원격 DB 를 쓸 수 있는지 (키 3개가 모두 있을 때만). 없으면 지금처럼 로컬 SQLite 를 쓴다 */
@@ -34,5 +35,6 @@ export function remoteConfig(): RemoteConfig {
     supabaseUrl: need('SUPABASE_URL'),
     serviceRoleKey: need('SUPABASE_SERVICE_ROLE_KEY'),
     photoBucket: process.env.OFFICE_PHOTO_BUCKET || 'office-photos',
+    sslVerify: process.env.OFFICE_PG_SSL !== 'no-verify',
   };
 }

@@ -9,6 +9,7 @@
   SUPABASE_URL                프로젝트 주소 (Storage)
   SUPABASE_SERVICE_ROLE_KEY   서버 전용 키 (Storage 올리기·서명 URL)
   OFFICE_PHOTO_BUCKET         사진 버킷 이름 (기본 office-photos)
+  OFFICE_PG_SSL               no-verify 면 서버 인증서 검증을 끈다 (기본은 verify-full)
 
 키 값은 출력하지 않는다. 없으면 이름만 알려 주고 멈춘다.
 """
@@ -45,6 +46,26 @@ def db_url() -> str:
         return raw
     scheme, user, pw, host, rest = m.groups()
     return f"{scheme}{user}:{quote(unquote(pw), safe='')}@{host}{rest or '/postgres'}"
+
+
+def connect_kwargs() -> dict:
+    """접속 옵션: 서버 인증서를 Supabase 루트 인증서로 검증한다 (verify-full). OFFICE_PG_SSL=no-verify 일 때만 끈다"""
+    from pathlib import Path
+    if (os.environ.get("OFFICE_PG_SSL") or _dotenv("OFFICE_PG_SSL")) == "no-verify":
+        return {"sslmode": "require"}
+    ca = Path(__file__).with_name("supabase-ca-2021.crt")
+    path = str(ca)
+    if not path.isascii():   # libpq(Windows)는 한글이 든 경로를 못 읽는다. 상대 경로로, 그것도 안 되면 임시 폴더에 복사해서 쓴다
+        try:
+            path = os.path.relpath(ca)
+        except ValueError:
+            path = str(ca)
+        if not path.isascii():
+            import shutil
+            import tempfile
+            path = str(Path(tempfile.gettempdir()) / ca.name)
+            shutil.copyfile(ca, path)
+    return {"sslmode": "verify-full", "sslrootcert": path}
 
 
 def supabase_url() -> str:

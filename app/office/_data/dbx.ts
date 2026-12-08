@@ -8,6 +8,7 @@
    ========================================================================== */
 import { createRequire } from 'node:module';
 import { remoteConfig } from './remoteConfig.ts';
+import { SUPABASE_CA } from './supabaseCa.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const require = createRequire(import.meta.url);
@@ -92,7 +93,8 @@ function pool(): any {
   try { password = decodeURIComponent(password); } catch { /* 인코딩되지 않은 값 그대로 */ }
   _pool = new pg.Pool({
     host: m[3], port: Number(m[4]), user: m[1], password, database: m[5] || 'postgres',
-    ssl: { rejectUnauthorized: false },
+    // 서버 인증서를 Supabase 루트 인증서로 검증하고 호스트 이름도 맞춰 본다 (sslmode=verify-full)
+    ssl: cfg.sslVerify ? { ca: SUPABASE_CA, rejectUnauthorized: true } : { rejectUnauthorized: false },
     max: Number(process.env.OFFICE_PG_POOL_MAX || 8),        // Nano 는 연결 풀이 15개. 수집기 몫을 남기고 8개까지 (실측: 5개보다 10개가 동시 요청에 빠르다)
     // 새 연결을 맺는 데 0.3~0.5초가 걸려, 쉬는 연결을 5분 동안 남겨 둔다 (금방 끊으면 다음 요청이 그만큼 느려진다)
     idleTimeoutMillis: 300_000, connectionTimeoutMillis: 10_000,

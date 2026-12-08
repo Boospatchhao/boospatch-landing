@@ -324,7 +324,11 @@ async function stationBlocks(db: Db, link: any): Promise<StationBlock[]> {
   }));
 }
 
-export async function queryArea(db: Db, buildingId: number, finance: AreaBlock['finance']): Promise<AreaBlock | null> {
+/** 주변 상권 블록에서 금융 지점(요청 때 카카오로 센다)과 그에 따른 결론을 뺀 나머지. 미리 계산해 표에 넣어 두는 단위 */
+export type AreaCore = { block: Omit<AreaBlock, 'conclusion' | 'finance'>; m: Omit<AreaMetrics, 'securities' | 'banks'> };
+
+/** 수집해 둔 통계에서 바로 계산한다 (조회 40여 번). 매일 수집 끝의 build_area_summary 가 건물마다 불러 표에 저장한다 */
+export async function computeArea(db: Db, buildingId: number): Promise<AreaCore | null> {
   if (!(await db.prepare('SELECT 1 FROM building WHERE id=?').get(buildingId))) return null;
   const ready = (await hasTable(db, 'building_area_link'));
   const link = ready ? (await db.prepare('SELECT * FROM building_area_link WHERE building_id=?').get(buildingId)) : null;
@@ -333,24 +337,127 @@ export async function queryArea(db: Db, buildingId: number, finance: AreaBlock['
   const stations = ready ? (await stationBlocks(db, link)) : [];
   const near = stations[0] ?? null;
   const st = ready ? (await db.prepare('SELECT period, hourly_ym FROM subway_stat LIMIT 1').get()) : null;
+  return {
+    m: {
+      dayNight: living?.dayNight ?? null,
+      amAlightRatio: near?.amRatio ?? null,
+      stationWithin: stations.length ? stations.some((s) => s.within) : null,
+      stationTopPct: near?.topPct ?? null,
+      foodRetailShare: trade?.foodRetailShare ?? null,
+      workersTopPct: trade?.workersTopPct ?? null,
+      incomeTopPct: trade ? ((await db.prepare("SELECT top_pct FROM area_percentile WHERE target='trade' AND key=? AND metric='income'").get(trade.code))?.top_pct ?? null) : null,
+    },
+    block: {
+      builtAt: (await meta(db, 'area_built_at')),
+      trade, living,
+      subway: { period: st?.period ?? null, hourlyYm: st?.hourly_ym ?? null, stations },
+    },
+  };
+}
+
+/* ── 미리 계산한 요약 표 (2026-12-08) ─────────────────────────────────────────
+   building_area_summary(key, json)
+     · b{건물 id}  건물마다 한 행: 조건 판정용 숫자, 건물마다 다른 값(거리 등), 아래 조각들의 열쇠
+     · h{해시}     여러 건물이 같이 쓰는 조각 (상권, 유동인구, 구·동 평균, 가까운 상권, 역). 같은 내용은 한 번만 저장한다
+     · g0          모든 건물이 같이 쓰는 서울 기준값
+   화면은 이 표만 읽는다 (조회 2번). 표가 없거나 그 건물 행이 아직 없을 때만 바로 계산한다 (새로 들어온 건물, 다음 수집 전까지) */
+export const SUMMARY_TABLE = 'building_area_summary';
+export const SUMMARY_DDL = `CREATE TABLE IF NOT EXISTS ${SUMMARY_TABLE}(key TEXT PRIMARY KEY, json TEXT NOT NULL)`;
+const SHARED_KEYS = ['seoulPerHa', 'seoul', 'seoulQ'] as const;
+type Packed = {
+  m: AreaCore['m']; builtAt: unknown; period: unknown; hourlyYm: unknown;
+  trade: { ref: string; basis: unknown; distM: unknown } | null;
+  living: { ref: string; compare: { gu: string | null; dong: string | null; nearby: { ref: string; distM: number }[] } | null } | null;
+  stations: { ref: string; distM: number; within: boolean }[];
+};
+/** 저장용으로 나눈다. put 은 조각을 넣고 열쇠를 돌려준다 (같은 내용이면 같은 열쇠) */
+export function packArea(core: AreaCore, put: (json: string) => string): { row: Packed; global: string | null } {
+  const { trade, living, subway } = core.block as any;
+  const piece = (o: any) => put(JSON.stringify(o));
+  let global: string | null = null;
+  let lv: Packed['living'] = null;
+  if (living) {
+    const { compare, ...rest } = living;
+    let cmp: NonNullable<Packed['living']>['compare'] = null;
+    if (compare) {
+      const g: any = {};
+      for (const k of SHARED_KEYS) g[k] = compare[k];
+      global = JSON.stringify(g);
+      cmp = {
+        gu: compare.gu ? piece(compare.gu) : null, dong: compare.dong ? piece(compare.dong) : null,
+        nearby: compare.nearby.map(({ distM: d, ...v }: any) => ({ ref: piece(v), distM: d })),
+      };
+    }
+    lv = { ref: piece(rest), compare: cmp };
+  }
+  let tr: Packed['trade'] = null;
+  if (trade) { const { basis, distM: d, ...rest } = trade; tr = { ref: piece(rest), basis, distM: d }; }
+  return {
+    global,
+    row: {
+      m: core.m, builtAt: core.block.builtAt, period: subway.period, hourlyYm: subway.hourlyYm, trade: tr, living: lv,
+      stations: subway.stations.map(({ distM: d, within, ...v }: any) => ({ ref: piece(v), distM: d, within })),
+    },
+  };
+}
+/** 나눠 둔 것을 원래 모양(열 순서까지)으로 되돌린다 */
+function unpackArea(row: Packed, get: (key: string) => any): AreaCore | null {
+  const need = (k: string) => { const v = get(k); if (v === undefined) throw new Error('missing'); return v; };
+  try {
+    let trade: any = null;
+    if (row.trade) { const t = need(row.trade.ref); trade = { code: t.code, name: t.name, kind: t.kind, basis: row.trade.basis, distM: row.trade.distM, ...t }; }
+    let living: any = null;
+    if (row.living) {
+      const c = row.living.compare;
+      living = {
+        ...need(row.living.ref),
+        compare: c ? {
+          ...need('g0'), gu: c.gu ? need(c.gu) : null, dong: c.dong ? need(c.dong) : null,
+          nearby: c.nearby.map((n) => { const v = need(n.ref); return { name: v.name, distM: n.distM, ...v }; }),
+        } : null,
+      };
+    }
+    const stations = row.stations.map((s) => { const v = need(s.ref); return { name: v.name, lines: v.lines, distM: s.distM, within: s.within, ...v }; });
+    return { m: row.m, block: { builtAt: row.builtAt as any, trade, living, subway: { period: row.period as any, hourlyYm: row.hourlyYm as any, stations } } };
+  } catch { return null; }   // 조각이 빠져 있으면 바로 계산하는 쪽으로 넘긴다
+}
+const refsOf = (row: Packed): string[] => [
+  ...(row.trade ? [row.trade.ref] : []), ...row.stations.map((s) => s.ref),
+  ...(row.living ? [row.living.ref, ...(row.living.compare ? ['g0', row.living.compare.gu, row.living.compare.dong, ...row.living.compare.nearby.map((n) => n.ref)] : [])] : []),
+].filter((k): k is string => !!k);
+
+const summaryReady = new WeakMap<Db, { ok: boolean; at: number }>();
+const globalPart = new WeakMap<Db, { v: unknown; at: number }>();
+async function readSummary(db: Db, buildingId: number): Promise<AreaCore | null> {
+  // 표가 있는지는 5분에 한 번만 확인한다
+  let r = summaryReady.get(db);
+  if (!r || Date.now() - r.at > 300_000) { r = { ok: await hasTable(db, SUMMARY_TABLE), at: Date.now() }; summaryReady.set(db, r); }
+  if (!r.ok) return null;
+  const own = await db.prepare(`SELECT json FROM ${SUMMARY_TABLE} WHERE key=?`).get(`b${buildingId}`);
+  if (!own) return null;
+  const row = JSON.parse(own.json) as Packed;
+  const parts = new Map<string, any>();
+  // 서울 기준값(g0, 약 35KB)은 모든 건물이 같아 5분 동안 기억해 둔다 (DB 에서 매번 받아 오지 않는다)
+  const g = globalPart.get(db);
+  if (g && Date.now() - g.at < 300_000) parts.set('g0', g.v);
+  const keys = [...new Set(refsOf(row))].filter((k) => !parts.has(k));
+  if (keys.length) {
+    for (const p of await db.prepare(`SELECT key, json FROM ${SUMMARY_TABLE} WHERE key IN (${keys.map(() => '?').join(',')})`).all(...keys)) parts.set(p.key, JSON.parse(p.json));
+  }
+  if (keys.includes('g0') && parts.has('g0')) globalPart.set(db, { v: parts.get('g0'), at: Date.now() });
+  return unpackArea(row, (k) => parts.get(k));
+}
+
+export async function queryArea(db: Db, buildingId: number, finance: AreaBlock['finance']): Promise<AreaBlock | null> {
+  const core = buildingId > 0 ? ((await readSummary(db, buildingId)) ?? (await computeArea(db, buildingId))) : null;
+  if (!core) return null;
   const m: AreaMetrics = {
-    dayNight: living?.dayNight ?? null,
-    amAlightRatio: near?.amRatio ?? null,
-    stationWithin: stations.length ? stations.some((s) => s.within) : null,
-    stationTopPct: near?.topPct ?? null,
-    foodRetailShare: trade?.foodRetailShare ?? null,
-    workersTopPct: trade?.workersTopPct ?? null,
-    incomeTopPct: trade ? ((await db.prepare("SELECT top_pct FROM area_percentile WHERE target='trade' AND key=? AND metric='income'").get(trade.code))?.top_pct ?? null) : null,
+    ...core.m,
     securities: finance.available ? finance.securities : null,
     banks: finance.available ? finance.banks : null,
   };
-  return {
-    builtAt: (await meta(db, 'area_built_at')),
-    conclusion: conclude(m),
-    trade, living,
-    subway: { period: st?.period ?? null, hourlyYm: st?.hourly_ym ?? null, stations },
-    finance,
-  };
+  const { builtAt, trade, living, subway } = core.block;
+  return { builtAt, conclusion: conclude(m), trade, living, subway, finance };
 }
 
 /** 지도 범위 안 지하철역. 역 이름에 '역'을 붙여 내려준다 */
