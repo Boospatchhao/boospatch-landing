@@ -1007,3 +1007,19 @@ npm run test:office && npm run check:office && npm run typecheck && npm run buil
 1. 프로젝트의 지금 DB 사용량 확인 → 스키마 적용 → 옮기기 → 표별 건수·용량 대조
 2. 조회 API 를 Postgres 로 전환, 사진은 Storage
 3. 성능 다시 재기: [C] 4번 표와 같은 형식(필지 단계 핀 표시 1초, 건물 상세 첫 화면 2초, 중앙값/최대)으로 이 문서에 적기
+
+## 관리자 화면 보호 (지시 2번) — 적용, 2026-12-08
+
+대상: `/office/admin/photos`, `/office/admin/rent`, `/api/office/admin/*`. 코드 `app/office/_data/adminAuth.ts`.
+
+| 항목 | 동작 |
+|---|---|
+| 토큰 로그인 | 전과 같아요. `INTERNAL_ADMIN_TOKEN` 이 없으면 주소 자체가 없어요(404) |
+| 접속 IP 제한 | `ADMIN_ALLOWED_IPS`(쉼표로 나눈 IPv4 주소나 대역, 예: `203.0.113.7, 198.51.100.0/24`). 허용된 주소가 아니면 화면도 API 도 404, 토큰이 맞아도 못 들어와요. **값이 비어 있으면 이 컴퓨터(로컬)에서만 열려요** — 값을 안 넣은 채 배포돼도 밖에서는 못 들어와요 |
+| 시도 제한 | 같은 접속 주소에서 15분 안에 5번 틀리면 15분 잠금(429, "여러 번 틀려서 15분 동안 잠겼어요"). 맞히면 기록을 지워요. `office_user.db` 의 `admin_login_fail` 표에 적어요 |
+| 쿠키 | `HttpOnly`, `SameSite=Strict`, 배포 환경에서 `Secure`, 12시간 |
+
+- 시험: 허용·차단 주소, 대역, 5회째 잠금, 15분 뒤 풀림, 다른 주소에 영향 없음, 성공 시 기록 삭제 — 12항목 통과
+- 대표가 넣을 값: `ADMIN_ALLOWED_IPS` (`.env.local` 과 Vercel). 접속 주소는 배포 환경이 넣어 주는 `x-forwarded-for` 맨 앞 값으로 봐요
+- 재개발 쪽 `/admin/*` (`app/admin/_auth.ts`)는 손대지 않았어요. 같은 보호가 필요하면 알려 주세요
+- Supabase 로 옮기면 `admin_login_fail` 표도 `office` 스키마로 가요

@@ -8,7 +8,7 @@ interface Photo {
   sourceNote: string | null; isFront: boolean; isPrimary: boolean; uploader: string; createdAt: string;
 }
 const T = {
-  title: '건물 사진 관리', login: '관리자 토큰', enter: '들어가기', wrong: '토큰이 맞지 않아요', logout: '나가기',
+  title: '건물 사진 관리', login: '관리자 토큰', enter: '들어가기', wrong: '토큰이 맞지 않아요', locked: '여러 번 틀려서 15분 동안 잠겼어요. 잠시 뒤 다시 해 주세요', logout: '나가기',
   search: '지번, 건물명, 도로명', none: '찾는 건물이 없어요',
   file: '이미지 (JPG, PNG, WebP, 15MB 이하)', date: '촬영 또는 캡처 날짜', source: '출처 구분', field: '현장 촬영', map: '지도 서비스 화면',
   note: '출처 표기 (지도 서비스 화면이면 서비스 이름)', front: '정문이 보이는 사진', uploader: '등록자', upload: '올리기', uploading: '올리는 중',
@@ -46,7 +46,7 @@ export default function PhotoAdmin({ authed: initial }: { authed: boolean }) {
         <form className="o-col" style={{ gap: 'var(--space-2)', maxWidth: 360, marginTop: 'var(--space-4)' }} onSubmit={async (e) => {
           e.preventDefault();
           const r = await fetch('/api/office/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
-          if (r.ok) { setAuthed(true); setErr(null); } else setErr(T.wrong);
+          if (r.ok) { setAuthed(true); setErr(null); } else setErr(r.status === 429 ? T.locked : T.wrong);
         }}>
           <label className="o-xs o-b6" htmlFor="tok">{T.login}</label>
           <input id="tok" className="o-input" type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} />

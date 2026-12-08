@@ -12,7 +12,7 @@ const BAND: Record<Band, string> = { B: '지하', '1': '1층', '2': '2층', '3+'
 const BAND_ORDER: Band[] = ['B', '1', '2', '3+'];   // 객체 키 순서는 숫자 키가 먼저라 따로 둔다
 const METHODS = ['현장 방문', '중개사 확인', '임차인 확인'];
 const T = {
-  title: '임대료 관리', login: '관리자 토큰', enter: '들어가기', wrong: '토큰이 맞지 않아요', logout: '나가기',
+  title: '임대료 관리', login: '관리자 토큰', enter: '들어가기', wrong: '토큰이 맞지 않아요', locked: '여러 번 틀려서 15분 동안 잠겼어요. 잠시 뒤 다시 해 주세요', logout: '나가기',
   tabReports: '제보 검수', tabSurvey: '현장조사 입력',
   status: { pending: '대기', applied: '반영', rejected: '반려' } as Record<string, string>,
   noReports: '이 상태의 제보가 없어요',
@@ -50,7 +50,7 @@ export default function RentAdmin({ authed: initial }: { authed: boolean }) {
         <form className="o-col" style={{ gap: 'var(--space-2)', maxWidth: 360, marginTop: 'var(--space-4)' }} onSubmit={async (e) => {
           e.preventDefault();
           const r = await fetch('/api/office/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
-          if (r.ok) { setAuthed(true); setErr(null); } else setErr(T.wrong);
+          if (r.ok) { setAuthed(true); setErr(null); } else setErr(r.status === 429 ? T.locked : T.wrong);
         }}>
           <label className="o-xs o-b6" htmlFor="tok">{T.login}</label>
           <input id="tok" className="o-input" type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} />

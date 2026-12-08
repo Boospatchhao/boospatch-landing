@@ -4,7 +4,6 @@
    · 수집 쪽 짝: scripts/office/deploy/_config.py (같은 환경변수 이름)
    · 값은 서버에서만 읽는다. NEXT_PUBLIC_ 변수로 만들지 않고, 로그나 응답에 넣지 않는다
    ========================================================================== */
-import 'server-only';
 
 const SCHEMA_RE = /^[a-z][a-z0-9_]{0,30}$/;
 const RESERVED = new Set(['public', 'auth', 'storage', 'extensions']);
