@@ -117,6 +117,9 @@ def main() -> None:
     cols = [r[1] for r in con.execute("PRAGMA table_info(area_stat)")]
     if "polygon" not in cols:
         con.execute("ALTER TABLE area_stat ADD COLUMN polygon TEXT")
+    # 공공 통계 임대료·공실률(ingest_public_rent 가 채운다)은 지우지 않고 그대로 옮긴다 — 이 스크립트만 따로 돌려도 화면 값이 비지 않게
+    keep_cols = [c for c in ("rent1f_public_ppy", "vacancy", "vacancy_quarter") if c in cols]
+    kept = {r["code"]: tuple(r[c] for c in keep_cols) for r in con.execute(f"SELECT code, {', '.join(keep_cols)} FROM area_stat")} if keep_cols else {}
     con.execute("DELETE FROM area_stat")
 
     # ── 구·동 집계 ──
@@ -138,6 +141,9 @@ def main() -> None:
     con.execute("INSERT INTO area_stat(code,level,name,gu_code,land_ppy,deal_n,base_date) VALUES('11','seoul','서울','11',?,?,?)",
                 (median_int(all_ppy) if len(all_ppy) >= MIN_AREA_SAMPLE else None, len(all_ppy), base))
 
+    for code, vals in kept.items():
+        if any(v is not None for v in vals):
+            con.execute(f"UPDATE area_stat SET {', '.join(c + '=?' for c in keep_cols)} WHERE code=?", (*vals, code))
     # 현장조사 원본은 관리자 화면이 쓰는 office_user.db 의 rent_survey 다. 통계용으로 office.db 에 통째로 복사한다
     sync_user_surveys(con)
     # 임대 조사 집계 (현장조사가 들어오면 채워진다. 없으면 NULL — 0 이 아니다)
@@ -175,9 +181,7 @@ def main() -> None:
     if len(rows) >= 300:
         model = E.Model(rows, ref)
         by_seg = E.backtest(rows, ref)["summary"]
-        last: dict[int, dict] = {}   # 같은 필지의 가장 최근 거래 (건물이 있는 필지가 토지로 거래된 것도 포함)
-        for r in sorted(rows, key=lambda r: (r["ym"], r["id"])):
-            last[r["bid"]] = r
+        last_same, last_any = E.last_deals(rows)   # 지난 거래. 종류가 다른 신고도 쓸지는 E.CROSS_KIND_ANCHOR 플래그
         used = []
         for b in con.execute("SELECT * FROM building").fetchall():
             if not (b["land_area"] and b["land_price"]):
@@ -188,7 +192,7 @@ def main() -> None:
                  "year": int(b["approved_date"][:4]) if b["approved_date"] and not is_land else None,
                  "floors": b["floors_up"], "zoning": b["zoning"], "road_class": b["road_class"],
                  "lat": b["lat"], "lng": b["lng"], "land_price": b["land_price"], "ym": ref}
-            prev = last.get(b["id"])
+            prev = E.pick_prev(last_same, last_any, b["id"], is_land)
             total, n = model.predict(q)
             seg = E.segment(q)
             # 오차 묶음은 지난 거래의 종류를 따른다 (토지로 신고된 거래는 흩어짐이 더 크다)
@@ -212,6 +216,7 @@ def main() -> None:
     set_meta(con, "window_since_ym", since)
     set_meta(con, "estimate_error_rate", err)
     set_meta(con, "estimate_error_sample", sum(v[1] for v in by_seg.values()))
+    set_meta(con, "estimate_cross_anchor", E.CROSS_KIND_ANCHOR)
     set_meta(con, "estimate_error_by", {k: [round(v[0], 4), v[1]] for k, v in by_seg.items()})
     con.commit()
     n_b = con.execute("SELECT COUNT(*) FROM building").fetchone()[0]

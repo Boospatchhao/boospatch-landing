@@ -12,6 +12,7 @@ build_stats.py(실제 값)와 eval_estimate.py(가려 놓고 맞혀 보기)가 �
 from __future__ import annotations
 
 import math
+import os
 from datetime import date
 
 import numpy as np
@@ -137,6 +138,24 @@ def ym_back(months: int, ref_ym: int) -> int:
 TRAIN_MONTHS = 36      # 식을 맞추는 거래 기간
 ANCHOR_W = 0.8         # 같은 건물의 지난 거래(시점 보정)를 믿는 비중. 나머지는 식의 값
 FOLDS = 10
+# 건물이 있는 필지가 '토지'로 신고된 거래(또는 그 반대)도 그 필지의 지난 거래로 쓸지 (2026-12-08 추가, 대표 확인 전까지 플래그).
+# 끄려면 환경변수 OFFICE_EST_CROSS_ANCHOR=0 으로 build_stats 를 다시 돌린다 → 같은 종류의 지난 거래만 쓴다
+CROSS_KIND_ANCHOR = os.environ.get("OFFICE_EST_CROSS_ANCHOR", "1") != "0"
+
+
+def last_deals(rows: list[dict]) -> tuple[dict, dict]:
+    """(같은 종류의 가장 최근 거래 {(건물, 토지 여부): 거래}, 종류를 가리지 않은 가장 최근 거래 {건물: 거래})"""
+    same: dict[tuple[int, bool], dict] = {}
+    anyk: dict[int, dict] = {}
+    for r in sorted(rows, key=lambda r: (r["ym"], r["id"])):
+        same[(r["bid"], r["kind"] == "land")] = r
+        anyk[r["bid"]] = r
+    return same, anyk
+
+
+def pick_prev(same: dict, anyk: dict, bid: int, is_land: bool, cross: bool | None = None) -> dict | None:
+    cross = CROSS_KIND_ANCHOR if cross is None else cross
+    return anyk.get(bid) if cross else same.get((bid, is_land))
 
 
 def load_rows(con, ref_ym: int | None = None, *, market_only: bool = True) -> list[dict]:
