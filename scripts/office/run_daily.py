@@ -47,6 +47,28 @@ def run(*args: str) -> int:
     return code
 
 
+def snapshot() -> dict:
+    """수집 앞뒤로 세어 두는 값 (아침 확인용): 실거래 건수, 재매칭 대기, 건물 수, 주변 상권 요약 건물 수"""
+    import sqlite3
+    out: dict = {}
+    try:
+        con = sqlite3.connect(f"file:{(DATA / 'office.db').as_posix()}?mode=ro", uri=True)
+        one = lambda q: con.execute(q).fetchone()[0]
+        out["deals"] = one("SELECT COUNT(*) FROM deal")
+        out["deals_matched"] = one("SELECT COUNT(*) FROM deal WHERE building_id IS NOT NULL")
+        out["rematch_waiting"] = one("SELECT COUNT(*) FROM deal WHERE rematch=1")
+        out["match_errors"] = one("SELECT COUNT(*) FROM deal WHERE building_id IS NULL AND match_note LIKE 'error:%'")
+        out["buildings"] = one("SELECT COUNT(*) FROM building")
+        try:
+            out["summary_buildings"] = one("SELECT COUNT(*) FROM building_area_summary WHERE key LIKE 'b%'")
+        except sqlite3.Error:
+            out["summary_buildings"] = None
+        con.close()
+    except Exception as e:   # 세지 못해도 수집은 계속한다
+        out["error"] = type(e).__name__
+    return out
+
+
 def run_node(script: str, *args: str) -> int:
     """화면과 같은 계산 코드를 쓰는 단계 (Node)"""
     import shutil
@@ -71,7 +93,18 @@ def main() -> None:
     ap.add_argument("--months", type=int, default=3)
     a = ap.parse_args()
     started = datetime.now().isoformat(timespec="seconds")
+    before = snapshot()
     run("scripts.office.backup")   # 사용자 DB + 거래-건물 연결을 backups/ 에 날짜 붙여 남기고 30일 지난 것은 지운다
+    # 화면이 Supabase 를 쓰면 제보·현장조사의 원본은 Supabase 에 있다. 먼저 로컬에 백업하고 로컬 office_user.db 를 그 내용으로 맞춘다
+    # (통계 단계가 현장조사를 로컬 파일에서 읽는다). 실패하면 끝의 올리기를 건너뛴다
+    supa = False
+    try:
+        from ._common import env_key
+        supa = env_key("OFFICE_DB_BACKEND") == "supabase"
+    except SystemExit:
+        pass
+    if supa:
+        run("scripts.office.deploy.backup_remote", "--pull")
     run("scripts.office.ingest_deals", "--all", "--months", str(a.months))
     # 건축물대장: 서울시 대장 전체 표를 7일마다 새로 받는다 (매칭은 이 표를 써서 건축HUB API 를 거의 안 부른다)
     run("scripts.office.ingest_bldrgst_seoul", "--if-older", "7")
@@ -87,18 +120,24 @@ def main() -> None:
     run("scripts.office.ingest_public_rent")   # 공공 통계 임대료·공실률 (13-6)
     # 주변 상권 요약을 건물마다 미리 계산해 둔다 (화면은 이 표만 읽는다). 수집 결과가 그대로면 건너뛴다
     run_node("scripts/office/build_area_summary.mjs")
-    # 화면이 Supabase 를 읽고 있으면(.env.local 의 OFFICE_DB_BACKEND=supabase) 수집 결과를 office 스키마로 다시 올린다
-    try:
-        from ._common import env_key
-        if env_key("OFFICE_DB_BACKEND") == "supabase":
-            run("scripts.office.deploy.mirror_to_supabase", "--apply")
-    except SystemExit:
-        pass   # 값이 없으면 로컬 SQLite 만 쓴다
+    # 화면이 Supabase 를 읽고 있으면(.env.local 의 OFFICE_DB_BACKEND=supabase) 수집 결과를 office 스키마로 다시 올린다.
+    # · 앞 단계가 하나라도 실패했으면 올리지 않는다 (Supabase 는 어제 올린 상태 그대로 둔다)
+    # · Supabase 의 사용자 데이터(제보, 조사 요청, 현장조사, 사진 기록)는 첫머리에서 로컬에 백업했다
+    # · 올리기는 한 묶음이라 도중에 실패하면 전부 되돌아간다 (mirror_to_supabase)
+    upload = "꺼짐"
+    if supa:
+        broken = [s["step"] for s in STEPS if s["code"]]
+        if broken:
+            upload = "건너뜀 (앞 단계 실패: " + ", ".join(broken) + ")"
+            log("  ! 앞 단계가 실패해서 Supabase 로 올리지 않아요. Supabase 는 지난번 올린 상태 그대로예요")
+        else:
+            upload = "성공" if run("scripts.office.deploy.mirror_to_supabase", "--apply") == 0 else "실패 (전부 되돌림)"
     failed = [s for s in STEPS if s["code"]]
     logs = DATA / "logs"
     logs.mkdir(parents=True, exist_ok=True)
     (logs / "last_run.json").write_text(json.dumps({
         "started": started, "finished": datetime.now().isoformat(timespec="seconds"), "ok": not failed, "steps": STEPS,
+        "upload": upload, "before": before, "after": snapshot(),
     }, ensure_ascii=False, indent=1), encoding="utf-8")
     log("완료" if not failed else f"실패한 단계 {len(failed)}개: " + ", ".join(s["step"] for s in failed))
     sys.exit(1 if failed else 0)

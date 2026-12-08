@@ -5,7 +5,6 @@
      · 조사 요청은 같은 기기에서 같은 동은 하루 한 번만 센다
      · 로그인 없이 받되 같은 기기의 연속 요청을 제한한다 (분당 5회)
    ========================================================================== */
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Db } from './dbx';
 import { LIMITS } from '../_lib/constants.ts';
 import type { FloorBand } from '../_lib/types.ts';

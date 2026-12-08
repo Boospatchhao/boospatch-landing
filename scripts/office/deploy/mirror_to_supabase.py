@@ -225,54 +225,82 @@ def main() -> None:
             raise SystemExit("조직 전체 예상 용량이 400MB 를 넘어요. 옮기지 않고 멈춰요")
         if not a.apply:
             return
-        pg.execute(S.SQL("CREATE SCHEMA IF NOT EXISTS {}").format(S.Identifier(schema)))
+        # 올리기 전체를 한 묶음(트랜잭션)으로 한다. 도중에 실패하면 전부 되돌아가 Supabase 는 실패 전 상태 그대로다 (일부 표만 새 값인 상태가 남지 않는다).
+        # 묶음이 끝날 때까지(약 40초) 화면의 조회는 예전 값을 기다렸다가 새 값을 읽는다. 매일 04시대에 돈다 (2026-12-08 대표 지시)
         t0 = time.time()
-        if not only:   # 로컬에만 두는 원자료가 대상에 남아 있으면 지운다 (이 스키마 안에서만)
-            for t in sorted(LOCAL_ONLY):
-                for rel in (t, t + "_a"):
-                    kind = pg.execute("SELECT c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=%s AND c.relname=%s", (schema, rel)).fetchone()
-                    if kind:
-                        pg.execute(S.SQL("DROP {} {}.{} CASCADE").format(S.SQL("VIEW" if kind[0] == "v" else "TABLE"), S.Identifier(schema), S.Identifier(rel)))
-                        log(f"  {rel}: 대상에서 지움 (로컬에만 둔다)")
-        for db, names, user in ((src, [t for t in tables_of(src) if t not in SKIP and t not in LOCAL_ONLY], False), (usr, [t for t in tables_of(usr)], True)):
-            for t in names:
-                if only and t not in only:
-                    continue
-                if a.recreate and not user:   # 이 스키마 안의 수집 결과 표만 지운다
-                    pg.execute(S.SQL("DROP VIEW IF EXISTS {}.{}").format(S.Identifier(schema), S.Identifier(t))) if t in PIVOT else None
-                    pg.execute(S.SQL("DROP TABLE IF EXISTS {}.{}").format(S.Identifier(schema), S.Identifier(t + "_a" if t in PIVOT else t)))
-                if t in PIVOT:   # 전에 시각마다 한 행인 표로 올린 것이 있으면 지운다 (같은 이름의 뷰를 만들 자리)
-                    kind = pg.execute("SELECT c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=%s AND c.relname=%s", (schema, t)).fetchone()
-                    if kind and kind[0] == "r":
-                        pg.execute(S.SQL("DROP TABLE {}.{}").format(S.Identifier(schema), S.Identifier(t)))
-                for stmt in ddl(db, t, schema):
-                    pg.execute(stmt)
-                if user:
-                    n_have = pg.execute(S.SQL("SELECT COUNT(*) FROM {}.{}").format(S.Identifier(schema), S.Identifier(t))).fetchone()[0]
-                    if n_have:
-                        log(f"  {t}: 대상에 {n_have}행이 있어 건너뜀 (사용자 데이터는 덮지 않는다)")
+        with pg.transaction():
+            pg.execute("SET LOCAL lock_timeout = '60s'")
+            pg.execute("SET LOCAL statement_timeout = '15min'")
+            pg.execute(S.SQL("CREATE SCHEMA IF NOT EXISTS {}").format(S.Identifier(schema)))
+            if not only:   # 로컬에만 두는 원자료가 대상에 남아 있으면 지운다 (이 스키마 안에서만)
+                for t in sorted(LOCAL_ONLY):
+                    for rel in (t, t + "_a"):
+                        kind = pg.execute("SELECT c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=%s AND c.relname=%s", (schema, rel)).fetchone()
+                        if kind:
+                            pg.execute(S.SQL("DROP {} {}.{} CASCADE").format(S.SQL("VIEW" if kind[0] == "v" else "TABLE"), S.Identifier(schema), S.Identifier(rel)))
+                            log(f"  {rel}: 대상에서 지움 (로컬에만 둔다)")
+            for db, names, user in ((src, [t for t in tables_of(src) if t not in SKIP and t not in LOCAL_ONLY], False), (usr, [t for t in tables_of(usr)], True)):
+                for t in names:
+                    if only and t not in only:
                         continue
-                t1 = time.time()
-                with pg.transaction():
-                    n = copy_table(db, pg, t, schema)
-                    if user and n:   # id 를 이어 붙이게 시퀀스를 맞춘다
-                        pg.execute(S.SQL("SELECT setval(pg_get_serial_sequence({}, 'id'), (SELECT COALESCE(MAX(id), 1) FROM {}.{}))").format(
-                            S.Literal(f"{schema}.{t}"), S.Identifier(schema), S.Identifier(t)))
-                log(f"  {t}: {n:,}행 ({time.time() - t1:.1f}초)")
-        # 관리자 로그인 실패 기록 (화면이 쓰는 표)
-        pg.execute(S.SQL("CREATE TABLE IF NOT EXISTS {}.admin_login_fail (ip text PRIMARY KEY, fails bigint NOT NULL, first_at bigint NOT NULL, locked_until bigint NOT NULL DEFAULT 0)").format(S.Identifier(schema)))
-        # RLS: 켜고 정책은 만들지 않는다. API(anon, authenticated)에는 스키마 사용 권한도 주지 않는다
-        for (t,) in pg.execute("SELECT tablename FROM pg_tables WHERE schemaname=%s", (schema,)).fetchall():
-            pg.execute(S.SQL("ALTER TABLE {}.{} ENABLE ROW LEVEL SECURITY").format(S.Identifier(schema), S.Identifier(t)))
-            pg.execute(S.SQL("ANALYZE {}.{}").format(S.Identifier(schema), S.Identifier(t)))   # 이 스키마의 표만 (다른 스키마는 건드리지 않는다)
+                    if a.recreate and not user:   # 이 스키마 안의 수집 결과 표만 지운다
+                        pg.execute(S.SQL("DROP VIEW IF EXISTS {}.{}").format(S.Identifier(schema), S.Identifier(t))) if t in PIVOT else None
+                        pg.execute(S.SQL("DROP TABLE IF EXISTS {}.{}").format(S.Identifier(schema), S.Identifier(t + "_a" if t in PIVOT else t)))
+                    if t in PIVOT:   # 전에 시각마다 한 행인 표로 올린 것이 있으면 지운다 (같은 이름의 뷰를 만들 자리)
+                        kind = pg.execute("SELECT c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=%s AND c.relname=%s", (schema, t)).fetchone()
+                        if kind and kind[0] == "r":
+                            pg.execute(S.SQL("DROP TABLE {}.{}").format(S.Identifier(schema), S.Identifier(t)))
+                    for stmt in ddl(db, t, schema):
+                        pg.execute(stmt)
+                    if user:
+                        n_have = pg.execute(S.SQL("SELECT COUNT(*) FROM {}.{}").format(S.Identifier(schema), S.Identifier(t))).fetchone()[0]
+                        if n_have:
+                            log(f"  {t}: 대상에 {n_have}행이 있어 건너뜀 (사용자 데이터는 덮지 않는다)")
+                            continue
+                    t1 = time.time()
+                    with pg.transaction():
+                        n = copy_table(db, pg, t, schema)
+                        if user and n:   # id 를 이어 붙이게 시퀀스를 맞춘다
+                            pg.execute(S.SQL("SELECT setval(pg_get_serial_sequence({}, 'id'), (SELECT COALESCE(MAX(id), 1) FROM {}.{}))").format(
+                                S.Literal(f"{schema}.{t}"), S.Identifier(schema), S.Identifier(t)))
+                    log(f"  {t}: {n:,}행 ({time.time() - t1:.1f}초)")
+            # 관리자 로그인 실패 기록 (화면이 쓰는 표)
+            pg.execute(S.SQL("CREATE TABLE IF NOT EXISTS {}.admin_login_fail (ip text PRIMARY KEY, fails bigint NOT NULL, first_at bigint NOT NULL, locked_until bigint NOT NULL DEFAULT 0)").format(S.Identifier(schema)))
+            # RLS: 켜고 정책은 만들지 않는다. API(anon, authenticated)에는 스키마 사용 권한도 주지 않는다
+            for (t,) in pg.execute("SELECT tablename FROM pg_tables WHERE schemaname=%s", (schema,)).fetchall():
+                pg.execute(S.SQL("ALTER TABLE {}.{} ENABLE ROW LEVEL SECURITY").format(S.Identifier(schema), S.Identifier(t)))
+                pg.execute(S.SQL("ANALYZE {}.{}").format(S.Identifier(schema), S.Identifier(t)))   # 이 스키마의 표만 (다른 스키마는 건드리지 않는다)
         log(f"옮기기 {time.time() - t0:.0f}초")
         total = 0
         for name, size, rows in sizes(pg, schema):
             total += size
             if size >= 50_000:
                 log(f"  {name:22s} {size / 1e6:7.2f}MB  약 {max(rows, 0):,}행")
-        log(f"{schema} 스키마 합계 {total / 1e6:.1f}MB · DB 전체 {pg.execute('SELECT pg_database_size(current_database())').fetchone()[0] / 1e6:.0f}MB")
+        db_after = pg.execute('SELECT pg_database_size(current_database())').fetchone()[0] / 1e6
+        log(f"{schema} 스키마 합계 {total / 1e6:.1f}MB · DB 전체 {db_after:.0f}MB")
+        if not only:
+            write_result({"ok": True, "office_mb": round(total / 1e6, 1), "db_mb": round(db_after, 1), "sec": round(time.time() - t0)})
+
+
+def write_result(d: dict) -> None:
+    """올리기 결과를 data/office/logs/last_upload.json 에 남긴다 (매일 수집 기록과 아침 확인용. 비밀 값은 넣지 않는다)"""
+    import json
+    from datetime import datetime
+    logs = DATA / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    (logs / "last_upload.json").write_text(json.dumps({"at": datetime.now().isoformat(timespec="seconds"), **d}, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit:
+        raise
+    except Exception as e:   # 실패하면 묶음 전체가 되돌아간다. 오류 종류와 첫 줄만 남긴다 (접속 주소가 섞이지 않게)
+        if "--apply" in sys.argv:
+            msg = str(e).splitlines()[0][:200] if str(e) else ""
+            import re as _re
+            msg = _re.sub(r"postgres(?:ql)?://\S+|host=\S+|[\w.-]+\.supabase\.com", "<접속 정보>", msg)
+            write_result({"ok": False, "error": type(e).__name__, "message": msg, "rolled_back": True})
+            log("올리기 실패. 전부 되돌렸어요:", type(e).__name__, msg)
+        sys.exit(2)

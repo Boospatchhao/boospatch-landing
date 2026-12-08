@@ -11,7 +11,6 @@ import { backend, getPgDb, wrapSqlite, type Db } from './dbx';
 import { PHOTO_DDL } from './photos';
 import { RENT_SURVEY_DDL } from './rentAdmin';
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
 const require = createRequire(import.meta.url);
 const DIR = join(process.cwd(), 'data', 'office');
 
