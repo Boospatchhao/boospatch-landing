@@ -1732,3 +1732,65 @@ API 하나씩 (Supabase): 핀 0.03초, 목록 0.03초, 요약 0.02초, 건물 �
 
 위 "출시 후" 목록에 3개를 넣었어요: 매일 수집을 이 PC 밖으로 옮기기, 사진 Storage 전환, 켠 직후 동시 20개 원인 추가 확인.
 
+
+---
+
+## Vercel 미리보기 — 2026-12-08 (측정은 로그인 보호에 막혀 멈춤)
+
+### 저장소
+
+- GitHub 저장소: `Boospatchhao/boospatch-landing`, 기본 브랜치 `main`
+- 작업 브랜치: `feat/office-building` (미리보기는 이 브랜치의 푸시된 상태 `a9b1e9d` 그대로 올렸어요)
+
+### Vercel 프로젝트
+
+- 계정 `boospatchhao`, 팀 "boospatchhao's projects"(Hobby). Vercel CLI 68.7.0 으로 로그인(브라우저 승인은 대표)
+- 새 프로젝트 **`boospatch-office`** 를 만들고 저장소 폴더와 연결했어요. 기존 프로젝트 10개는 건드리지 않았어요
+- 도메인은 연결하지 않았어요(팀에 등록된 도메인 0개). GitHub 저장소 연결(푸시 때 자동 배포)도 하지 않았어요. 배포는 CLI 로 올린 것뿐이에요
+- 프로젝트 설정에서 바꾼 것 하나: Node 버전 24.x (새 프로젝트 기본값이 26 이라 `better-sqlite3` 설치가 실패했어요. 이 PC 와 다른 프로젝트는 24)
+- CLI 가 연결하면서 이 PC 의 `.env.local` 끝에 `VERCEL_OIDC_TOKEN` 한 줄을 넣었어요(CLI 가 자동으로 하는 일. 기존 값은 그대로이고 커밋되지 않는 파일이에요)
+
+### 환경변수 (Preview 범위만, 값은 `.env.local` 에서 읽어 표준 입력으로 넣음)
+
+| 이름 | 종류 |
+|---|---|
+| `NEXT_PUBLIC_FF_OFFICE_MAP` | 일반 (브라우저로 나감) |
+| `NEXT_PUBLIC_NAVER_MAP_CLIENT_ID` | 일반 (브라우저로 나감) |
+| `OFFICE_DB_BACKEND` | 일반 |
+| `SUPABASE_DB_URL` (6543 주소로 바꿔 넣음) | 비밀 |
+| `NAVER_MAP_STATIC_KEY_ID`, `NAVER_MAP_STATIC_KEY` | 비밀 |
+| `KAKAO_REST_API_KEY`, `VWORLD_API_KEY`, `SEOUL_OPENAPI_KEY` | 비밀 |
+
+- 넣지 않은 것: `ADMIN_ALLOWED_IPS`, `INTERNAL_ADMIN_TOKEN`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_URL`, 수집 전용 키
+- Production, Development 범위에는 아무것도 넣지 않았어요 (`vercel env ls` 로 확인: 9개 모두 Preview)
+
+### 배포 기록
+
+| 순서 | 대상 | 결과 | 원인 |
+|---|---|---|---|
+| 1 | **Production 으로 잡힘** | 실패 (npm install) | 새 프로젝트의 첫 배포라 대상을 적지 않은 명령이 Production 으로 잡혔어요. Node 26 에서 `better-sqlite3` 설치가 안 돼 빌드 전에 멈췄고, 떠 있는 공개 배포는 없어요. 이후로는 `--target preview` 를 명시해요 |
+| 2 | Preview | 실패 (빌드) | 올릴 때 `scripts` 폴더를 빼도록 제가 둔 로컬 제외 목록 때문. 다른 화면(재개발) 코드가 그 폴더의 JSON 을 불러와요. 제외 목록에서 뺐어요 |
+| 3 | Preview | **성공** | |
+
+- **미리보기 주소: https://boospatch-office-94pw9ztf2-boospatchhaos-projects.vercel.app** (오피스/건물 화면은 `/office`)
+- 올릴 때 뺀 것(로컬 제외 목록, 저장소에는 없음): `docs` 폴더, 디자인 시안 `*.dc.html`, `.env*`
+- 실패한 배포 두 개(1, 2번)는 지우지 않고 남겨 두었어요
+
+### 측정: 못 잼
+
+- **이유: 미리보기 주소에 Vercel 로그인 보호(Vercel Authentication)가 걸려 있어요.** 새 프로젝트의 기본값이에요. 로그인하지 않은 요청은 화면이든 API 든 모두 Vercel 로그인 화면으로 넘어가요(응답 302). 그래서 켠 직후 첫 요청, 핀 표시, 건물 상세, 주변 상권, 동시 20개를 모두 못 쟀어요
+- 자동화용 우회 값을 제가 만들어 쓰는 방법은 이 작업 환경의 안전 검사에서 막혔어요(접근 보호를 낮추는 일이라 대표 결정이 필요하다는 판단). 보호를 끄는 것도 같은 성격이라 하지 않았어요
+- 대표가 정해 주실 것 (하나만):
+  1. Vercel 프로젝트 Settings > Deployment Protection > "Protection Bypass for Automation" 에서 값을 만들어 이 PC `.env.local` 에 `VERCEL_AUTOMATION_BYPASS_SECRET` 로 넣어 주기. 보호는 그대로 두고 측정 요청만 통과해요. 측정 도구 두 개가 이 값을 읽게 해 뒀어요(미리보기 주소에만 보내요)
+  2. 같은 화면에서 Vercel Authentication 을 끄기. 주소를 아는 사람은 누구나 미리보기를 볼 수 있게 돼요
+  3. 제가 우회 값을 만들도록 허용하기
+- 켠 직후 값은 배포 직후에만 잴 수 있어서, 통과 방법이 정해지면 다시 배포한 뒤 바로 잴게요
+
+### 확인 항목
+
+| 항목 | 결과 |
+|---|---|
+| 관리자 화면 404 | **미리보기에서는 못 봄** (로그인 보호에 막혀 302). 같은 조건(토큰·허용 주소 없음)을 이 PC 에서 띄운 값은 404 (5차 2번) |
+| 사진 올리기 숨김 | **미리보기에서는 못 봄** (같은 이유). 이 PC 에서 `VERCEL=1` 로 띄운 값은 404 (5차 4번) |
+| 빌드 결과물에 `SUPABASE_SERVICE_ROLE_KEY` 없음 | Vercel 프로젝트에 이 변수를 넣지 않았어요(`vercel env ls` 에 없음). 없는 값은 빌드에 들어갈 수 없어요. 미리보기의 브라우저 파일을 직접 내려받아 찾는 것은 못 함(로그인 보호). 같은 코드의 이 PC 빌드에서는 값도 이름도 없었어요 (5차 3번) |
+| 대표가 직접 볼 때 | Vercel 에 로그인한 브라우저로 미리보기 주소를 열면 보여요. 지도와 거리뷰는 네이버 클라우드 콘솔의 서비스 URL 에 미리보기 주소를 넣어야 떠요(아직 안 넣었으면 인증 실패로 지도가 비어요) |
