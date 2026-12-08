@@ -919,3 +919,91 @@ npm run test:office && npm run check:office && npm run typecheck && npm run buil
 - 2번 큰 글씨 "자료 없음"(서울 전체 요약의 1층 임대료, 공공 통계 상권에서 1km 넘는 건물의 임대 시세): 값을 어디서 채울지 정해야 해서 남겼어요. 숫자를 지어내지 않는 선에서 동 공공 통계로 채우는 안을 권해요
 - 7번 캔버스 사본 갱신(C-20, C-21, canvas.json)
 - 8번 작은 것 4개와 유동인구 왼쪽 위 라벨이 총액/단가 버튼과 겹치는 것
+
+## Supabase 이관 준비 (지시 변경 1번) — 이관 전 확인, 2026-12-08
+
+대표 개인 Supabase 프로젝트에 `office` 스키마를 새로 만들어 쓴다. `public` 등 기존 스키마는 건드리지 않는다. 키 3개는 대표가 서버 `.env` 에 직접 넣는다. 아직 옮기지 않았어요.
+
+### a) office 스키마 예상 용량 (`python -m scripts.office.deploy.migrate_to_supabase --plan`)
+
+| 표 | SQLite 행 | Postgres 행 | 예상 용량 (인덱스 포함) |
+|---|---:|---:|---:|
+| trade_area_sales | 106,626 | 106,626 | 26.2MB |
+| trade_area_store | 304,038 | 304,038 | 23.6MB |
+| living_grid_w | 2,255,431 | 51,513 | 21.1MB |
+| deal | 65,866 | 65,866 | 12.7MB |
+| subway_hourly | 177,624 | 177,624 | 11.5MB |
+| subway_daily | 147,295 | 147,295 | 9.8MB |
+| living_cell | 410,827 | 8,593 | 6.3MB |
+| trade_area_pop | 6,600 | 6,600 | 4.4MB |
+| building | 6,302 | 6,302 | 3.9MB |
+| area_stat | 493 | 493 | 3.2MB |
+| building_area_link | 6,302 | 6,302 | 2.8MB |
+| grid_geo | 8,597 | 8,597 | 2.4MB |
+| trade_living | 79,200 | 3,300 | 1.8MB |
+| building_floor | 27,849 | 27,849 | 1.8MB |
+| living_dong_w | 112,728 | 2,562 | 1.5MB |
+| trade_area_geom | 1,650 | 1,650 | 1.5MB |
+| living_ref | 21,744 | 906 | 0.9MB |
+| building_estimate | 6,301 | 6,301 | 0.8MB |
+| trade_cell_w | 10,366 | 10,366 | 0.7MB |
+| grid_cell | 8,597 | 8,597 | 0.7MB |
+| area_percentile | 3,738 | 3,738 | 0.3MB |
+| commercial_cell | 5,253 | 5,253 | 0.3MB |
+| subway_stat | 529 | 529 | 0.3MB |
+| trade_area | 1,650 | 1,650 | 0.2MB |
+| building_trade | 3,190 | 3,190 | 0.2MB |
+| trade_area_cell | 1,650 | 1,650 | 0.1MB |
+| subway_station | 653 | 653 | 0.1MB |
+| area_ingest_log | 478 | 478 | 0.0MB |
+| public_rent | 272 | 272 | 0.0MB |
+| public_rent_region | 68 | 68 | 0.0MB |
+| meta | 12 | 12 | 0.0MB |
+| building_tenant | 0 | 0 | 0.0MB |
+| rent_survey | 0 | 0 | 0.0MB |
+| **합계** | | | **139MB** |
+
+- 계산: 행마다 열 데이터 + 행 머리 28바이트, 인덱스(기본키·공간 인덱스)를 더해 1.4배. 생활인구는 시각 24개를 배열 한 행으로 묶어 옮긴다(226만 행 → 5만 행). 실제 값은 옮긴 뒤 `pg_total_relation_size` 로 다시 재서 적는다
+- 스키마에 넣지 않는 것: 수집기 작업 파일인 원본 응답 캐시(`raw.db` 1.1GB)와 서울 건축물대장 전체 표(`bldrgst.db` 420MB). 이 둘을 넣으면 무료 한도를 넘는다. 수집은 이 파일들을 로컬(또는 Actions 캐시)에 두고, 결과만 Supabase 로 보낸다
+- 사진: 지금 0장. Storage 버킷 `office-photos` (무료 1GB)
+
+### b) 하루 수집으로 늘어나는 양
+
+| 늘어나는 표 | 언제 | 1년에 |
+|---|---|---:|
+| subway_daily | 매일 532행 (역마다 하루 한 행) | 14.1MB |
+| subway_hourly | 매달 (역 × 24시) | 12.0MB |
+| trade_area_store | 분기마다 75,912행 | 28.9MB |
+| trade_area_sales | 분기마다 21,133행 | 24.6MB |
+| deal | 매일 약 65행 (최근 1년 23,581건) | 4.6MB |
+| building 등 | 새 거래의 건물이 처음 나올 때 | 2.4MB |
+| **합계** | 하루 평균 약 237KB | **87MB** |
+
+- 매일 늘어나는 것은 거래 약 65행과 지하철 532행으로 하루 60KB 안팎이고, 분기마다 상권 점포·매출이 약 13MB 씩 한 번에 늘어난다. 평균하면 하루 약 237KB
+- 생활인구 격자·행정동 표는 최근 주만 두고 갈아 끼워 늘지 않는다
+- 상권 점포·매출을 최근 8분기만 남기면 연 증가가 87MB → 약 33MB 로 준다 (적용은 하지 않음, 필요해지면)
+
+### c) 무료 요금제 한도 (2026-12-08 Supabase 요금 안내 기준)
+
+| 항목 | 무료 한도 | 예상 | 판정 |
+|---|---:|---:|---|
+| DB 크기 (프로젝트당) | 500MB | 139MB (28%), 1년 뒤 약 226MB | 들어가요. 지금 속도로 약 3년 뒤 400MB(80%) |
+| 파일 저장소 | 1GB | 0 (사진을 올리면 건물당 3장, 약 1MB) | 들어가요 |
+| 전송량(egress) | 월 5GB | 재지 못함. 조회 응답은 필지 단계 최대 239KB, 보통 7~27KB | 이관 뒤 일주일 재서 적어요 |
+| 쉬는 프로젝트 | 1주일 동안 요청이 없으면 멈춤 | 매일 수집이 접속해요 | 해당 없음 |
+
+- 한 프로젝트에 다른 스키마 데이터가 이미 있으면 500MB 를 같이 써요. 대표 개인 프로젝트의 지금 사용량은 키가 들어온 뒤 `pg_database_size` 로 먼저 확인하고, 합쳐서 400MB 를 넘으면 옮기지 않고 알려요 (`--apply` 가 80% 를 넘으면 멈추게 해 둠)
+- `SUPABASE_DB_URL` 은 풀러(pooler) 주소를 넣어 주세요. 직접 연결 주소는 IPv6 전용이라 Vercel 과 GitHub Actions 에서 안 붙는 경우가 있어요
+
+### 설정은 한 곳에서
+
+- 수집: `scripts/office/deploy/_config.py`, 화면: `app/office/_data/remoteConfig.ts`. 둘 다 같은 환경변수만 읽는다
+- `OFFICE_DB_SCHEMA`(기본 `office`), `SUPABASE_DB_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `OFFICE_PHOTO_BUCKET`(기본 `office-photos`)
+- `deploy/schema.sql` 의 스키마 이름은 `{{schema}}` 자리로 바꿨다. PostGIS 는 Supabase 의 `extensions` 스키마에 두어 `public` 에 아무것도 만들지 않는다
+- 회사 프로젝트로 옮길 때: 새 프로젝트의 키 3개로 환경변수만 바꾸고 이관 스크립트를 다시 돌리면 된다
+
+### 키가 들어오면
+
+1. 프로젝트의 지금 DB 사용량 확인 → 스키마 적용 → 옮기기 → 표별 건수·용량 대조
+2. 조회 API 를 Postgres 로 전환, 사진은 Storage
+3. 성능 다시 재기: [C] 4번 표와 같은 형식(필지 단계 핀 표시 1초, 건물 상세 첫 화면 2초, 중앙값/최대)으로 이 문서에 적기

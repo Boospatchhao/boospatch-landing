@@ -18,7 +18,7 @@ import sqlite3
 import sys
 from collections import defaultdict
 
-from .._common import DATA, env_key, log
+from .._common import DATA, log
 
 sys.stdout.reconfigure(encoding="utf-8")
 
@@ -35,8 +35,11 @@ PIVOT = {
     "living_ref": (("scope", "daytype"), 20 + ARRAY24 * 2 + 400),
     "trade_living": (("code", "daytype"), 10 + 3 * ARRAY24),
 }
-SKIP = {"building_rtree", "building_rtree_rowid", "building_rtree_node", "building_rtree_parent", "grid_geo", "trade_area_geom",
-        "trade_area_cell", "area_ingest_log"}   # 다른 표로 합치거나(도형) 이름만 바뀐다
+SKIP = {"building_rtree", "building_rtree_rowid", "building_rtree_node", "building_rtree_parent"}   # PostGIS GIST 인덱스가 대신한다
+# 도형 표는 다른 표의 geometry 열로 합쳐진다 (grid_geo → grid_cell.sq, trade_area_geom → trade_area.boundary). 용량은 그대로 센다
+FREE_DB_MB = 500        # Supabase 무료 요금제 DB 한도 (프로젝트당, 2026-12-08 공식 요금 안내 기준)
+FREE_STORAGE_MB = 1000  # 파일 저장소 한도
+SAFE_SHARE = 0.8        # 한도의 80% 를 넘으면 옮기지 않고 먼저 알린다
 
 
 def plan(con: sqlite3.Connection) -> list[tuple[str, int, int, float]]:
@@ -59,17 +62,19 @@ def plan(con: sqlite3.Connection) -> list[tuple[str, int, int, float]]:
     return out
 
 
-def growth(con: sqlite3.Connection) -> dict[str, float]:
-    """1년에 늘어나는 양 (MB). 생활인구는 최근 9주만 두므로 늘지 않는다"""
-    est = {}
+def growth(con: sqlite3.Connection) -> list[tuple[str, str, float]]:
+    """(표, 언제 늘어나는지, 1년에 늘어나는 MB). 생활인구는 최근 주만 두고 갈아 끼워서 늘지 않는다"""
+    est = []
     st = con.execute("SELECT COUNT(DISTINCT name) FROM subway_daily").fetchone()[0]
-    est["subway_daily (역 × 365일)"] = st * 365 * (12 + 4 + 8 + ROW_OVERHEAD) * INDEX_FACTOR / 1e6
-    est["subway_hourly (역 × 12달 × 24시)"] = st * 12 * 24 * (12 + 6 + 2 + 8 + ROW_OVERHEAD) * INDEX_FACTOR / 1e6
+    est.append(("subway_daily", f"매일 {st}행 (역마다 하루 한 행)", st * 365 * (12 + 4 + 8 + ROW_OVERHEAD) * INDEX_FACTOR / 1e6))
+    est.append(("subway_hourly", "매달 (역 × 24시)", st * 12 * 24 * (12 + 6 + 2 + 8 + ROW_OVERHEAD) * INDEX_FACTOR / 1e6))
     per_q = con.execute("SELECT COUNT(*) FROM trade_area_store WHERE quarter=(SELECT MAX(quarter) FROM trade_area_store)").fetchone()[0]
     per_q_s = con.execute("SELECT COUNT(*) FROM trade_area_sales WHERE quarter=(SELECT MAX(quarter) FROM trade_area_sales)").fetchone()[0]
-    est["trade_area_store·sales (4분기)"] = 4 * (per_q * (40 + ROW_OVERHEAD) + per_q_s * (180 + ROW_OVERHEAD)) * INDEX_FACTOR / 1e6
+    est.append(("trade_area_store", f"분기마다 {per_q:,}행", 4 * per_q * (40 + ROW_OVERHEAD) * INDEX_FACTOR / 1e6))
+    est.append(("trade_area_sales", f"분기마다 {per_q_s:,}행", 4 * per_q_s * (180 + ROW_OVERHEAD) * INDEX_FACTOR / 1e6))
     deals = con.execute("SELECT COUNT(*) FROM deal WHERE deal_ym >= (SELECT MAX(deal_ym) - 100 FROM deal)").fetchone()[0]
-    est["deal (최근 1년 신고 수)"] = deals * (110 + ROW_OVERHEAD) * INDEX_FACTOR / 1e6
+    est.append(("deal", f"매일 약 {deals / 365:.0f}행 (최근 1년 {deals:,}건)", deals * (110 + ROW_OVERHEAD) * INDEX_FACTOR / 1e6))
+    est.append(("building 등", "새 거래의 건물이 처음 나올 때", deals * 0.1 * (700 + ROW_OVERHEAD) * INDEX_FACTOR / 1e6))
     return est
 
 
@@ -77,21 +82,34 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--plan", action="store_true")
     ap.add_argument("--apply", action="store_true")
+    ap.add_argument("--md", help="표를 마크다운 파일로 저장")
     a = ap.parse_args()
     con = sqlite3.connect(f"file:{(DATA / 'office.db').as_posix()}?mode=ro", uri=True)
     rows = plan(con)
     total = sum(r[3] for r in rows)
-    log("표별 (SQLite 행 → Postgres 행, 예상 MB, 인덱스 포함)")
+    out = ["| 표 | SQLite 행 | Postgres 행 | 예상 용량 (인덱스 포함) |", "|---|---:|---:|---:|"]
     for t, n, pg_n, mb in sorted(rows, key=lambda r: -r[3]):
-        if mb >= 0.05:
-            log(f"  {t:22s} {n:>10,} → {pg_n:>9,}  {mb:7.1f}MB")
-    log(f"합계 약 {total:.0f}MB (생활인구를 시각마다 한 행으로 옮기면 living_grid_w 만 약 "
-        f"{con.execute('SELECT COUNT(*) FROM living_grid_w').fetchone()[0] * (60 + ROW_OVERHEAD) * INDEX_FACTOR / 1e6:.0f}MB)")
+        out.append(f"| {t} | {n:,} | {pg_n:,} | {mb:.1f}MB |")
+    out.append(f"| **합계** | | | **{total:.0f}MB** |")
     g = growth(con)
-    log("1년에 늘어나는 양: " + ", ".join(f"{k} {v:.1f}MB" for k, v in g.items()) + f" · 합계 약 {sum(g.values()):.0f}MB/년")
+    year = sum(v for _, _, v in g)
+    out += ["", "| 늘어나는 표 | 언제 | 1년에 |", "|---|---|---:|"]
+    out += [f"| {t} | {when} | {mb:.1f}MB |" for t, when, mb in g]
+    out.append(f"| **합계** | 하루 평균 약 {year / 365 * 1000:.0f}KB | **{year:.0f}MB** |")
+    limit = FREE_DB_MB * SAFE_SHARE
+    years = (limit - total) / year if year else 99
+    ok = total <= limit
+    out += ["", f"무료 한도 {FREE_DB_MB}MB 의 {SAFE_SHARE:.0%}({limit:.0f}MB) 기준: 지금 {total:.0f}MB({total / FREE_DB_MB:.0%}) → "
+            + (f"들어가요. 지금 속도로 약 {years:.1f}년 뒤 {limit:.0f}MB 에 닿아요" if ok else "넘어요. 옮기지 않아요")]
+    log("\n".join(out))
+    if a.md:
+        open(a.md, "w", encoding="utf-8").write("\n".join(out) + "\n")
+    if a.apply and not ok:
+        raise SystemExit("예상 용량이 무료 한도의 80% 를 넘어 옮기지 않아요. 먼저 대표에게 알려요")
     if not a.apply:
         return
-    url = env_key("SUPABASE_DB_URL")   # 없으면 여기서 멈춘다 (대표에게 요청)
+    from . import _config
+    url = _config.db_url()   # 없으면 여기서 멈춘다 (대표가 서버 .env 에 직접 넣는다). 스키마 이름도 _config 에서만 읽는다
     try:
         import psycopg  # noqa: F401
     except ImportError:

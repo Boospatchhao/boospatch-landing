@@ -2,15 +2,17 @@
 -- 오피스/건물 지도 — Supabase Postgres + PostGIS 스키마 (다음 작업 [4], 계획 단계. 아직 적용하지 않음)
 --
 -- 원칙
---   · 스키마 office 하나에 모은다. 화면은 Next 서버(route handler)에서 service role 로만 읽는다.
+--   · 스키마 하나(기본 office)에 모은다. 화면은 Next 서버(route handler)에서 service role 로만 읽는다.
 --     모든 표에 RLS 를 켜고 anon/authenticated 정책은 만들지 않는다 (브라우저에서 직접 읽지 않음)
 --   · 지도 범위 조회는 PostGIS GIST 인덱스로 (SQLite 의 rtree, s/w/n/e 열을 대신한다)
 --   · 계속 쌓이는 생활인구는 시각 24개를 배열 한 행으로 (SQLite 는 시각마다 한 행). 행 수가 1/24 로 준다
 --   · 좌표계는 모두 EPSG:4326 (경도, 위도)
 -- ============================================================================
-create extension if not exists postgis;
-create schema if not exists office;
-set search_path = office, public;
+-- 스키마 이름은 {{schema}} 자리에 들어간다 (환경변수 OFFICE_DB_SCHEMA, 기본 office. scripts/office/deploy/_config.py)
+-- public 등 기존 스키마는 건드리지 않는다: PostGIS 는 Supabase 의 extensions 스키마에 두고, 표는 모두 {{schema}} 안에 만든다
+create extension if not exists postgis with schema extensions;
+create schema if not exists {{schema}};
+set search_path = {{schema}}, extensions;
 
 -- ── 메타·수집 기록 ──────────────────────────────────────────────────────
 create table meta (key text primary key, value jsonb);
@@ -121,7 +123,7 @@ create unique index building_photo_primary_uq on building_photo (building_id) wh
 
 -- ── RLS: 켜고 정책은 만들지 않는다 (service role 만 접근) ────────────────
 do $$ declare t text; begin
-  for t in select tablename from pg_tables where schemaname = 'office' loop
-    execute format('alter table office.%I enable row level security', t);
+  for t in select tablename from pg_tables where schemaname = '{{schema}}' loop
+    execute format('alter table {{schema}}.%I enable row level security', t);
   end loop;
 end $$;
