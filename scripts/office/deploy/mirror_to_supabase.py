@@ -50,6 +50,9 @@ arr_type = lambda t, v: ARR.get((t, v)) or ARR.get(v) or ARR_DEFAULT
 # 분기 자료는 최근 8분기만 올린다 (화면은 최근 분기와 1년 전 분기만 읽는다). 로컬 office.db 는 그대로 두고,
 # 올리지 않은 분기는 data/office/archive/ 에 파일로도 남긴다
 QUARTER_KEEP = {"trade_area_store": 8, "trade_area_sales": 8}
+# Supabase 에는 만들지 않는 유일 인덱스. 건물 표는 수집이 통째로 다시 넣기만 하고 화면은 필지번호로 찾지 않는다.
+# 유일성은 로컬 SQLite 가 지킨다. 건물 15만 곳에서 약 10MB 라 뺀다 (2026-12-09, office 300MB 기준)
+SKIP_UNIQUE = {("building", ("pnu",))}
 EXTRA_INDEX = {   # SQLite 의 rtree·자동 인덱스를 대신하는 것
     # 지도 범위 조회는 상자 겹침(&&)으로 한다 (app/office/_data/dbx.ts translate). 건물 15만 곳에서 btree 두 개보다 빠르고 작다
     "building_rtree": ["USING gist (box(point(min_lng,min_lat),point(max_lng,max_lat)))", "(id)"],
@@ -137,6 +140,8 @@ def ddl(con: sqlite3.Connection, t: str, schema: str) -> list[S.Composed]:
     for iname, origin in con.execute("SELECT name, origin FROM pragma_index_list(?)", (t,)).fetchall():
         if origin == "u":
             icols = [r[2] for r in con.execute(f'PRAGMA index_info("{iname}")')]
+            if (t, tuple(icols)) in SKIP_UNIQUE:
+                continue
             out.append(S.SQL("CREATE UNIQUE INDEX IF NOT EXISTS {} ON {}.{} ({})").format(
                 S.Identifier(f"{t}_uq_{'_'.join(icols)}"[:60]), S.Identifier(schema), S.Identifier(t), S.SQL(", ").join(map(S.Identifier, icols))))
     # 이미 만들어 둔 표에도 기본값과 NOT NULL 을 맞춘다 (CREATE TABLE IF NOT EXISTS 는 있는 표를 바꾸지 않는다)
@@ -221,6 +226,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--apply", action="store_true")
+    ap.add_argument("--office-limit-mb", type=float, default=300, help="office 스키마가 이 값을 넘으면 올리지 않고 전부 되돌린다")
     ap.add_argument("--measure", action="store_true", help="올린 것처럼 전부 넣어 용량만 재고 되돌린다 (Supabase 는 그대로)")
     ap.add_argument("--only", default="")
     ap.add_argument("--recreate", action="store_true", help="수집 결과 표를 지우고 다시 만든다 (자료형을 바꿨을 때). 사용자 표는 그대로 둔다")
@@ -279,7 +285,8 @@ def main() -> None:
                     if t in EXTRA_INDEX:   # 정의가 바뀌어 안 쓰게 된 보조 인덱스를 지운다 (이 표의 {표}_x…, {표}_g 이름만)
                         want = {extra_index_name(t, e) for e in EXTRA_INDEX[t]}
                         for (iname,) in pg.execute("SELECT indexname FROM pg_indexes WHERE schemaname=%s AND tablename=%s", (schema, t)).fetchall():
-                            if (iname.startswith(f"{t}_x") or iname == f"{t}_g") and iname not in want:
+                            skipped = {f"{t}_uq_{'_'.join(c)}"[:60] for (tt, c) in SKIP_UNIQUE if tt == t}
+                            if ((iname.startswith(f"{t}_x") or iname == f"{t}_g") and iname not in want) or iname in skipped:
                                 pg.execute(S.SQL("DROP INDEX {}.{}").format(S.Identifier(schema), S.Identifier(iname)))
                     if user:
                         n_have = pg.execute(S.SQL("SELECT COUNT(*) FROM {}.{}").format(S.Identifier(schema), S.Identifier(t))).fetchone()[0]
@@ -306,6 +313,9 @@ def main() -> None:
             measured.update(office_mb=round(new_total, 1), org_mb=round(real_after, 1), tables=[(n, round(s / 1e6, 2), r) for n, s, r in new_sizes if s >= 500_000])
             if real_after > limit and not a.measure:
                 raise RuntimeError(f"넣어 보니 조직 전체 {real_after:.0f}MB 로 기준 {limit:.0f}MB 를 넘어요")
+            # office 스키마 기준 (2026-12-09 대표 지시: 300MB 를 넘기 전에 멈추고 먼저 알린다. Supabase Pro 전환 전까지)
+            if new_total > a.office_limit_mb and not a.measure:
+                raise RuntimeError(f"넣어 보니 office 스키마가 {new_total:.1f}MB 로 기준 {a.office_limit_mb:.0f}MB 를 넘어요")
             if a.measure:
                 raise psycopg.Rollback()
         if a.measure:

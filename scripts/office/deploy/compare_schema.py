@@ -18,7 +18,7 @@ import psycopg
 
 from .._common import DATA
 from . import _config
-from .mirror_to_supabase import EXTRA_INDEX, LOCAL_ONLY, PIVOT, SKIP, USER_TABLES, default_sql, tables_of
+from .mirror_to_supabase import EXTRA_INDEX, LOCAL_ONLY, PIVOT, SKIP, SKIP_UNIQUE, USER_TABLES, default_sql, tables_of
 
 sys.stdout.reconfigure(encoding="utf-8")
 
@@ -87,6 +87,7 @@ def compare(t: str, a: dict, b: dict | None, user: bool) -> tuple[list[str], lis
         diff.append(f"Supabase 에만 기본값: {sorted(set(b['default']) - set(a['default']))}")
     if a["pk"] != b["pk"]:
         diff.append(f"기본키 다름: SQLite {a['pk']}, Supabase {b['pk']}")
+    a["unique"] -= {c for (tt, c) in SKIP_UNIQUE if tt == t}   # 일부러 Supabase 에 만들지 않는 것 (mirror_to_supabase.SKIP_UNIQUE)
     if a["unique"] - b["unique"]:
         diff.append(f"유일 제약 빠짐: {sorted(a['unique'] - b['unique'])}")
     if b["unique"] - a["unique"]:
