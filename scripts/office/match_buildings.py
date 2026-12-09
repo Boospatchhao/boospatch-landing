@@ -409,7 +409,7 @@ def upsert_building(con, raw, p: dict, dong: dict, gu: str, stats: Counter) -> i
         bid = row["id"]
         con.execute(
             """UPDATE building SET kind=?, land_area=?, zoning=?, bcr=?, far=?, far_limit=?, road_side=?, road_class=?,
-                 land_price=COALESCE(?, land_price), light=0 WHERE id=?""",
+                 land_price=COALESCE(?, land_price), light=0, fa_b=NULL, fa_1=NULL, fa_2=NULL, fa_3=NULL WHERE id=?""",
             (kind, land_area, zoning, bcr, far, far_limit(zoning), side, road_class(side),
              int(num(lc.get("pblntfPclnd")) or 0) or None if lc else None, bid))
         con.execute("DELETE FROM building_floor WHERE building_id=?", (bid,))

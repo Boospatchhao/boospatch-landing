@@ -35,10 +35,10 @@ export const api = {
     get<{ outOfService: boolean; areas: AreaItem[] }>(`/api/office/areas?level=${level}${b ? `&bbox=${bboxParam(b)}` : ''}`, s),
   summary: (lat: number, lng: number, level: string, s?: AbortSignal) =>
     get<AreaSummary>(`/api/office/areas/summary?lat=${lat.toFixed(4)}&lng=${lng.toFixed(4)}&level=${level}`, s),
-  pins: (b: Bbox, f: OfficeFilter, s?: AbortSignal) => get<PinsResponse>(`/api/office/buildings/pins?${withFilter(f, { bbox: bboxParam(b) })}`, s),
+  pins: (b: Bbox, f: OfficeFilter, zoom: number, s?: AbortSignal) => get<PinsResponse>(`/api/office/buildings/pins?${withFilter(f, { bbox: bboxParam(b), z: String(Math.round(zoom)) })}`, s),
   list: (b: Bbox, f: OfficeFilter, cursor: string | null, s?: AbortSignal) =>
     get<ListResponse>(`/api/office/buildings?${withFilter(f, { bbox: bboxParam(b), ...(cursor ? { cursor } : {}) })}`, s),
-  count: (f: OfficeFilter, s?: AbortSignal) => get<{ count: number }>(`/api/office/buildings/count?${withFilter(f, {})}`, s),
+  count: (f: OfficeFilter, s?: AbortSignal) => get<{ count: number; unknown?: { zoning: number | null; road: number | null } }>(`/api/office/buildings/count?${withFilter(f, {})}`, s),
   detail: (id: number, s?: AbortSignal) => get<BuildingDetail>(`/api/office/buildings/${id}`, s),
   area: (id: number, s?: AbortSignal) => get<AreaBlock>(`/api/office/buildings/${id}/area`, s),
   finance: (id: number, s?: AbortSignal) => get<FinanceResponse>(`/api/office/buildings/${id}/finance-branches`, s),

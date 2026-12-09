@@ -10,5 +10,6 @@ export async function GET(req: Request) {
   if (fail) return fail;
   const bounds = parseBounds(paramsOf(req).get('bbox'));
   if (!bounds) return bad('bbox');
-  return ok((await queryPins(db, bounds, filterOf(req), paramsOf(req).get('shape') !== '0')));
+  const z = Number(paramsOf(req).get('z'));
+  return ok((await queryPins(db, bounds, filterOf(req), paramsOf(req).get('shape') !== '0', Number.isFinite(z) && z > 0 ? z : null)));
 }

@@ -40,6 +40,11 @@ def ensure_columns(con) -> None:
         con.execute("ALTER TABLE building ADD COLUMN reg INTEGER NOT NULL DEFAULT 0")
     if "light" not in cols:
         con.execute("ALTER TABLE building ADD COLUMN light INTEGER NOT NULL DEFAULT 0")
+    # 가벼운 행의 층 구간 면적 합계(㎡): 지하 / 1층 / 2층 / 3층 이상. 층 표 전체 대신 이 4개만 둔다 (2026-12-09 대표 결정).
+    # 화면은 이 값으로 임대 시세 합계를 낸다. 옥탑은 넣지 않는다
+    for c in ("fa_b", "fa_1", "fa_2", "fa_3"):
+        if c not in cols:
+            con.execute(f"ALTER TABLE building ADD COLUMN {c} REAL")
     con.commit()
 
 
@@ -95,11 +100,17 @@ def main() -> None:
         main = max(titles, key=lambda r: r["gfa"] or 0)
         main_use = main["main_use"] or ""
         floor_uses: list[str] = []
+        bands = [0.0, 0.0, 0.0, 0.0]   # 지하, 1층, 2층, 3층 이상
         # 층 용도는 근린생활·주택이 섞였는지만 본다. 아파트 단지(집합·공동주택)는 층 표가 없어 보지 않는다
         if not (main["ldgr_se"] == "집합" and "공동주택" in main_use):
             # 매칭(upsert_building)과 같은 값: 대표 대장 층들의 주용도
-            floor_uses = [r[0] or "" for r in br2.execute(
-                "SELECT main_use FROM br_floor WHERE bdrg_sn=?", (main["bdrg_sn"],))]
+            frows = br2.execute("SELECT main_use, flr_se, flr_no, area FROM br_floor WHERE bdrg_sn=?", (main["bdrg_sn"],)).fetchall()
+            floor_uses = [r[0] or "" for r in frows]
+            for _u, se, no, ar in frows:
+                if not ar or "옥탑" in (se or ""):
+                    continue
+                k = 0 if se == "지하" else 1 if (no or 0) <= 1 else 2 if no == 2 else 3
+                bands[k] += ar
         kind = classify(main_use, floor_uses, True)
         if kind == "other" and (not main_use or any(h in main_use for h in HOUSING)):
             stats["뺌: 주택·용도 없음"] += 1
@@ -138,7 +149,8 @@ def main() -> None:
         vals = (jibun, f"서울특별시 {SEOUL_GU[gu]} {jibun}", (main["road_addr"] or "").strip() or None,
                 (nm[0].strip() or None) if nm and nm[0] else None, gu, dong10, dong_name[dong10], kind,
                 land_area, total_area, main_use or None, int(main["grnd"] or 0), int(main["udgd"] or 0),
-                ymd(main["use_aprv"]), bcr, far, parking, elev, lat, lng, ring_json, jiga)
+                ymd(main["use_aprv"]), bcr, far, parking, elev, lat, lng, ring_json, jiga,
+                *(round(x, 2) if x else None for x in bands))
         lngs, lats = [q[0] for q in ring], [q[1] for q in ring]
         box = (min(lngs), max(lngs), min(lats), max(lats))
         if pnu in existing:
@@ -160,13 +172,13 @@ def main() -> None:
     con.executemany(
         """UPDATE building SET jibun=?,jibun_addr=?,road_addr=?,name=?,gu_code=?,dong_code=?,dong_name=?,kind=?,
              land_area=?,total_area=?,main_use=?,floors_up=?,floors_down=?,approved_date=?,bcr=?,far=?,
-             parking=?,elevators=?,lat=?,lng=?,polygon=?,land_price=? WHERE id=? AND light=1""", upd)
+             parking=?,elevators=?,lat=?,lng=?,polygon=?,land_price=?,fa_b=?,fa_1=?,fa_2=?,fa_3=? WHERE id=? AND light=1""", upd)
     for row in ins:
         cur = con.execute(
             """INSERT INTO building(pnu,jibun,jibun_addr,road_addr,name,gu_code,dong_code,dong_name,kind,
                  land_area,total_area,main_use,floors_up,floors_down,approved_date,bcr,far,
-                 parking,elevators,lat,lng,polygon,land_price,reg,light)
-               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,1)""", row[:-1])
+                 parking,elevators,lat,lng,polygon,land_price,fa_b,fa_1,fa_2,fa_3,reg,light)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,1)""", row[:-1])
         con.execute("INSERT INTO building_rtree VALUES(?,?,?,?,?)", (cur.lastrowid, *row[-1]))
     for bid in gone:
         for t, col in (("building_area_link", "building_id"), ("building_trade", "building_id"),

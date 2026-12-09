@@ -2,7 +2,7 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { filterWhere, parseBounds, queryAreas, queryCount, queryDetail, queryList, queryPins, querySummary, searchBuildings } from './queries.ts';
+import { filterWhere, parseBounds, queryAreas, queryCount, queryUnknown, queryDetail, queryList, queryPins, querySummary, searchBuildings } from './queries.ts';
 import { DEFAULT_FILTER, cloneFilter } from '../_lib/filters.ts';
 import { cleanDeviceId, insertRentReport, rateLimited, requestSurvey, surveyRequestCount, validateRentReport, _resetRateLimit } from './submissions.ts';
 
@@ -24,7 +24,7 @@ before(async () => {
       kind TEXT, land_area REAL, total_area REAL, zoning TEXT, main_use TEXT, floors_up INTEGER, floors_down INTEGER, approved_date TEXT, bcr REAL, far REAL,
       far_limit REAL, parking INTEGER, elevators INTEGER, road_side TEXT, road_class TEXT, violation INTEGER, lat REAL, lng REAL, polygon TEXT, photo_url TEXT,
       photo_date TEXT, land_price INTEGER, last_deal_amount INTEGER, last_deal_ym INTEGER, last_deal_date TEXT, last_deal_ppy INTEGER, has_rent INTEGER DEFAULT 0,
-      reg INTEGER DEFAULT 0, light INTEGER DEFAULT 0);
+      reg INTEGER DEFAULT 0, light INTEGER DEFAULT 0, fa_b REAL, fa_1 REAL, fa_2 REAL, fa_3 REAL);
     CREATE VIRTUAL TABLE building_rtree USING rtree(id, min_lng, max_lng, min_lat, max_lat);
     CREATE TABLE building_floor(building_id INTEGER, floor_gb TEXT, floor_no INTEGER, floor_label TEXT, area REAL, use_name TEXT);
     CREATE TABLE rent_survey(id INTEGER PRIMARY KEY, building_id INTEGER, floor_band TEXT, area REAL, deposit INTEGER, rent INTEGER, fee INTEGER, rent_ppy INTEGER,
@@ -208,4 +208,30 @@ test('지도 범위 조건은 Postgres 에서 상자 겹침으로 바뀐다 (물
   const out = translate(`SELECT b.id FROM building b JOIN building_rtree r ON r.id=b.id WHERE ${BBOX_SQL} AND b.id<>?`);
   assert.ok(out.includes('box(point(r.min_lng,r.min_lat),point(r.max_lng,r.max_lat)) && box(point($1,$2),point($3,$4))'), out);
   assert.ok(out.endsWith('b.id<>$5'));
+});
+test('핀: 가까운 확대 단계 전에는 실거래 없는 건물을 묶음으로만 내려준다', async () => {
+  const far = (await queryPins(db, GANGNAM, DEFAULT_FILTER, true, 17));
+  assert.deepEqual(far.pins.map((p) => p.id).sort(), [1, 2, 3, 4, 5]);
+  assert.equal(far.groups.reduce((s, g) => s + g.n, 0), 2);
+  assert.equal(far.total, 7);   // 지금 지도에 N개 건물: 묶음에 든 건물까지 센다
+  const near = (await queryPins(db, GANGNAM, DEFAULT_FILTER, true, 19));
+  assert.equal(near.pins.length, 7); assert.equal(near.groups, undefined);
+});
+test('대장 기준 건물: 층 구간 면적 합계로 임대 시세 합계를 낸다', async () => {
+  db.exec("UPDATE building SET fa_b=100, fa_1=200, fa_2=200, fa_3=600 WHERE id=7");
+  db.exec("CREATE TABLE IF NOT EXISTS public_rent_region(full TEXT PRIMARY KEY, region TEXT, lat REAL, lng REAL)");
+  db.exec("CREATE TABLE IF NOT EXISTS public_rent(full TEXT, band TEXT, rent_ppy INTEGER, quarter TEXT)");
+  db.exec("INSERT INTO public_rent_region VALUES('강남/테헤란로', '테헤란로', 37.5007, 127.0357)");
+  for (const [band, v] of [['B', 30000], ['1', 100000], ['2', 60000], ['3+', 50000]]) db.prepare("INSERT INTO public_rent VALUES('강남/테헤란로', ?, ?, '2026Q2')").run(band, v);
+  const d = (await queryDetail(db, 7, { today }));
+  assert.equal(d.rent.state, 'public');
+  // (100×3만 + 200×10만 + 200×6만 + 600×5만) ÷ 3.3058, 공실률 없음
+  assert.equal(d.rent.monthlyIncome, Math.round((100 * 30000 + 200 * 100000 + 200 * 60000 + 600 * 50000) / 3.3058));
+  db.exec('DROP TABLE public_rent; DROP TABLE public_rent_region; UPDATE building SET fa_b=NULL, fa_1=NULL, fa_2=NULL, fa_3=NULL WHERE id=7');
+});
+test('용도지역·도로 필터: 값이 아직 없어 빠진 건물 수를 같이 준다', async () => {
+  const f = (patch) => Object.assign(cloneFilter(DEFAULT_FILTER), patch);
+  assert.deepEqual(await queryUnknown(db, DEFAULT_FILTER), { zoning: null, road: null });
+  assert.deepEqual(await queryUnknown(db, f({ zoning: ['r2'] })), { zoning: 2, road: null });   // 대장 기준 건물 7, 8
+  assert.deepEqual(await queryUnknown(db, f({ road: ['main'], kinds: ['other'] })), { zoning: null, road: 1 });
 });

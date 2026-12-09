@@ -182,7 +182,8 @@ const query = (page) => new URL(page.url()).searchParams;
   }).map((b) => `${b.className || b.getAttribute('aria-label')}:${Math.round(b.getBoundingClientRect().width)}x${Math.round(b.getBoundingClientRect().height)}`).slice(0, 5));
   check('모바일: 터치 영역 44 이상', small.length === 0, small.join(', '));
 
-  await page.locator('[data-pin]').first().click({ force: true });
+  // 묶음에 들어가 숨은 핀이 DOM 맨 앞에 올 수 있다. 보이는 핀을 누른다
+  await page.locator('[data-pin]').locator('visible=true').first().click({ force: true });
   await page.waitForTimeout(2500);
   check('모바일: 핀을 누르면 건물 시트가 반 높이로', /^\/office\/b\/\d+$/.test(path(page)) && Math.abs((await sheetH()) - 344) < 6);
   await page.locator('.o-m-grab').click();

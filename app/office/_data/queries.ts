@@ -3,11 +3,11 @@
    화면은 외부 공공 API 를 직접 부르지 않고 여기서 읽은 값만 받는다.
    ========================================================================== */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { BCR_LIMIT, FILTER_RANGE, KINDS, M2_PER_PY, MAP, RENT, ZONING_OPTIONS } from '../_lib/constants.ts';
+import { BCR_LIMIT, FILTER_RANGE, KINDS, M2_PER_PY, MAP, RENT, ZONING_OPTIONS, ZOOM } from '../_lib/constants.ts';
 import type { OfficeFilter } from '../_lib/filters.ts';
 import { buildRentBlock, type FloorRow, type PublicRentRow, type SurveyRow } from '../_lib/rent.ts';
 import type {
-  AreaItem, AreaSummary, BuildingDetail, Comp, DealRow, ListResponse, ListRow, Pin, PinsResponse, SearchItem,
+  AreaItem, AreaSummary, BuildingDetail, Comp, DealRow, ListResponse, ListRow, Pin, PinGroup, PinsResponse, SearchItem,
 } from '../_lib/types.ts';
 
 export type { Db } from './dbx';
@@ -91,10 +91,15 @@ const inBounds = (b: Bounds) => ({ sql: BBOX_SQL, params: [b.swLng, b.swLat, b.n
 
 /** 실거래가 없는 건물은 필지 도형을 내려주지 않는다 (한 화면에 수백 곳이라 지도가 도형으로 덮이고 느려진다). 선택하면 상세 응답의 도형을 그린다 */
 /** GET /buildings/pins — 한 번에 MAP.maxPins 개까지. 넘으면 실거래가 있는 건물 먼저, 그다음 지도 중심에서 가까운 순 */
-export async function queryPins(db: Db, b: Bounds, f: OfficeFilter, withPolygon = true): Promise<PinsResponse> {
+/** zoom 이 ZOOM.noDealPins 보다 작으면 실거래 없는 건물은 핀으로 내려주지 않고, 화면 약 96px 칸마다 모은 묶음(groups)으로 내려준다.
+    zoom 을 안 주면 전부 핀으로 내려준다 */
+const GROUP_PX = 96;
+export async function queryPins(db: Db, b: Bounds, f: OfficeFilter, withPolygon = true, zoom: number | null = null): Promise<PinsResponse> {
   const c = centerOf(b);
   if (!(await inSeoul(db, c.lat, c.lng))) return { outOfService: true, pins: [], truncated: false, total: 0, surveyInView: false };
-  const fw = filterWhere(f), bw = inBounds(b);
+  const grouped = zoom != null && zoom < ZOOM.noDealPins;
+  const fwAll = filterWhere(f), bw = inBounds(b);
+  const fw = grouped ? { sql: `${fwAll.sql} AND b.last_deal_amount IS NOT NULL`, params: fwAll.params } : fwAll;
   const k = Math.cos((c.lat * Math.PI) / 180) ** 2;
   const rows = (await db.prepare(
     `SELECT b.id, b.jibun, b.lat, b.lng, b.kind, b.last_deal_amount amount, b.last_deal_ppy ppy, b.last_deal_ym ym, b.has_rent,
@@ -107,12 +112,21 @@ export async function queryPins(db: Db, b: Bounds, f: OfficeFilter, withPolygon 
     id: r.id, jibun: r.jibun, lat: r.lat, lng: r.lng, kind: r.kind, amount: r.amount, ppy: r.ppy, ym: r.ym,
     hasRent: !!r.has_rent, polygon: r.polygon ? JSON.parse(r.polygon) : null,
   }));
-  const total = truncated
+  let total = truncated
     ? (await db.prepare(`SELECT COUNT(*) n FROM building b ${RTREE} WHERE ${bw.sql} AND ${fw.sql}`).get(...bw.params, ...fw.params)).n
     : pins.length;
+  let groups: PinGroup[] | undefined;
+  if (grouped) {
+    const gLng = (GROUP_PX * 360) / (256 * 2 ** zoom!), gLat = gLng * Math.cos((c.lat * Math.PI) / 180);
+    groups = (await db.prepare(
+      `SELECT CAST(b.lat / ? AS INTEGER) gy, CAST(b.lng / ? AS INTEGER) gx, COUNT(*) n, AVG(b.lat) lat, AVG(b.lng) lng
+         FROM building b ${RTREE} WHERE ${bw.sql} AND ${fwAll.sql} AND b.last_deal_amount IS NULL GROUP BY 1, 2`,
+    ).all(gLat, gLng, ...bw.params, ...fwAll.params)).map((r: any): PinGroup => ({ lat: Number(r.lat), lng: Number(r.lng), n: Number(r.n) }));
+    total += groups.reduce((s, g) => s + g.n, 0);
+  }
   // 임대 조사 레이어 칩은 현장조사가 있는 건물이 범위에 있을 때만 보여준다 (13-6)
   const surveyInView = !!(await db.prepare(`SELECT 1 FROM building b ${RTREE} WHERE ${bw.sql} AND b.has_rent=1 LIMIT 1`).get(...bw.params));
-  return { outOfService: false, pins, truncated, total, surveyInView };
+  return { outOfService: false, pins, truncated, total, surveyInView, ...(groups ? { groups } : {}) };
 }
 
 /** GET /buildings — 지도 범위 안 건물을 최근 거래순, 20개씩 */
@@ -148,6 +162,17 @@ export async function queryList(db: Db, b: Bounds, f: OfficeFilter, cursor: stri
 export async function queryCount(db: Db, f: OfficeFilter): Promise<number> {
   const fw = filterWhere(f);
   return (await db.prepare(`SELECT COUNT(*) n FROM building b WHERE ${fw.sql}`).get(...fw.params)).n;
+}
+
+/** 용도지역·도로 필터를 켰을 때, 그 값이 아직 없어서 빠진 건물 수 (다른 조건은 그대로 적용). 필터를 안 켰으면 null.
+    대장 기준으로 넣은 건물은 토지특성을 채우기 전까지 용도지역·도로가 비어 있다 (2026-12-09) */
+export async function queryUnknown(db: Db, f: OfficeFilter): Promise<{ zoning: number | null; road: number | null }> {
+  const n = async (off: 'zoning' | 'road', col: string) => {
+    if (!f[off].length) return null;
+    const fw = filterWhere({ ...f, [off]: [] });
+    return (await db.prepare(`SELECT COUNT(*) n FROM building b WHERE ${fw.sql} AND b.${col} IS NULL`).get(...fw.params)).n as number;
+  };
+  return { zoning: await n('zoning', 'zoning'), road: await n('road', 'road_class') };
 }
 
 /** 1층 임대료: 현장조사 → 없으면 공공 통계 (기획서 13-6) */
@@ -260,7 +285,12 @@ export async function queryDetail(
   const deals: DealRow[] = (await db.prepare('SELECT * FROM deal WHERE building_id=? ORDER BY deal_date DESC, id DESC').all(id))
     .map((d: any) => dealRow(d, b.land_area));
   const est = (await db.prepare('SELECT * FROM building_estimate WHERE building_id=?').get(id));
-  const floors: FloorRow[] = (await db.prepare('SELECT floor_gb gb, floor_no no, area FROM building_floor WHERE building_id=?').all(id));
+  let floors: FloorRow[] = (await db.prepare('SELECT floor_gb gb, floor_no no, area FROM building_floor WHERE building_id=?').all(id));
+  // 대장 기준으로 넣은 건물은 층 표 대신 층 구간 면적 합계 4개만 있다 (지하 / 1층 / 2층 / 3층 이상). 같은 계산에 넣는다
+  if (!floors.length) {
+    floors = ([['B', 1, b.fa_b], ['G', 1, b.fa_1], ['G', 2, b.fa_2], ['G', 3, b.fa_3]] as ['B' | 'G', number, number | null][])
+      .filter(([, , area]) => area != null && area > 0).map(([gb, no, area]) => ({ gb, no, area }));
+  }
 
   const survey = (r: any): SurveyRow => ({
     buildingId: r.building_id, band: r.floor_band, rentPpy: r.rent_ppy, basis: r.basis, surveyDate: r.survey_date, method: r.method,

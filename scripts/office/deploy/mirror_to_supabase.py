@@ -53,7 +53,7 @@ QUARTER_KEEP = {"trade_area_store": 8, "trade_area_sales": 8}
 EXTRA_INDEX = {   # SQLite 의 rtree·자동 인덱스를 대신하는 것
     # 지도 범위 조회는 상자 겹침(&&)으로 한다 (app/office/_data/dbx.ts translate). 건물 15만 곳에서 btree 두 개보다 빠르고 작다
     "building_rtree": ["USING gist (box(point(min_lng,min_lat),point(max_lng,max_lat)))", "(id)"],
-    "building": ["(lat)", "(lng)", "(last_deal_date DESC, id DESC)", "(gu_code)"],
+    "building": ["(lat)", "(lng)", "(last_deal_date DESC, id DESC)", "(gu_code)", "(kind)"],
     "deal": ["(deal_ym)"],
     "area_stat": ["(level, lat)"],
     "trade_area": ["(lat)"],

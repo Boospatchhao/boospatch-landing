@@ -165,10 +165,11 @@ function Group({ title, right, children }: { title: string; right?: string; chil
 }
 export function FilterSheet({ value, onChange, onClose }: { value: OfficeFilter; onChange: (f: OfficeFilter) => void; onClose: () => void }) {
   const [count, setCount] = useState<number | null>(null);
+  const [unknown, setUnknown] = useState<{ zoning: number | null; road: number | null }>({ zoning: null, road: null });
   // 조건을 바꿀 때마다 하단 버튼의 숫자가 바로 바뀐다
   useEffect(() => {
     const ac = new AbortController();
-    const t = setTimeout(() => { api.count(value, ac.signal).then((r) => setCount(r.count)).catch(() => { if (!ac.signal.aborted) setCount(null); }); }, 120);
+    const t = setTimeout(() => { api.count(value, ac.signal).then((r) => { setCount(r.count); setUnknown(r.unknown ?? { zoning: null, road: null }); }).catch(() => { if (!ac.signal.aborted) setCount(null); }); }, 120);
     return () => { clearTimeout(t); ac.abort(); };
   }, [value]);
   const set = (patch: Partial<OfficeFilter>) => onChange({ ...cloneFilter(value), ...patch });
@@ -213,11 +214,13 @@ export function FilterSheet({ value, onChange, onClose }: { value: OfficeFilter;
               <Chip key={r} on={value.road.includes(r)} onClick={() => set({ road: toggle(value.road, r) })}>{r === 'main' ? F.roadMain : F.roadBack}</Chip>
             ))}
           </div>
+          {value.road.length > 0 && !!unknown.road && <p className="o-xs o-mf" data-unknown="road">{F.unknownRoad(unknown.road)}</p>}
         </Group>
         <Group title={F.zoning}>
           <div className="o-chips">
             {ZONING_OPTIONS.map((z) => <Chip key={z.key} on={value.zoning.includes(z.key)} onClick={() => set({ zoning: toggle(value.zoning, z.key) })}>{z.label}</Chip>)}
           </div>
+          {value.zoning.length > 0 && !!unknown.zoning && <p className="o-xs o-mf" data-unknown="zoning">{F.unknownZoning(unknown.zoning)}</p>}
         </Group>
         <Group title={F.period}>
           <div className="o-chips">

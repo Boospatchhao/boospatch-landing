@@ -33,6 +33,7 @@ export const ZOOM = {
   dongMax: 15,      // 이 값 이하면 동 단계, 넘으면 필지 단계
   guToDong: 14,     // 구 말풍선을 눌렀을 때
   dongToParcel: 17, // 동 말풍선, 검색 결과, 건물 선택
+  noDealPins: 19,   // 실거래 없는 건물의 핀은 이 값부터 하나씩 보인다. 그 전(16~18)에는 회색 묶음 원에 개수로만 (2026-12-09 대표 지시)
   min: 9,
   max: 20,
 } as const;

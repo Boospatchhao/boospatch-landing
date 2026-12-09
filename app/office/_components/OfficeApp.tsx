@@ -16,7 +16,7 @@ import { api, clearApiCache, type Bbox } from '../_lib/api';
 import { useFavorites, useLocation, useWide } from '../_lib/hooks';
 import { UI } from '../_lib/labels.ui';
 import type { Branch } from '../_lib/finance';
-import type { AreaItem, AreaSummary as Summary, BuildingDetail as Detail, ListRow, Pin, PopulationGrid, PopulationTrades, SearchItem } from '../_lib/types';
+import type { AreaItem, AreaSummary as Summary, BuildingDetail as Detail, ListRow, Pin, PinGroup, PopulationGrid, PopulationTrades, SearchItem } from '../_lib/types';
 import type { DayType } from '../_lib/population';
 import { CountPill, PopLegend, PopSelectCard, PopTimeCard, QuickFilter } from './mapbits';
 import { Chip, TypeLegend } from './bits';
@@ -44,6 +44,7 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
   const [ms, setMs] = useState<MapState | null>(null);
   const [areas, setAreas] = useState<AreaItem[]>([]);
   const [pins, setPins] = useState<Pin[]>([]);
+  const [groups, setGroups] = useState<PinGroup[]>([]);
   const [pinsTotal, setPinsTotal] = useState<number | null>(null);
   const [surveyInView, setSurveyInView] = useState(false);
   // 유동인구 레이어 (기획서 12-13): 요일 구분과 시각은 건물 상세 유동인구 블록도 따라간다
@@ -136,9 +137,9 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
 
   // ── 핀 ──
   useEffect(() => {
-    if (!ms || ms.level !== 'parcel' || !display.deals) { setPins([]); setPinsTotal(null); return; }
+    if (!ms || ms.level !== 'parcel' || !display.deals) { setPins([]); setGroups([]); setPinsTotal(null); return; }
     const ac = new AbortController();
-    api.pins(ms.bbox, filter, ac.signal).then((r) => { setPins(r.pins); setPinsTotal(r.outOfService ? null : r.total); setSurveyInView(!!r.surveyInView); }).catch(() => {});
+    api.pins(ms.bbox, filter, ms.view.zoom, ac.signal).then((r) => { setPins(r.pins); setGroups(r.groups ?? []); setPinsTotal(r.outOfService ? null : r.total); setSurveyInView(!!r.surveyInView); }).catch(() => {});
     return () => ac.abort();
   }, [ms, filter, display.deals, retry]);
 
@@ -341,7 +342,7 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
       </>
     );
   const map = (
-    <OfficeMap ref={mapRef} initial={initialView} areas={areas} pins={pins} level={level} unit={display.unit} showRent={display.rent}
+    <OfficeMap ref={mapRef} initial={initialView} areas={areas} pins={pins} groups={groups} level={level} unit={display.unit} showRent={display.rent}
       selectedId={buildingId} selectedPin={selectedPin} favs={favs} stations={stations}
       onState={onMapState} onPickArea={onPickArea} onPickPin={openBuilding}
       onUserMove={() => { setLayerMenu(false); if (!wide && buildingId == null) setSnap('collapsed'); }}

@@ -248,6 +248,10 @@
 .o-cluster .n { font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: 700; font-variant-numeric: tabular-nums; }
 .o-cluster .u { font-size: 10px; }
 .o-cluster.big { width: 40px; height: 40px; }
+/* 실거래 없는 건물 묶음: 더 옅은 회색, 그림자 없이 (가격 핀이 먼저 보이게) */
+.o-cluster.nd { width: 28px; height: 28px; background: var(--slate-100); color: var(--slate-600); border: 1px solid var(--slate-300); box-shadow: none; }
+.o-cluster.nd .n { font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: 600; }
+.o-cluster.nd.big { width: 34px; height: 34px; }
 /* 지하철역 마커 */
 .o-station { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 var(--space-2) 0 3px; border-radius: var(--radius-full); background: var(--background);
   border: 1px solid var(--foreground); color: var(--foreground); font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: 700; white-space: nowrap;
