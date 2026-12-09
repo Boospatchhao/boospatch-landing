@@ -13,7 +13,8 @@ const cache = new Map<string, Promise<unknown>>();
 async function get<T>(url: string, signal?: AbortSignal): Promise<T> {
   const hit = cache.get(url);
   if (hit) return hit as Promise<T>;
-  const p = fetch(url, { signal }).then((r) => {
+  // 조회는 목록 썸네일(지도 그림)보다 먼저 보낸다. 브라우저가 주소당 동시 요청 수를 제한할 때 그림 뒤에 줄 서지 않게 (2026-12-09)
+  const p = fetch(url, { signal, priority: 'high' } as RequestInit).then((r) => {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     return r.json() as Promise<T>;
   });

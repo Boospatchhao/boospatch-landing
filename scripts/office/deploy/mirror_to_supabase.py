@@ -53,7 +53,13 @@ QUARTER_KEEP = {"trade_area_store": 8, "trade_area_sales": 8}
 EXTRA_INDEX = {   # SQLite 의 rtree·자동 인덱스를 대신하는 것
     # 지도 범위 조회는 상자 겹침(&&)으로 한다 (app/office/_data/dbx.ts translate). 건물 15만 곳에서 btree 두 개보다 빠르고 작다
     "building_rtree": ["USING gist (box(point(min_lng,min_lat),point(max_lng,max_lat)))", "(id)"],
-    "building": ["(lat)", "(lng)", "(last_deal_date DESC, id DESC)", "(gu_code)", "(kind)"],
+    # 건물 15만 곳: 건물 수 세기와 이름 검색이 표 전체(83MB)를 읽지 않고 인덱스만 읽게 한다 (2026-12-09: 표를 훑는 조회가 1~8초 걸리고 다른 조회까지 밀렸다)
+    #  · 세기용: 필터가 보는 열을 전부 담는다 (queries.ts filterWhere, queryUnknown)
+    #  · 검색용: 최근 거래순으로 놓고 찾는 글자와 돌려줄 열을 담는다 (queries.ts searchBuildings)
+    # 인덱스만 읽으려면 올린 뒤 VACUUM 이 필요하다 (main 끝에서 한다)
+    "building": ["(kind, gu_code) INCLUDE (reg, last_deal_amount, last_deal_date, land_area, approved_date, road_class, zoning)",
+                 # 정렬은 dbx.translate 가 내는 모양 그대로 (DESC 마다 NULLS LAST). 다르면 이 인덱스 순서를 못 쓰고 표를 훑는다
+                 "(last_deal_date DESC NULLS LAST, id DESC NULLS LAST) INCLUDE (kind, reg, last_deal_amount, jibun_addr, name, road_addr, lat, lng)"],
     "deal": ["(deal_ym)"],
     "area_stat": ["(level, lat)"],
     "trade_area": ["(lat)"],
@@ -308,6 +314,13 @@ def main() -> None:
             log(f"잰 값 (되돌림, Supabase 는 그대로): {schema} 스키마 {measured['office_mb']}MB · 이 프로젝트의 다른 스키마 {db_mb - have_mb:.1f}MB · 다른 프로젝트 {a.other_mb:.0f}MB(대시보드에서 읽은 값) → 조직 전체 {measured['org_mb']}MB / 기준 {limit:.0f}MB · {time.time() - t0:.0f}초")
             return
         log(f"옮기기 {time.time() - t0:.0f}초")
+        # 인덱스만 읽는 조회(건물 수, 검색)는 표가 '전부 보임'으로 표시돼 있어야 한다. 통째로 새로 넣은 표는 VACUUM 을 해야 그렇게 된다
+        for t in ("building", "building_rtree", "building_area_summary"):
+            if not only or t in only:
+                try:
+                    pg.execute(S.SQL("VACUUM (ANALYZE) {}.{}").format(S.Identifier(schema), S.Identifier(t)))
+                except Exception as e:   # 못 해도 올리기는 끝난 것이다 (조회가 조금 느릴 뿐)
+                    log(f"  VACUUM {t} 실패: {type(e).__name__}")
         total = 0
         for name, size, rows in sizes(pg, schema):
             total += size

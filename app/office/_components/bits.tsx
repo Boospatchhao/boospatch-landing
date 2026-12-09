@@ -1,6 +1,6 @@
 'use client';
 /* 작은 공통 컴포넌트 — Chip, StatTriple, EvidenceBadge, RangeSlider, Thumb, SourceLine, Skeleton */
-import { useCallback, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import type { Kind } from '../_lib/constants';
 import { KIND_LABEL, UI } from '../_lib/labels.ui';
 import type { RentBasis } from '../_lib/types';
@@ -67,11 +67,22 @@ export function Thumb({ url, size = 20, className = '', caption, map }: {
   map?: { lat: number; lng: number; kind: Kind } | null;
 }) {
   const [failed, setFailed] = useState(false);
-  const src = url ?? (map && !failed ? `/api/office/static-map?lat=${map.lat.toFixed(5)}&lng=${map.lng.toFixed(5)}&kind=${map.kind}&s=128` : null);   // 두 배로 받아 줄여 보인다 (지도 로고가 작아진다)
+  // 지도 그림은 행이 화면 가까이(200px) 왔을 때만 받는다. 브라우저의 loading="lazy" 는 훨씬 멀리서부터 받아서
+  // 목록 20행의 그림이 한꺼번에 나가고, 그 뒤에 선 건물 수·핀 조회가 1초 가까이 밀렸다 (2026-12-09 실측)
+  const box = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (near || url || !map || !box.current) return;
+    if (typeof IntersectionObserver === 'undefined') { setNear(true); return; }
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { setNear(true); io.disconnect(); } }, { rootMargin: '200px' });
+    io.observe(box.current);
+    return () => io.disconnect();
+  }, [near, url, map]);
+  const src = url ?? (map && !failed && near ? `/api/office/static-map?lat=${map.lat.toFixed(5)}&lng=${map.lng.toFixed(5)}&kind=${map.kind}&s=128` : null);   // 두 배로 받아 줄여 보인다 (지도 로고가 작아진다)
   return (
-    <div role="img" aria-label={url ? UI.list.photoAlt : map && !failed ? UI.list.mapAlt : UI.list.photoAlt} className={`o-thumb ${className}`}>
+    <div ref={box} role="img" aria-label={url ? UI.list.photoAlt : map && !failed ? UI.list.mapAlt : UI.list.photoAlt} className={`o-thumb ${className}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {src ? <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
+      {src ? <img src={src} alt="" loading="lazy" decoding="async" fetchPriority="low" onError={() => setFailed(true)} />
         : <><Icon name="building" size={size} />{caption && <span className="o-xs">{caption}</span>}</>}
     </div>
   );

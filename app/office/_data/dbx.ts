@@ -143,11 +143,46 @@ function pgDb(q: Query, top: boolean): Db {
 /** 서버가 뜰 때 연결을 미리 맺어 둔다 (instrumentation.ts). 첫 요청이 연결 맺기를 기다리지 않게 한다. 실패해도 조용히 넘어간다 */
 export async function warmPg(n: number): Promise<number> {
   if (backend() !== 'pg' || n <= 0) return 0;
-  const rs = await Promise.allSettled(Array.from({ length: n }, () => pool().query('SELECT 1')));
+  // 연결만 맺어서는 부족하다. Postgres 는 연결마다 처음 쓰는 표의 정보를 읽어 오느라 첫 조회가 0.2~0.5초 느리다
+  // (켠 직후 건물 수·상세·주변 상권 첫 응답이 0.4초대, 2026-12-09 실측). 연결마다 화면이 쓰는 표를 한 번씩 건드려 둔다.
+  // 표가 아직 없으면(이관 전) 그 문장만 실패하고 넘어간다
+  const each = async (i: number) => {
+    const c = await pool().connect();
+    try {
+      for (const sql of [...WARM_SQL, ...(i === 0 ? WARM_ONCE : [])]) await c.query(sql).catch(() => {});
+    } finally { c.release(); }
+  };
+  const rs = await Promise.allSettled(Array.from({ length: n }, (_, i) => each(i)));
   return rs.filter((r) => r.status === 'fulfilled').length;
 }
+const WARM_SQL = [
+  "SELECT b.id FROM building b JOIN building_rtree r ON r.id=b.id WHERE box(point(r.min_lng,r.min_lat),point(r.max_lng,r.max_lat)) && box(point(127.02,37.49),point(127.04,37.51)) AND b.last_deal_amount IS NOT NULL ORDER BY b.last_deal_date DESC NULLS LAST LIMIT 20",
+  "SELECT COUNT(*) FROM building b WHERE b.kind='office' AND (b.last_deal_amount IS NOT NULL OR b.reg=1)",
+  "SELECT key FROM building_area_summary WHERE key IN ('g0','b1')",
+  'SELECT code FROM area_stat LIMIT 1', 'SELECT id FROM deal WHERE building_id=1 LIMIT 1', 'SELECT 1 FROM building_estimate WHERE building_id=1',
+  'SELECT 1 FROM building_floor WHERE building_id=1 LIMIT 1', 'SELECT 1 FROM building_tenant LIMIT 1', 'SELECT 1 FROM building_trade LIMIT 1',
+  'SELECT 1 FROM public_rent LIMIT 1', 'SELECT 1 FROM public_rent_region LIMIT 1', 'SELECT 1 FROM rent_survey LIMIT 1', 'SELECT 1 FROM meta LIMIT 1',
+  'SELECT 1 FROM trade_living LIMIT 1', 'SELECT 1 FROM trade_area_geom LIMIT 1', 'SELECT 1 FROM subway_station LIMIT 1',
+  'SELECT 1 FROM rent_report LIMIT 1', 'SELECT 1 FROM survey_request LIMIT 1', 'SELECT 1 FROM building_photo LIMIT 1',
+];
+// 한 연결에서만: 표 전체를 읽는 조회(조건 없는 건물 수, 이름 검색)가 처음에 느리지 않게 표를 메모리에 올려 둔다
+const WARM_ONCE = [
+  'SELECT COUNT(*) FROM building b WHERE b.last_deal_amount IS NOT NULL OR b.reg=1',
+  "SELECT COUNT(*) FROM building b WHERE b.jibun LIKE '%역삼%' OR b.name LIKE '%역삼%' OR b.road_addr LIKE '%역삼%'",
+];
 
+/** 진단용 (OFFICE_DB_SLOWLOG=1): 0.3초 넘게 걸린 조회를 서버 로그에 적는다. 연결을 기다린 시간과 조회 시간을 나눠 적고, 값은 적지 않는다 */
+const slowLogged: Query = async (t, v) => {
+  const p = pool(), t0 = Date.now();
+  const c = await p.connect();
+  const t1 = Date.now();
+  try { return await c.query(t, v); } finally {
+    c.release();
+    const total = Date.now() - t0;
+    if (total > 300) console.warn(`[office-db] ${total}ms (연결 대기 ${t1 - t0}ms, 조회 ${Date.now() - t1}ms, 풀 ${p.totalCount}개 중 쉬는 ${p.idleCount}, 기다리는 ${p.waitingCount}) ${t.replace(/\s+/g, ' ').slice(0, 90)}`);
+  }
+};
 let _pg: Db | null = null;
 export function getPgDb(): Db {
-  return (_pg ??= pgDb((t, v) => pool().query(t, v), true));
+  return (_pg ??= pgDb(process.env.OFFICE_DB_SLOWLOG ? slowLogged : (t, v) => pool().query(t, v), true));
 }

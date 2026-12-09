@@ -1,0 +1,4 @@
+# Vercel 에 올리지 않는 것 (빌드에 필요 없다). scripts 는 빼면 안 된다 (빌드가 읽는다)
+docs
+*.dc.html
+.env*

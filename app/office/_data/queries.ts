@@ -144,7 +144,7 @@ export async function queryList(db: Db, b: Bounds, f: OfficeFilter, cursor: stri
     `SELECT b.id, b.jibun, b.kind, b.lat, b.lng, b.land_area, b.total_area, b.approved_date, b.last_deal_amount amount,
             b.last_deal_ym ym, b.last_deal_date d, b.photo_url
        FROM building b ${RTREE} WHERE ${bw.sql} AND ${fw.sql} ${cw}
-      ORDER BY (CASE WHEN b.last_deal_date IS NULL THEN 1 ELSE 0 END), b.last_deal_date DESC, b.id DESC LIMIT ?`,
+      ORDER BY b.last_deal_date DESC, b.id DESC LIMIT ?`,   // 실거래 없는 건물(NULL)은 두 DB 모두 맨 뒤
   ).all(...bw.params, ...fw.params, ...cp, MAP.listPage + 1));
   const page = rows.slice(0, MAP.listPage);
   const last = page[page.length - 1];
@@ -161,7 +161,20 @@ export async function queryList(db: Db, b: Bounds, f: OfficeFilter, cursor: stri
 /** GET /buildings/count — 조건에 맞는 건물 수 (필터 버튼 숫자용) */
 export async function queryCount(db: Db, f: OfficeFilter): Promise<number> {
   const fw = filterWhere(f);
-  return (await db.prepare(`SELECT COUNT(*) n FROM building b WHERE ${fw.sql}`).get(...fw.params)).n;
+  return counted(db, `SELECT COUNT(*) n FROM building b WHERE ${fw.sql}`, fw.params);
+}
+/** 건물 수는 하루 한 번 바뀐다. 같은 조건의 답을 5분 동안 기억해, 건물 15만 곳을 매번 다시 세지 않는다 (같은 조건이 동시에 와도 한 번만 센다) */
+const countMemo = new WeakMap<object, Map<string, { at: number; v: Promise<number> }>>();
+function counted(db: Db, sql: string, params: any[]): Promise<number> {
+  let m = countMemo.get(db);
+  if (!m) { m = new Map(); countMemo.set(db, m); }
+  const key = sql + '' + JSON.stringify(params), hit = m.get(key);
+  if (hit && Date.now() - hit.at < 300_000) return hit.v;
+  const v = Promise.resolve(db.prepare(sql).get(...params)).then((r: any) => Number(r.n));
+  m.set(key, { at: Date.now(), v });
+  v.catch(() => m!.delete(key));
+  if (m.size > 500) m.delete(m.keys().next().value as string);
+  return v;
 }
 
 /** 용도지역·도로 필터를 켰을 때, 그 값이 아직 없어서 빠진 건물 수 (다른 조건은 그대로 적용). 필터를 안 켰으면 null.
@@ -170,7 +183,7 @@ export async function queryUnknown(db: Db, f: OfficeFilter): Promise<{ zoning: n
   const n = async (off: 'zoning' | 'road', col: string) => {
     if (!f[off].length) return null;
     const fw = filterWhere({ ...f, [off]: [] });
-    return (await db.prepare(`SELECT COUNT(*) n FROM building b WHERE ${fw.sql} AND b.${col} IS NULL`).get(...fw.params)).n as number;
+    return counted(db, `SELECT COUNT(*) n FROM building b WHERE ${fw.sql} AND b.${col} IS NULL`, fw.params);
   };
   return { zoning: await n('zoning', 'zoning'), road: await n('road', 'road_class') };
 }
@@ -360,11 +373,14 @@ export async function searchBuildings(db: Db, q: string, limit = 5): Promise<Sea
   if (t.length < 2) return [];
   const like = `%${t.replace(/[%_]/g, '')}%`;
   return (await db.prepare(
-    `SELECT b.id, b.jibun, b.name, b.road_addr, b.lat, b.lng FROM building b
-      WHERE ${PINNABLE} AND (b.jibun LIKE ? OR b.jibun_addr LIKE ? OR b.name LIKE ? OR b.road_addr LIKE ?)
-      ORDER BY (CASE WHEN b.last_deal_date IS NULL THEN 1 ELSE 0 END), b.last_deal_date DESC, b.id DESC LIMIT ?`,
-  ).all(like, like, like, like, limit)).map((r: any): SearchItem => ({
-    label: r.jibun, sub: [r.name, r.road_addr?.replace(/^서울특별시\s*/, '')].filter(Boolean).join(' · ') || null,
+    // Supabase 에서는 이 조회가 표를 읽지 않고 인덱스(building 검색용, mirror_to_supabase EXTRA_INDEX)만 읽게 맞춰 두었다.
+    // 그래서 여기서 쓰는 열을 늘리면 그 인덱스에도 넣어야 한다. 지번(jibun)은 지번 주소에 들어 있어 따로 찾지 않는다.
+    // 실거래 없는 건물(날짜 NULL)은 두 DB 모두 내림차순에서 맨 뒤에 온다
+    `SELECT b.id, b.jibun_addr, b.name, b.road_addr, b.lat, b.lng FROM building b
+      WHERE ${PINNABLE} AND (b.jibun_addr LIKE ? OR b.name LIKE ? OR b.road_addr LIKE ?)
+      ORDER BY b.last_deal_date DESC, b.id DESC LIMIT ?`,
+  ).all(like, like, like, limit)).map((r: any): SearchItem => ({
+    label: String(r.jibun_addr).replace(/^서울특별시\s+\S+구\s+/, ''), sub: [r.name, r.road_addr?.replace(/^서울특별시\s*/, '')].filter(Boolean).join(' · ') || null,
     lat: r.lat, lng: r.lng, buildingId: r.id, type: 'building',
   }));
 }

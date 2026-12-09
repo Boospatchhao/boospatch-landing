@@ -6,6 +6,21 @@
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
+// SMOKE_SLOW=1 이면 0.5초 넘게 걸린 API 요청을 적는다 (줄 선 시간 wait, 서버 응답까지 ttfb). 실패 원인을 가릴 때 쓴다
+const slowLog = [];
+function watchSlow(pg) {
+  if (!process.env.SMOKE_SLOW) return;
+  const t = new Map();
+  pg.on('request', (r) => { if (r.url().includes('/api/')) t.set(r, Date.now()); });
+  pg.on('requestfinished', (r) => {
+    const st = t.get(r); if (!st) return;
+    const ms = Date.now() - st, tm = r.timing();
+    if (ms > 500) slowLog.push(`${ms}ms (줄 선 시간 ${Math.round(tm.requestStart)}ms, 서버 ${Math.round(tm.responseStart - tm.requestStart)}ms) ${new URL(r.url()).pathname}${new URL(r.url()).search.slice(0, 40)}`);
+  });
+  pg.on('requestfailed', (r) => { if (r.url().includes('/api/') && !/aborted|ABORTED/.test(r.failure()?.errorText ?? '')) slowLog.push(`실패 ${r.failure()?.errorText} ${new URL(r.url()).pathname}`); });
+}
+process.on('exit', () => { if (process.env.SMOKE_SLOW && slowLog.length) console.log(['느린 요청:', ...slowLog].join(String.fromCharCode(10) + '  ')); });
+
 const BASE = process.argv[2] ?? 'http://localhost:3100';
 const require = createRequire(join(process.env.PLAYWRIGHT_DIR ?? process.cwd(), 'x.js'));
 const { chromium } = require('playwright');
@@ -17,6 +32,7 @@ const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath
 async function open(width, height, path) {
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: width < 800, isMobile: width < 800 });
   const page = await ctx.newPage();
+  watchSlow(page);
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 160)));
   page.on('response', (r) => { if (r.url().includes('/api/office') && r.status() >= 500) errors.push(`${r.status()} ${r.url().slice(0, 120)}`); });
