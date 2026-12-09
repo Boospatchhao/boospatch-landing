@@ -59,6 +59,7 @@ def snapshot() -> dict:
         out["rematch_waiting"] = one("SELECT COUNT(*) FROM deal WHERE rematch=1")
         out["match_errors"] = one("SELECT COUNT(*) FROM deal WHERE building_id IS NULL AND match_note LIKE 'error:%'")
         out["buildings"] = one("SELECT COUNT(*) FROM building")
+        out["buildings_priced"] = one("SELECT COUNT(*) FROM building WHERE last_deal_amount IS NOT NULL")   # 가격이 나오는 건물
         try:
             out["summary_buildings"] = one("SELECT COUNT(*) FROM building_area_summary WHERE key LIKE 'b%'")
         except sqlite3.Error:
@@ -108,6 +109,10 @@ def main() -> None:
     run("scripts.office.ingest_deals", "--all", "--months", str(a.months))
     # 건축물대장: 서울시 대장 전체 표를 7일마다 새로 받는다 (매칭은 이 표를 써서 건축HUB API 를 거의 안 부른다)
     run("scripts.office.ingest_bldrgst_seoul", "--if-older", "7")
+    # 대장에 있는 비주거 건물을 전부 건물 표에 넣는다 — 실거래가 없어도 핀이 찍힌다 (2026-12-09 대표 지시).
+    # 필지 위치는 아직 안 받은 동만 받는다 (다 받았으면 호출 0). 매칭보다 먼저 돌아야 거래가 붙을 건물 행이 있다
+    run("scripts.office.ingest_parcels")
+    run("scripts.office.build_registry")
     run("scripts.office.match_buildings", "--all")              # 새 거래
     run("scripts.office.match_buildings", "--all", "--pending")  # 오류 거래 재시도 + 대기 중인 재매칭
     # API 는 하루 한도의 70% 까지만 쓴다 (_common.BUDGET_SHARE). 넘으면 그 단계만 멈추고 남은 일은 다음 날로

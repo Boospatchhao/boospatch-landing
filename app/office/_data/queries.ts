@@ -15,7 +15,10 @@ import type { Db } from './dbx';
 export interface Bounds { swLat: number; swLng: number; neLat: number; neLng: number }
 
 const EOK = 100_000_000;
-const PINNABLE = `b.kind IN (${KINDS.map((k) => `'${k}'`).join(',')}) AND b.last_deal_amount IS NOT NULL`;
+// 핀을 찍는 건물: 실거래가 있거나, 대장 기준으로 넣은 건물(reg=1, 가격 없이 핀만. 2026-12-09 대표 지시)
+const PINNABLE = `b.kind IN (${KINDS.map((k) => `'${k}'`).join(',')}) AND (b.last_deal_amount IS NOT NULL OR b.reg=1)`;
+/** 가격이 있는 건물만 (주변 비교 거래 등) */
+const PRICED = `b.kind IN (${KINDS.map((k) => `'${k}'`).join(',')}) AND b.last_deal_amount IS NOT NULL`;
 
 export function parseBounds(v: string | null): Bounds | null {
   if (!v) return null;
@@ -82,9 +85,12 @@ export function filterWhere(f: OfficeFilter, today: Date = new Date()): { sql: s
 }
 
 const RTREE = 'JOIN building_rtree r ON r.id=b.id';
-const inBounds = (b: Bounds) => ({ sql: 'r.max_lng>=? AND r.min_lng<=? AND r.max_lat>=? AND r.min_lat<=?', params: [b.swLng, b.neLng, b.swLat, b.neLat] });
+/** 지도 범위와 필지 상자가 겹치는 건물. 이 문장 그대로를 dbx.translate 가 Postgres 의 상자 겹침(&&, GiST 인덱스)으로 바꾼다 — 글자를 바꾸면 그쪽도 같이 */
+export const BBOX_SQL = 'r.max_lng>=? AND r.max_lat>=? AND r.min_lng<=? AND r.min_lat<=?';
+const inBounds = (b: Bounds) => ({ sql: BBOX_SQL, params: [b.swLng, b.swLat, b.neLng, b.neLat] });
 
-/** GET /buildings/pins — 한 번에 최대 300개, 넘으면 지도 중심에서 가까운 순 */
+/** 실거래가 없는 건물은 필지 도형을 내려주지 않는다 (한 화면에 수백 곳이라 지도가 도형으로 덮이고 느려진다). 선택하면 상세 응답의 도형을 그린다 */
+/** GET /buildings/pins — 한 번에 MAP.maxPins 개까지. 넘으면 실거래가 있는 건물 먼저, 그다음 지도 중심에서 가까운 순 */
 export async function queryPins(db: Db, b: Bounds, f: OfficeFilter, withPolygon = true): Promise<PinsResponse> {
   const c = centerOf(b);
   if (!(await inSeoul(db, c.lat, c.lng))) return { outOfService: true, pins: [], truncated: false, total: 0, surveyInView: false };
@@ -92,9 +98,9 @@ export async function queryPins(db: Db, b: Bounds, f: OfficeFilter, withPolygon 
   const k = Math.cos((c.lat * Math.PI) / 180) ** 2;
   const rows = (await db.prepare(
     `SELECT b.id, b.jibun, b.lat, b.lng, b.kind, b.last_deal_amount amount, b.last_deal_ppy ppy, b.last_deal_ym ym, b.has_rent,
-            ${withPolygon ? 'b.polygon' : 'NULL'} polygon
+            ${withPolygon ? 'CASE WHEN b.last_deal_amount IS NULL THEN NULL ELSE b.polygon END' : 'NULL'} polygon
        FROM building b ${RTREE} WHERE ${bw.sql} AND ${fw.sql}
-      ORDER BY (b.lat-?)*(b.lat-?) + (b.lng-?)*(b.lng-?)*? LIMIT ?`,
+      ORDER BY (CASE WHEN b.last_deal_amount IS NULL THEN 1 ELSE 0 END), (b.lat-?)*(b.lat-?) + (b.lng-?)*(b.lng-?)*? LIMIT ?`,
   ).all(...bw.params, ...fw.params, c.lat, c.lat, c.lng, c.lng, k, MAP.maxPins + 1));
   const truncated = rows.length > MAP.maxPins;
   const pins: Pin[] = rows.slice(0, MAP.maxPins).map((r: any) => ({
@@ -116,13 +122,15 @@ export async function queryList(db: Db, b: Bounds, f: OfficeFilter, cursor: stri
   const fw = filterWhere(f), bw = inBounds(b);
   let cw = '';
   const cp: any[] = [];
-  const m = cursor ? /^(\d{4}-\d{2}-\d{2})_(\d+)$/.exec(cursor) : null;
-  if (m) { cw = 'AND (b.last_deal_date < ? OR (b.last_deal_date = ? AND b.id < ?))'; cp.push(m[1], m[1], Number(m[2])); }
+  // 최근 거래순, 그 뒤에 실거래가 없는 건물(id 큰 순). 커서: '날짜_id' 또는 실거래 없는 구간의 'none_id'
+  const m = cursor ? /^(\d{4}-\d{2}-\d{2}|none)_(\d+)$/.exec(cursor) : null;
+  if (m && m[1] === 'none') { cw = 'AND b.last_deal_date IS NULL AND b.id < ?'; cp.push(Number(m[2])); }
+  else if (m) { cw = 'AND (b.last_deal_date < ? OR (b.last_deal_date = ? AND b.id < ?) OR b.last_deal_date IS NULL)'; cp.push(m[1], m[1], Number(m[2])); }
   const rows = (await db.prepare(
     `SELECT b.id, b.jibun, b.kind, b.lat, b.lng, b.land_area, b.total_area, b.approved_date, b.last_deal_amount amount,
             b.last_deal_ym ym, b.last_deal_date d, b.photo_url
        FROM building b ${RTREE} WHERE ${bw.sql} AND ${fw.sql} ${cw}
-      ORDER BY b.last_deal_date DESC, b.id DESC LIMIT ?`,
+      ORDER BY (CASE WHEN b.last_deal_date IS NULL THEN 1 ELSE 0 END), b.last_deal_date DESC, b.id DESC LIMIT ?`,
   ).all(...bw.params, ...fw.params, ...cp, MAP.listPage + 1));
   const page = rows.slice(0, MAP.listPage);
   const last = page[page.length - 1];
@@ -132,7 +140,7 @@ export async function queryList(db: Db, b: Bounds, f: OfficeFilter, cursor: stri
       id: r.id, jibun: r.jibun, kind: r.kind, lat: r.lat, lng: r.lng, landArea: r.land_area, totalArea: r.total_area,
       builtYear: r.approved_date ? Number(r.approved_date.slice(0, 4)) : null, amount: r.amount, ym: r.ym, photoUrl: r.photo_url,
     })),
-    nextCursor: rows.length > MAP.listPage && last ? `${last.d}_${last.id}` : null,
+    nextCursor: rows.length > MAP.listPage && last ? `${last.d ?? 'none'}_${last.id}` : null,
   };
 }
 
@@ -276,7 +284,7 @@ export async function queryDetail(
   const cb = inBounds(boxAround(b.lat, b.lng, 1000));
   const comps: Comp[] = (await db.prepare(
     `SELECT b.id, b.jibun, b.lat, b.lng, b.last_deal_ppy ppy, b.last_deal_ym ym FROM building b ${RTREE}
-      WHERE ${cb.sql} AND b.id<>? AND ${PINNABLE} AND b.last_deal_ppy IS NOT NULL AND b.last_deal_ym>=?`,
+      WHERE ${cb.sql} AND b.id<>? AND ${PRICED} AND b.last_deal_ppy IS NOT NULL AND b.last_deal_ym>=?`,
   ).all(...cb.params, id, since))
     .map((r: any): Comp => ({ id: r.id, jibun: r.jibun, distanceM: haversineM(b.lat, b.lng, r.lat, r.lng), landPpy: r.ppy, ym: r.ym }))
     .filter((c: Comp) => c.distanceM <= 1000)
@@ -324,7 +332,7 @@ export async function searchBuildings(db: Db, q: string, limit = 5): Promise<Sea
   return (await db.prepare(
     `SELECT b.id, b.jibun, b.name, b.road_addr, b.lat, b.lng FROM building b
       WHERE ${PINNABLE} AND (b.jibun LIKE ? OR b.jibun_addr LIKE ? OR b.name LIKE ? OR b.road_addr LIKE ?)
-      ORDER BY b.last_deal_date DESC, b.id DESC LIMIT ?`,
+      ORDER BY (CASE WHEN b.last_deal_date IS NULL THEN 1 ELSE 0 END), b.last_deal_date DESC, b.id DESC LIMIT ?`,
   ).all(like, like, like, like, limit)).map((r: any): SearchItem => ({
     label: r.jibun, sub: [r.name, r.road_addr?.replace(/^서울특별시\s*/, '')].filter(Boolean).join(' · ') || null,
     lat: r.lat, lng: r.lng, buildingId: r.id, type: 'building',

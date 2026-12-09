@@ -150,8 +150,9 @@ def main() -> None:
     # ── 4. 유동인구 (12-13, 다음 작업 [2]): 상권 경계 → 서울 상업지 평균·격자 → 상권별 1ha당 인구와 배수 ──
     from . import build_living, build_trade_geo
     con.executescript(build_trade_geo.DDL)
-    if not con.execute("SELECT 1 FROM trade_area_geom LIMIT 1").fetchone() or not build_trade_geo.SHP_FILE.exists():
-        build_trade_geo.geometry(con)
+    # 건물이 들어 있는 상권(building_trade)은 건물이 늘 때마다 다시 봐야 한다. 전에는 상권 도형을 처음 만들 때만 계산해서
+    # 그 뒤에 들어온 건물은 "이 상권 건물만 보기"에서 빠졌다 (2026-12-09 발견). 약 10초라 매번 다시 만든다
+    build_trade_geo.geometry(con)
     build_living.main()
     build_trade_geo.values(office_db())
 

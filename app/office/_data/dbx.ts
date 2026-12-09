@@ -65,6 +65,9 @@ export function translate(sql: string): string {
   let out = sql
     .replace(/sqlite_master WHERE type='table' AND name/g, 'information_schema.tables WHERE table_schema=current_schema() AND table_name')
     .replace(/\bINSERT OR IGNORE INTO\b/gi, 'INSERT INTO');
+  // 지도 범위 조건(queries.ts BBOX_SQL): 건물이 15만 곳이라 상자 겹침 연산과 GiST 인덱스(building_rtree_g)로 찾는다. 물음표 순서는 그대로다
+  out = out.split('r.max_lng>=? AND r.max_lat>=? AND r.min_lng<=? AND r.min_lat<=?')
+    .join('box(point(r.min_lng,r.min_lat),point(r.max_lng,r.max_lat)) && box(point(?,?),point(?,?))');
   out = outsideStrings(out, (code) => code
     .replace(/\bIS NOT \?/gi, 'IS DISTINCT FROM ?')         // SQLite 의 값 비교용 IS / IS NOT
     .replace(/\bIS \?/gi, 'IS NOT DISTINCT FROM ?')

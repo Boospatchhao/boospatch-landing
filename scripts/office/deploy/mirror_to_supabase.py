@@ -35,7 +35,9 @@ FREE_DB_MB, SAFE_SHARE = 500, 0.8
 SKIP = {"building_rtree_rowid", "building_rtree_node", "building_rtree_parent", "rent_survey"}   # rent_survey 는 사용자 DB 것이 원본
 # 요약(building_area_summary)을 만드는 데만 쓰는 원자료. 화면이 읽지 않으므로 Supabase 에 올리지 않고 로컬 office.db 에만 둔다
 # (2026-12-08 대표 결정. 전에 올린 것이 있으면 지운다)
-LOCAL_ONLY = {"trade_area_store", "trade_area_sales", "trade_area_pop", "living_grid_w", "living_dong_w", "subway_hourly", "subway_daily"}
+LOCAL_ONLY = {"trade_area_store", "trade_area_sales", "trade_area_pop", "living_grid_w", "living_dong_w", "subway_hourly", "subway_daily",
+              # 건물-상권 연결은 요약 표(building_area_summary)를 만들 때만 쓴다. 화면은 요약 표만 읽는다 (건물 15만 곳이 되면서 뺌, 2026-12-09)
+              "building_area_link"}
 USER_TABLES = ("rent_report", "survey_request", "building_photo", "rent_survey")
 # 시각별 행을 배열 한 행으로 묶는 표: 표 → (묶는 열, 값 열들)
 PIVOT = {"living_grid_w": (("cell", "week", "daytype"), ("pop_sum", "days")),
@@ -49,7 +51,8 @@ arr_type = lambda t, v: ARR.get((t, v)) or ARR.get(v) or ARR_DEFAULT
 # 올리지 않은 분기는 data/office/archive/ 에 파일로도 남긴다
 QUARTER_KEEP = {"trade_area_store": 8, "trade_area_sales": 8}
 EXTRA_INDEX = {   # SQLite 의 rtree·자동 인덱스를 대신하는 것
-    "building_rtree": ["(min_lat, max_lat)", "(min_lng, max_lng)", "(id)"],
+    # 지도 범위 조회는 상자 겹침(&&)으로 한다 (app/office/_data/dbx.ts translate). 건물 15만 곳에서 btree 두 개보다 빠르고 작다
+    "building_rtree": ["USING gist (box(point(min_lng,min_lat),point(max_lng,max_lat)))", "(id)"],
     "building": ["(lat)", "(lng)", "(last_deal_date DESC, id DESC)", "(gu_code)"],
     "deal": ["(deal_ym)"],
     "area_stat": ["(level, lat)"],
@@ -136,9 +139,15 @@ def ddl(con: sqlite3.Connection, t: str, schema: str) -> list[S.Composed]:
             out.append(S.SQL("ALTER TABLE {}.{} ALTER COLUMN {} SET DEFAULT ").format(S.Identifier(schema), S.Identifier(t), S.Identifier(name)) + S.SQL(default_sql(dflt)))
         if notnull:
             out.append(S.SQL("ALTER TABLE {}.{} ALTER COLUMN {} SET NOT NULL").format(S.Identifier(schema), S.Identifier(t), S.Identifier(name)))
-    for i, expr in enumerate(EXTRA_INDEX.get(t, [])):
-        out.append(S.SQL("CREATE INDEX IF NOT EXISTS {} ON {}.{} {}").format(S.Identifier(f"{t}_x{i}"), S.Identifier(schema), S.Identifier(t), S.SQL(expr)))
+    # 인덱스 이름에 정의의 해시를 넣는다 (정의를 바꾸면 새 이름으로 만들어지고, 예전 것은 main 에서 지운다)
+    for expr in EXTRA_INDEX.get(t, []):
+        out.append(S.SQL("CREATE INDEX IF NOT EXISTS {} ON {}.{} {}").format(S.Identifier(extra_index_name(t, expr)), S.Identifier(schema), S.Identifier(t), S.SQL(expr)))
     return out
+
+
+def extra_index_name(t: str, expr: str) -> str:
+    import zlib
+    return f"{t}_x{zlib.crc32(expr.encode()) & 0xffff:04x}"
 
 
 def copy_table(src: sqlite3.Connection, pg: psycopg.Connection, t: str, schema: str) -> int:
@@ -206,6 +215,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--apply", action="store_true")
+    ap.add_argument("--measure", action="store_true", help="올린 것처럼 전부 넣어 용량만 재고 되돌린다 (Supabase 는 그대로)")
     ap.add_argument("--only", default="")
     ap.add_argument("--recreate", action="store_true", help="수집 결과 표를 지우고 다시 만든다 (자료형을 바꿨을 때). 사용자 표는 그대로 둔다")
     ap.add_argument("--other-mb", type=float, default=18, help="조직의 다른 프로젝트가 쓰는 DB 용량 (대시보드 조직 사용량 71MB − 이 프로젝트 53MB, 2026-12-08)")
@@ -223,11 +233,12 @@ def main() -> None:
         log(f"이 프로젝트 DB {db_mb:.0f}MB (그중 {schema} 스키마 {have_mb:.0f}MB) · 다른 프로젝트 {a.other_mb:.0f}MB · 옮긴 뒤 조직 전체 약 {after:.0f}MB / 기준 {limit:.0f}MB")
         if after > limit:
             raise SystemExit("조직 전체 예상 용량이 400MB 를 넘어요. 옮기지 않고 멈춰요")
-        if not a.apply:
+        if not (a.apply or a.measure):
             return
         # 올리기 전체를 한 묶음(트랜잭션)으로 한다. 도중에 실패하면 전부 되돌아가 Supabase 는 실패 전 상태 그대로다 (일부 표만 새 값인 상태가 남지 않는다).
         # 묶음이 끝날 때까지(약 40초) 화면의 조회는 예전 값을 기다렸다가 새 값을 읽는다. 매일 04시대에 돈다 (2026-12-08 대표 지시)
         t0 = time.time()
+        measured: dict = {}
         with pg.transaction():
             pg.execute("SET LOCAL lock_timeout = '60s'")
             pg.execute("SET LOCAL statement_timeout = '15min'")
@@ -246,12 +257,24 @@ def main() -> None:
                     if a.recreate and not user:   # 이 스키마 안의 수집 결과 표만 지운다
                         pg.execute(S.SQL("DROP VIEW IF EXISTS {}.{}").format(S.Identifier(schema), S.Identifier(t))) if t in PIVOT else None
                         pg.execute(S.SQL("DROP TABLE IF EXISTS {}.{}").format(S.Identifier(schema), S.Identifier(t + "_a" if t in PIVOT else t)))
+                    if not user and t not in PIVOT and not a.recreate:
+                        # 로컬 표에 열이 늘거나 줄었으면 대상 표를 새로 만든다 (수집 결과 표는 매번 통째로 다시 넣는다). 사용자 표는 건드리지 않는다
+                        have_cols = {r[0] for r in pg.execute("SELECT column_name FROM information_schema.columns WHERE table_schema=%s AND table_name=%s", (schema, t))}
+                        want_cols = {r[1] for r in db.execute(f'PRAGMA table_info("{t}")')}
+                        if have_cols and have_cols != want_cols:
+                            pg.execute(S.SQL("DROP TABLE {}.{} CASCADE").format(S.Identifier(schema), S.Identifier(t)))
+                            log(f"  {t}: 열이 바뀌어 새로 만듦 ({', '.join(sorted(want_cols ^ have_cols))})")
                     if t in PIVOT:   # 전에 시각마다 한 행인 표로 올린 것이 있으면 지운다 (같은 이름의 뷰를 만들 자리)
                         kind = pg.execute("SELECT c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=%s AND c.relname=%s", (schema, t)).fetchone()
                         if kind and kind[0] == "r":
                             pg.execute(S.SQL("DROP TABLE {}.{}").format(S.Identifier(schema), S.Identifier(t)))
                     for stmt in ddl(db, t, schema):
                         pg.execute(stmt)
+                    if t in EXTRA_INDEX:   # 정의가 바뀌어 안 쓰게 된 보조 인덱스를 지운다 (이 표의 {표}_x…, {표}_g 이름만)
+                        want = {extra_index_name(t, e) for e in EXTRA_INDEX[t]}
+                        for (iname,) in pg.execute("SELECT indexname FROM pg_indexes WHERE schemaname=%s AND tablename=%s", (schema, t)).fetchall():
+                            if (iname.startswith(f"{t}_x") or iname == f"{t}_g") and iname not in want:
+                                pg.execute(S.SQL("DROP INDEX {}.{}").format(S.Identifier(schema), S.Identifier(iname)))
                     if user:
                         n_have = pg.execute(S.SQL("SELECT COUNT(*) FROM {}.{}").format(S.Identifier(schema), S.Identifier(t))).fetchone()[0]
                         if n_have:
@@ -270,6 +293,20 @@ def main() -> None:
             for (t,) in pg.execute("SELECT tablename FROM pg_tables WHERE schemaname=%s", (schema,)).fetchall():
                 pg.execute(S.SQL("ALTER TABLE {}.{} ENABLE ROW LEVEL SECURITY").format(S.Identifier(schema), S.Identifier(t)))
                 pg.execute(S.SQL("ANALYZE {}.{}").format(S.Identifier(schema), S.Identifier(t)))   # 이 스키마의 표만 (다른 스키마는 건드리지 않는다)
+            # 넣은 뒤 실제 용량을 잰다. 기준(400MB)을 넘으면 확정하지 않고 전부 되돌린다 (예상값이 아니라 잰 값으로 막는다)
+            new_sizes = sizes(pg, schema)
+            new_total = sum(s for _, s, _ in new_sizes) / 1e6
+            real_after = (db_mb - have_mb) + a.other_mb + new_total
+            measured.update(office_mb=round(new_total, 1), org_mb=round(real_after, 1), tables=[(n, round(s / 1e6, 2), r) for n, s, r in new_sizes if s >= 500_000])
+            if real_after > limit and not a.measure:
+                raise RuntimeError(f"넣어 보니 조직 전체 {real_after:.0f}MB 로 기준 {limit:.0f}MB 를 넘어요")
+            if a.measure:
+                raise psycopg.Rollback()
+        if a.measure:
+            for name, mb, rows in measured["tables"]:
+                log(f"  {name:22s} {mb:7.2f}MB  약 {max(rows, 0):,}행")
+            log(f"잰 값 (되돌림, Supabase 는 그대로): {schema} 스키마 {measured['office_mb']}MB · 이 프로젝트의 다른 스키마 {db_mb - have_mb:.1f}MB · 다른 프로젝트 {a.other_mb:.0f}MB(대시보드에서 읽은 값) → 조직 전체 {measured['org_mb']}MB / 기준 {limit:.0f}MB · {time.time() - t0:.0f}초")
+            return
         log(f"옮기기 {time.time() - t0:.0f}초")
         total = 0
         for name, size, rows in sizes(pg, schema):
@@ -297,10 +334,11 @@ if __name__ == "__main__":
     except SystemExit:
         raise
     except Exception as e:   # 실패하면 묶음 전체가 되돌아간다. 오류 종류와 첫 줄만 남긴다 (접속 주소가 섞이지 않게)
-        if "--apply" in sys.argv:
+        if "--apply" in sys.argv or "--measure" in sys.argv:
             msg = str(e).splitlines()[0][:200] if str(e) else ""
             import re as _re
             msg = _re.sub(r"postgres(?:ql)?://\S+|host=\S+|[\w.-]+\.supabase\.com", "<접속 정보>", msg)
-            write_result({"ok": False, "error": type(e).__name__, "message": msg, "rolled_back": True})
+            if "--apply" in sys.argv:
+                write_result({"ok": False, "error": type(e).__name__, "message": msg, "rolled_back": True})
             log("올리기 실패. 전부 되돌렸어요:", type(e).__name__, msg)
         sys.exit(2)

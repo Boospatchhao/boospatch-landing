@@ -262,9 +262,9 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
   }, [detail, mapReady, wide]);
   useEffect(() => { if (buildingId == null) movedFor.current = null; }, [buildingId]);
 
-  const selectedPin: Pin | null = useMemo(() => (detail && detail.lastDeal ? {
-    id: detail.id, jibun: detail.jibun, lat: detail.lat, lng: detail.lng, kind: detail.kind, amount: detail.lastDeal.amount, ppy: detail.lastDeal.landPpy,
-    ym: detail.lastDeal.ym, hasRent: detail.rent.state === 'own', polygon: detail.polygon,
+  const selectedPin: Pin | null = useMemo(() => (detail ? {
+    id: detail.id, jibun: detail.jibun, lat: detail.lat, lng: detail.lng, kind: detail.kind, amount: detail.lastDeal?.amount ?? null, ppy: detail.lastDeal?.landPpy ?? null,
+    ym: detail.lastDeal?.ym ?? null, hasRent: detail.rent.state === 'own', polygon: detail.polygon,
   } : null), [detail]);
 
   // ── 동작 ──

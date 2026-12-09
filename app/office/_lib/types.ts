@@ -21,7 +21,8 @@ export interface AreaSummary {
 }
 export interface Pin {
   id: number; jibun: string; lat: number; lng: number; kind: Kind;
-  amount: number; ppy: number | null; ym: number; hasRent: boolean;
+  /** 실거래가 없는 건물(대장 기준 핀)은 amount, ym 이 null 이다. 가격을 보여주지 않는다 */
+  amount: number | null; ppy: number | null; ym: number | null; hasRent: boolean;
   polygon: [number, number][] | null;
 }
 /** total: 지도 범위 안에서 조건에 맞는 건물 수 ('지금 지도에 79개 건물') */
@@ -29,7 +30,7 @@ export interface PinsResponse { outOfService: boolean; pins: Pin[]; truncated: b
 export interface ListRow {
   id: number; jibun: string; kind: Kind; lat: number; lng: number;
   landArea: number | null; totalArea: number | null; builtYear: number | null;
-  amount: number; ym: number; photoUrl: string | null;
+  amount: number | null; ym: number | null; photoUrl: string | null;
 }
 export interface ListResponse { outOfService: boolean; rows: ListRow[]; nextCursor: string | null }
 export interface SearchItem { label: string; sub: string | null; lat: number; lng: number; buildingId: number | null; type: 'building' | 'address' | 'place' }

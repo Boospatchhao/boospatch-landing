@@ -130,7 +130,7 @@ function Summary({ d, size, area }: { d: Detail; size: 'lg' | 'xl'; area: AreaSt
   // 13-6: 임대 수입이 나오면 근거와 상관없이 기본 문장 하나 ("지금 임대료로 계산하면 연 5.6%예요")
   const y = r.monthlyIncome != null ? pct(surfaceYield(d)) : null;
   const rentSub = r.state === 'none' ? undefined
-    : r.monthlyIncome == null ? UI.detail.rentSubPartial
+    : r.monthlyIncome == null ? (r.state === 'public' ? UI.detail.rentSubNoArea : UI.detail.rentSubPartial)   // 공공 통계뿐인데 합계가 없으면 층 면적이 없는 건물 (대장 기준 건물)
     : r.state === 'public' ? UI.detail.rentSubPublic
     : r.state === 'nearby' ? UI.detail.rentSubNearby
       : UI.detail.rentSubSurvey(monthText(r.lastSurveyDate) ?? '');
@@ -140,8 +140,8 @@ function Summary({ d, size, area }: { d: Detail; size: 'lg' | 'xl'; area: AreaSt
         { label: UI.detail.lastDeal, value: won(d.lastDeal?.amount), none: UI.none.deal,
           sub: d.lastDeal ? [ymText(d.lastDeal.ym), d.lastDeal.kind].filter(Boolean).join(' · ') : undefined },
         { label: <>{UI.detail.estimate}<button type="button" className="o-info-btn" aria-label={UI.detail.estimateInfo} aria-expanded={info} onClick={() => setInfo((v) => !v)}><Icon name="info" size={14} /></button></>,
-          value: won(d.estimate?.value), none: UI.none.estimate,
-          sub: d.estimate ? range(won(d.estimate.low), won(d.estimate.high)) : undefined },
+          value: won(d.estimate?.value), none: d.deals.length ? UI.none.estimate : UI.none.estimateNoDeal,
+          sub: d.estimate ? range(won(d.estimate.low), won(d.estimate.high)) : d.deals.length ? undefined : UI.detail.estimateNoDealSub },
         r.monthlyIncome == null && r.state === 'none' && d.rentDong
           ? { label: UI.detail.rentQuote, value: UI.summary.dongPublicValue(rentPpy(d.rentDong.ppy, 0) ?? ''), small: true,
               badge: <EvidenceBadge basis="nearby" />,

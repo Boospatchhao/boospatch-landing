@@ -365,67 +365,74 @@ export async function computeArea(db: Db, buildingId: number): Promise<AreaCore 
 export const SUMMARY_TABLE = 'building_area_summary';
 export const SUMMARY_DDL = `CREATE TABLE IF NOT EXISTS ${SUMMARY_TABLE}(key TEXT PRIMARY KEY, json TEXT NOT NULL)`;
 const SHARED_KEYS = ['seoulPerHa', 'seoul', 'seoulQ'] as const;
-type Packed = {
-  m: AreaCore['m']; builtAt: unknown; period: unknown; hourlyYm: unknown;
-  trade: { ref: string; basis: unknown; distM: unknown } | null;
-  living: { ref: string; compare: { gu: string | null; dong: string | null; nearby: { ref: string; distM: number }[] } | null } | null;
-  stations: { ref: string; distM: number; within: boolean }[];
-};
+/* 건물 행은 배열로 짧게 적는다 (건물 15만 곳 × 행 크기가 곧 DB 용량이다. 2026-12-09):
+     [ 판정 숫자 조각, 기준일 조각, 상권, 유동인구, 역들 ]
+       상권     = [조각, basis, distM] 또는 0
+       유동인구 = [조각, 비교] 또는 0,  비교 = [구 조각|0, 동 조각|0, [[가까운 상권 조각, distM], ...]] 또는 0
+       역들     = [[조각, distM, 500m 안이면 1], ...]
+   판정 숫자(m)와 기준일(builtAt 등)도 같은 상권·격자·역을 쓰는 건물끼리 같아서 조각으로 뺀다 */
+type Packed = [
+  m: string, c: string,
+  trade: [ref: string, basis: unknown, distM: unknown] | 0,
+  living: [ref: string, compare: [gu: string | 0, dong: string | 0, nearby: [ref: string, distM: number][]] | 0] | 0,
+  stations: [ref: string, distM: number, within: 0 | 1][],
+];
 /** 저장용으로 나눈다. put 은 조각을 넣고 열쇠를 돌려준다 (같은 내용이면 같은 열쇠) */
 export function packArea(core: AreaCore, put: (json: string) => string): { row: Packed; global: string | null } {
   const { trade, living, subway } = core.block as any;
   const piece = (o: any) => put(JSON.stringify(o));
   let global: string | null = null;
-  let lv: Packed['living'] = null;
+  let lv: Packed[3] = 0;
   if (living) {
     const { compare, ...rest } = living;
-    let cmp: NonNullable<Packed['living']>['compare'] = null;
+    let cmp: [string | 0, string | 0, [string, number][]] | 0 = 0;
     if (compare) {
       const g: any = {};
       for (const k of SHARED_KEYS) g[k] = compare[k];
       global = JSON.stringify(g);
-      cmp = {
-        gu: compare.gu ? piece(compare.gu) : null, dong: compare.dong ? piece(compare.dong) : null,
-        nearby: compare.nearby.map(({ distM: d, ...v }: any) => ({ ref: piece(v), distM: d })),
-      };
+      cmp = [compare.gu ? piece(compare.gu) : 0, compare.dong ? piece(compare.dong) : 0,
+        compare.nearby.map(({ distM: d, ...v }: any) => [piece(v), d] as [string, number])];
     }
-    lv = { ref: piece(rest), compare: cmp };
+    lv = [piece(rest), cmp];
   }
-  let tr: Packed['trade'] = null;
-  if (trade) { const { basis, distM: d, ...rest } = trade; tr = { ref: piece(rest), basis, distM: d }; }
+  let tr: Packed[2] = 0;
+  if (trade) { const { basis, distM: d, ...rest } = trade; tr = [piece(rest), basis, d]; }
   return {
     global,
-    row: {
-      m: core.m, builtAt: core.block.builtAt, period: subway.period, hourlyYm: subway.hourlyYm, trade: tr, living: lv,
-      stations: subway.stations.map(({ distM: d, within, ...v }: any) => ({ ref: piece(v), distM: d, within })),
-    },
+    row: [
+      piece(core.m), piece({ builtAt: core.block.builtAt, period: subway.period, hourlyYm: subway.hourlyYm }), tr, lv,
+      subway.stations.map(({ distM: d, within, ...v }: any) => [piece(v), d, within ? 1 : 0] as [string, number, 0 | 1]),
+    ],
   };
 }
 /** 나눠 둔 것을 원래 모양(열 순서까지)으로 되돌린다 */
 function unpackArea(row: Packed, get: (key: string) => any): AreaCore | null {
   const need = (k: string) => { const v = get(k); if (v === undefined) throw new Error('missing'); return v; };
   try {
+    if (!Array.isArray(row)) return null;   // 예전 모양의 행. 다음 수집이 새로 쓴다
+    const [mRef, cRef, tr, lv, sts] = row;
+    const c = need(cRef);
     let trade: any = null;
-    if (row.trade) { const t = need(row.trade.ref); trade = { code: t.code, name: t.name, kind: t.kind, basis: row.trade.basis, distM: row.trade.distM, ...t }; }
+    if (tr) { const t = need(tr[0]); trade = { code: t.code, name: t.name, kind: t.kind, basis: tr[1], distM: tr[2], ...t }; }
     let living: any = null;
-    if (row.living) {
-      const c = row.living.compare;
+    if (lv) {
+      const cmp = lv[1];
       living = {
-        ...need(row.living.ref),
-        compare: c ? {
-          ...need('g0'), gu: c.gu ? need(c.gu) : null, dong: c.dong ? need(c.dong) : null,
-          nearby: c.nearby.map((n) => { const v = need(n.ref); return { name: v.name, distM: n.distM, ...v }; }),
+        ...need(lv[0]),
+        compare: cmp ? {
+          ...need('g0'), gu: cmp[0] ? need(cmp[0]) : null, dong: cmp[1] ? need(cmp[1]) : null,
+          nearby: cmp[2].map(([ref, d]) => { const v = need(ref); return { name: v.name, distM: d, ...v }; }),
         } : null,
       };
     }
-    const stations = row.stations.map((s) => { const v = need(s.ref); return { name: v.name, lines: v.lines, distM: s.distM, within: s.within, ...v }; });
-    return { m: row.m, block: { builtAt: row.builtAt as any, trade, living, subway: { period: row.period as any, hourlyYm: row.hourlyYm as any, stations } } };
-  } catch { return null; }   // 조각이 빠져 있으면 바로 계산하는 쪽으로 넘긴다
+    const stations = sts.map(([ref, d, w]) => { const v = need(ref); return { name: v.name, lines: v.lines, distM: d, within: !!w, ...v }; });
+    return { m: need(mRef), block: { builtAt: c.builtAt, trade, living, subway: { period: c.period, hourlyYm: c.hourlyYm, stations } } };
+  } catch { return null; }   // 조각이 빠져 있으면 '다음 업데이트 때 반영'으로 내려간다
 }
-const refsOf = (row: Packed): string[] => [
-  ...(row.trade ? [row.trade.ref] : []), ...row.stations.map((s) => s.ref),
-  ...(row.living ? [row.living.ref, ...(row.living.compare ? ['g0', row.living.compare.gu, row.living.compare.dong, ...row.living.compare.nearby.map((n) => n.ref)] : [])] : []),
-].filter((k): k is string => !!k);
+const refsOf = (row: Packed): string[] => (!Array.isArray(row) ? [] : [
+  row[0], row[1], ...(row[2] ? [row[2][0]] : []), ...row[4].map((s) => s[0]),
+  ...(row[3] ? [row[3][0], ...(row[3][1] ? ['g0', row[3][1][0], row[3][1][1], ...row[3][1][2].map((n) => n[0])] : [])] : []),
+].filter((k): k is string => !!k));
 
 const summaryReady = new WeakMap<Db, { ok: boolean; at: number }>();
 const globalPart = new WeakMap<Db, { v: unknown; at: number }>();

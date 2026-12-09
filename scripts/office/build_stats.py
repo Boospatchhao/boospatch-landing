@@ -183,7 +183,8 @@ def main() -> None:
         by_seg = E.backtest(rows, ref)["summary"]
         last_same, last_any = E.last_deals(rows)   # 지난 거래. 종류가 다른 신고도 쓸지는 E.CROSS_KIND_ANCHOR 플래그
         used = []
-        for b in con.execute("SELECT * FROM building").fetchall():
+        # 가격은 실거래가 있는 건물에만 낸다 (2026-12-09 대표 지시). 대장만으로 넣은 건물은 추정가가 없다
+        for b in con.execute("SELECT * FROM building b WHERE EXISTS (SELECT 1 FROM deal d WHERE d.building_id=b.id AND d.cancelled=0)").fetchall():
             if not (b["land_area"] and b["land_price"]):
                 continue
             is_land = b["kind"] == "land"

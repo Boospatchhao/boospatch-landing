@@ -103,7 +103,7 @@ export function BuildingRow({ row, fav, onOpen, onFav }: { row: ListRow; fav: bo
         <span className="o-grow o-col" style={{ gap: 2 }}>
           <span className="o-row o-between" style={{ gap: 'var(--space-2)', alignItems: 'baseline' }}>
             <span className="o-sm o-b6 o-nw o-ell">{row.jibun}</span>
-            <span className="o-sm o-b7 o-num o-nw" style={{ flexShrink: 0 }}>{won(row.amount)}</span>
+            <span className="o-sm o-b7 o-num o-nw" style={{ flexShrink: 0 }}>{won(row.amount) ?? <span className="o-mf" style={{ fontWeight: 400 }}>{UI.none.deal}</span>}</span>
           </span>
           <span className="o-xs o-mf o-clamp2"><KindDot kind={row.kind} /> {spec}</span>
           <span className="o-xs o-mf o-nw">{ymText(row.ym)}</span>

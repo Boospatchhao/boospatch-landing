@@ -358,9 +358,10 @@ def ymd(s) -> str | None:
 
 def upsert_building(con, raw, p: dict, dong: dict, gu: str, stats: Counter) -> int | None:
     pnu = p["pnu"]
-    row = con.execute("SELECT id FROM building WHERE pnu=?", (pnu,)).fetchone()
-    if row:
+    row = con.execute("SELECT id, light FROM building WHERE pnu=?", (pnu,)).fetchone()
+    if row and not row["light"]:
         return row["id"]
+    # row 가 있고 light=1 이면 대장만으로 만든 행(build_registry)이다. 거래가 붙었으니 토지특성과 층을 채운다
     titles, err = hub_items(raw, "getBrTitleInfo", pnu)
     if titles is None:
         stats["title_fail"] += 1
@@ -404,6 +405,21 @@ def upsert_building(con, raw, p: dict, dong: dict, gu: str, stats: Counter) -> i
     lat, lng = ring_centroid(p["ring"])
     lngs, lats = [q[0] for q in p["ring"]], [q[1] for q in p["ring"]]
     side = lc.get("roadSideCodeNm") if lc else None
+    if row:
+        bid = row["id"]
+        con.execute(
+            """UPDATE building SET kind=?, land_area=?, zoning=?, bcr=?, far=?, far_limit=?, road_side=?, road_class=?,
+                 land_price=COALESCE(?, land_price), light=0 WHERE id=?""",
+            (kind, land_area, zoning, bcr, far, far_limit(zoning), side, road_class(side),
+             int(num(lc.get("pblntfPclnd")) or 0) or None if lc else None, bid))
+        con.execute("DELETE FROM building_floor WHERE building_id=?", (bid,))
+        for f in main_floors:
+            con.execute("INSERT INTO building_floor VALUES(?,?,?,?,?,?)",
+                        (bid, "B" if str(f.get("flrGbCd")) == "10" else "G", int(num(f.get("flrNo")) or 0),
+                         (f.get("flrNoNm") or "").strip() or None, num(f.get("area")),
+                         (f.get("mainPurpsCdNm") or f.get("etcPurps") or "").strip() or None))
+        stats["building_filled"] += 1
+        return bid
     cur = con.execute(
         """INSERT INTO building(pnu,jibun,jibun_addr,road_addr,name,gu_code,dong_code,dong_name,kind,
              land_area,total_area,zoning,main_use,floors_up,floors_down,approved_date,bcr,far,far_limit,
@@ -508,8 +524,11 @@ def prune_orphans(con) -> int:
                 keep |= {r[0] for r in u.execute(f"SELECT DISTINCT building_id FROM {t}") if r[0] is not None}
         u.close()
     keep |= {r[0] for r in con.execute("SELECT DISTINCT building_id FROM rent_survey")}
+    # 대장 기준으로 핀을 찍는 건물(reg=1, build_registry)은 거래가 없어도 남긴다 (2026-12-09 대표 지시)
+    has_reg = any(r[1] == "reg" for r in con.execute("PRAGMA table_info(building)"))
     ids = [r[0] for r in con.execute(
-        "SELECT id FROM building b WHERE NOT EXISTS (SELECT 1 FROM deal d WHERE d.building_id=b.id)") if r[0] not in keep]
+        "SELECT id FROM building b WHERE NOT EXISTS (SELECT 1 FROM deal d WHERE d.building_id=b.id)"
+        + (" AND b.reg=0" if has_reg else "")) if r[0] not in keep]
     for bid in ids:
         for t, col in (("building_floor", "building_id"), ("building_estimate", "building_id"), ("building_tenant", "building_id"),
                        ("building_area_link", "building_id"), ("building_trade", "building_id"), ("building_rtree", "id"),

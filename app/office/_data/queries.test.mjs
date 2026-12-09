@@ -23,7 +23,8 @@ before(async () => {
     CREATE TABLE building(id INTEGER PRIMARY KEY, pnu TEXT, jibun TEXT, jibun_addr TEXT, road_addr TEXT, name TEXT, gu_code TEXT, dong_code TEXT, dong_name TEXT,
       kind TEXT, land_area REAL, total_area REAL, zoning TEXT, main_use TEXT, floors_up INTEGER, floors_down INTEGER, approved_date TEXT, bcr REAL, far REAL,
       far_limit REAL, parking INTEGER, elevators INTEGER, road_side TEXT, road_class TEXT, violation INTEGER, lat REAL, lng REAL, polygon TEXT, photo_url TEXT,
-      photo_date TEXT, land_price INTEGER, last_deal_amount INTEGER, last_deal_ym INTEGER, last_deal_date TEXT, last_deal_ppy INTEGER, has_rent INTEGER DEFAULT 0);
+      photo_date TEXT, land_price INTEGER, last_deal_amount INTEGER, last_deal_ym INTEGER, last_deal_date TEXT, last_deal_ppy INTEGER, has_rent INTEGER DEFAULT 0,
+      reg INTEGER DEFAULT 0, light INTEGER DEFAULT 0);
     CREATE VIRTUAL TABLE building_rtree USING rtree(id, min_lng, max_lng, min_lat, max_lat);
     CREATE TABLE building_floor(building_id INTEGER, floor_gb TEXT, floor_no INTEGER, floor_label TEXT, area REAL, use_name TEXT);
     CREATE TABLE rent_survey(id INTEGER PRIMARY KEY, building_id INTEGER, floor_band TEXT, area REAL, deposit INTEGER, rent INTEGER, fee INTEGER, rent_ppy INTEGER,
@@ -55,6 +56,10 @@ before(async () => {
   add(4, '역삼동 700', 'land', 180, 5_400_000_000, 202511, '2025-11-01', 37.499, 127.036, '제2종일반주거지역', 'back', null);
   add(5, '역삼동 900', 'other', 300, 7_000_000_000, 202601, '2026-01-01', 37.5005, 127.0355, '일반상업지역', 'main', '2000-01-01');
   add(6, '역삼동 901', 'nls', 300, null, null, null, 37.5006, 127.0356, '일반상업지역', 'main', '2000-01-01');
+  // 대장 기준으로 넣은 건물 (실거래 없음, reg=1): 핀은 찍히고 가격은 없다
+  add(7, '역삼동 902', 'nls', 300, null, null, null, 37.5007, 127.0357, null, null, '2000-01-01');
+  add(8, '역삼동 903', 'other', 300, null, null, null, 37.5008, 127.0358, null, null, '2000-01-01');
+  db.exec('UPDATE building SET reg=1, light=1 WHERE id IN (7,8)');
   const d = db.prepare(`INSERT INTO deal(src,src_key,building_id,gu_code,dong_code,dong_name,deal_ym,deal_date,amount,land_area,deal_kind,cancelled,land_ppy)
     VALUES('nrg',?,?,'11680','1168010100','역삼동',?,?,?,?,?,?,?)`);
   d.run('a', 1, 202405, '2024-05-10', 9_900_000_000, 247.3, '중개거래', 0, 132_000_000);
@@ -76,10 +81,14 @@ test('bbox 파싱', async () => {
   assert.equal(parseBounds('127.05,37.49,127.02,37.51'), null);
   assert.equal(parseBounds(null), null);
 });
-test('핀: 실거래가 있는 4종만, 종류와 최근 실거래가 내려온다', async () => {
+test('핀: 실거래가 있는 건물과 대장 기준 건물. 가격은 실거래가 있는 건물만', async () => {
   const r = (await queryPins(db, GANGNAM, DEFAULT_FILTER));
   assert.equal(r.outOfService, false);
-  assert.deepEqual(r.pins.map((p) => p.id).sort(), [1, 2, 3, 4]);
+  assert.deepEqual(r.pins.map((p) => p.id).sort(), [1, 2, 3, 4, 5, 7, 8]);
+  const nd = r.pins.find((x) => x.id === 7);
+  assert.equal(nd.amount, null); assert.equal(nd.ym, null); assert.equal(nd.ppy, null);
+  // 실거래가 있는 건물이 앞에 온다 (핀이 잘릴 때 먼저 남는다)
+  assert.deepEqual(r.pins.slice(-2).map((p) => p.id).sort(), [7, 8]);
   const p = r.pins.find((x) => x.id === 2);
   assert.equal(p.kind, 'office'); assert.equal(p.jibun, '역삼동 818-1'); assert.equal(p.amount, 19_000_000_000); assert.equal(p.ym, 202610); assert.equal(p.hasRent, false);
   assert.equal(p.polygon.length, 5);
@@ -98,19 +107,21 @@ test('서울 안인데 건물이 없는 범위는 빈 결과', async () => {
 });
 test('목록은 최근 거래순', async () => {
   const r = (await queryList(db, GANGNAM, DEFAULT_FILTER, null));
-  assert.deepEqual(r.rows.map((x) => x.id), [2, 3, 4, 1]);
+  assert.deepEqual(r.rows.map((x) => x.id), [2, 3, 5, 4, 1, 8, 7]);
+  assert.equal(r.rows.at(-1).amount, null);
   assert.equal(r.rows[0].builtYear, 2003);
   assert.equal(r.nextCursor, null);
-  assert.deepEqual((await queryList(db, GANGNAM, DEFAULT_FILTER, '2026-06-20_3')).rows.map((x) => x.id), [4, 1]);
+  assert.deepEqual((await queryList(db, GANGNAM, DEFAULT_FILTER, '2026-06-20_3')).rows.map((x) => x.id), [5, 4, 1, 8, 7]);
+  assert.deepEqual((await queryList(db, GANGNAM, DEFAULT_FILTER, 'none_8')).rows.map((x) => x.id), [7]);
 });
 test('필터: 유형, 매매가, 대지면적, 준공연도, 도로, 용도지역, 구', async () => {
   const f = (patch) => Object.assign(cloneFilter(DEFAULT_FILTER), patch);
-  assert.equal((await queryCount(db, DEFAULT_FILTER)), 4);
+  assert.equal((await queryCount(db, DEFAULT_FILTER)), 7);
   assert.equal((await queryCount(db, f({ kinds: ['office', 'land'] }))), 2);
   assert.equal((await queryCount(db, f({ price: [90, 120] }))), 1);
   assert.equal((await queryCount(db, f({ price: [100, 500] }))), 1);
   assert.equal((await queryCount(db, f({ land: [0, 60] }))), 1);
-  assert.equal((await queryCount(db, f({ road: ['main'] }))), 1);
+  assert.equal((await queryCount(db, f({ road: ['main'] }))), 2);
   assert.equal((await queryCount(db, f({ zoning: ['r2'] }))), 2);
   assert.equal((await queryCount(db, f({ gu: ['11650'] }))), 0);
   assert.match(filterWhere(f({ age: 10 }), today).params.at(-1), /^2016-12-04$/);
@@ -144,12 +155,15 @@ test('상세: 요약 값, 실거래(해제 포함), 추정가, 비교 거래, �
   assert.equal(x.deals.length, 3); assert.equal(x.deals[0].cancelled, true);
   assert.equal(x.estimate.value, 10_500_000_000);
   assert.equal(x.rent.state, 'none'); assert.equal(x.rent.monthlyIncome, null);
-  assert.deepEqual(x.comps.map((c) => c.id), [2, 4, 3]);
-  assert.ok(x.comps[0].distanceM > 100 && x.comps[0].distanceM < 200);
+  assert.deepEqual(x.comps.map((c) => c.id), [5, 2, 4]);   // 가까운 순 3건. 실거래 없는 건물(7, 8)은 비교 거래에 안 나온다
+  assert.ok(x.comps[0].distanceM > 50 && x.comps[0].distanceM < 200);
   assert.equal(x.info.farLimit, 250); assert.equal(x.info.bcrLimit, 50);
   assert.deepEqual(x.tenants, []);
   assert.equal((await queryDetail(db, 999)), null);
-  assert.equal((await queryDetail(db, 4, { today })).estimate, null);
+  assert.equal((await queryDetail(db, 4, { today })).estimate, null);  // 대장 기준 건물: 건물 정보는 있고 가격(최근 실거래, 추정가)은 없다
+  const nd = (await queryDetail(db, 7, { today }));
+  assert.equal(nd.lastDeal, null); assert.equal(nd.estimate, null); assert.deepEqual(nd.deals, []);
+  assert.equal(nd.info.floorsUp, 5); assert.ok(nd.comps.length > 0);
 });
 test('건물 검색', async () => {
   assert.deepEqual((await searchBuildings(db, '818')).map((s) => s.buildingId), [2]);
@@ -187,4 +201,11 @@ test('연속 요청 제한: 같은 기기 분당 5회', async () => {
   assert.equal(rateLimited('dev-aaaaaaa', t + 61_000), false);
   assert.equal(cleanDeviceId('ab'), null);
   assert.equal(cleanDeviceId('abc-12345678'), 'abc-12345678');
+});
+test('지도 범위 조건은 Postgres 에서 상자 겹침으로 바뀐다 (물음표 순서 그대로)', async () => {
+  const { translate } = await import('./dbx.ts');
+  const { BBOX_SQL } = await import('./queries.ts');
+  const out = translate(`SELECT b.id FROM building b JOIN building_rtree r ON r.id=b.id WHERE ${BBOX_SQL} AND b.id<>?`);
+  assert.ok(out.includes('box(point(r.min_lng,r.min_lat),point(r.max_lng,r.max_lat)) && box(point($1,$2),point($3,$4))'), out);
+  assert.ok(out.endsWith('b.id<>$5'));
 });

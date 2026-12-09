@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 /** 건물 사진 자리의 정적 지도 (네이버 Maps Static Map). 키는 서버에만 있다.
     받은 그림은 그대로 넘겨주기만 하고 서버에 저장하지 않는다 (브라우저에만 캐시) */
-const MARKER: Record<Kind, string> = { nls: '0x059669', office: '0x2563EB', mixed: '0xD97706', land: '0xE11D48' };   // {c}-600
+const MARKER: Record<Kind, string> = { nls: '0x059669', office: '0x2563EB', mixed: '0xD97706', land: '0xE11D48', other: '0x475569' };   // {c}-600
 const HOST = 'https://maps.apigw.ntruss.com/map-static/v2/raster';
 
 export async function GET(req: Request) {

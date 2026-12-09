@@ -11,7 +11,6 @@
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { createHash } from 'node:crypto';
 import { computeArea, packArea, queryArea, SUMMARY_DDL, SUMMARY_TABLE } from '../../app/office/_data/queries_area.ts';
 import { wrapSqlite } from '../../app/office/_data/dbx.ts';
 
@@ -58,14 +57,37 @@ if (!force && metaGet('area_summary_sig') === sig && count(SUMMARY_TABLE) > ids.
 }
 
 const t0 = Date.now();
+// 같은 상권·격자·역을 쓰는 건물이 많아 같은 조회가 되풀이된다. 건물마다 다른 조회만 빼고 결과를 기억해 둔다
+// (건물 15만 곳을 하나씩 40여 번 조회하면 1시간이 넘는다). 기억한 값은 읽기만 한다 — 저장 뒤 --verify 로 확인한다
+const PER_BUILDING = /building_area_link|FROM building WHERE id|building_trade WHERE building_id/;
+const stmts = new Map(), memo = new Map();
+const fast = {
+  ...db,
+  prepare(sql) {
+    let st = stmts.get(sql);
+    if (!st) { st = db.prepare(sql); stmts.set(sql, st); }
+    if (PER_BUILDING.test(sql)) return st;
+    const via = (kind) => async (...p) => {
+      const k = kind + sql + '' + JSON.stringify(p);
+      if (memo.has(k)) return memo.get(k);
+      const v = await st[kind](...p);
+      memo.set(k, v);
+      return v;
+    };
+    return { all: via('all'), get: via('get'), run: st.run };
+  },
+};
 const pieces = new Map();   // 열쇠 → 조각 JSON
-const put = (json) => { const k = 'h' + createHash('sha1').update(json).digest('hex').slice(0, 16); pieces.set(k, json); return k; };
+// 조각 열쇠는 짧은 일련번호 (h0, h1, …, 36진수). 표 전체를 한 번에 새로 쓰므로 실행마다 달라도 된다
+const keyOf = new Map();   // 조각 JSON → 열쇠
+const put = (json) => { let k = keyOf.get(json); if (!k) { k = 'h' + keyOf.size.toString(36); keyOf.set(json, k); pieces.set(k, json); } return k; };
 const rows = [];
 let globalJson = null;
 for (const id of ids) {
-  const core = await computeArea(db, id);
+  const core = await computeArea(fast, id);
   if (!core) continue;
   const { row, global } = packArea(core, put);
+  if (rows.length % 20000 === 19999) console.log(`  … ${(rows.length + 1).toLocaleString()}곳 (${((Date.now() - t0) / 1000).toFixed(0)}초)`);
   if (global) {
     if (globalJson == null) globalJson = global;
     else if (globalJson !== global) { console.error('서울 기준값이 건물마다 달라요. 저장하지 않고 멈춰요 (건물', id, ')'); process.exit(1); }

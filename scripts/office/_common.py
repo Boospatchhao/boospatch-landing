@@ -200,7 +200,9 @@ CREATE TABLE IF NOT EXISTS building(
   land_price INTEGER,               -- 개별공시지가(원/㎡)
   -- 지도 핀 조회용으로 미리 계산해 둔 값
   last_deal_amount INTEGER, last_deal_ym INTEGER, last_deal_date TEXT, last_deal_ppy INTEGER,
-  has_rent INTEGER NOT NULL DEFAULT 0
+  has_rent INTEGER NOT NULL DEFAULT 0,
+  reg INTEGER NOT NULL DEFAULT 0,   -- 1 = 대장 기준으로 핀을 찍는 건물 (build_registry). 거래가 없어도 남긴다
+  light INTEGER NOT NULL DEFAULT 0  -- 1 = 대장과 필지 도형만으로 만든 행 (토지특성·층 없음)
 );
 CREATE INDEX IF NOT EXISTS building_dong ON building(dong_code);
 CREATE VIRTUAL TABLE IF NOT EXISTS building_rtree USING rtree(id, min_lng, max_lng, min_lat, max_lat);
