@@ -22,7 +22,8 @@ export const UI = {
     count: (n: number) => ['지금 지도에 ', `${n.toLocaleString('ko-KR')}개`, ' 건물'] as const,
     hidden: (names: string) => ` · ${names} 숨김`,
     cluster: (n: number) => `건물 ${n}개, 눌러서 확대`, clusterUnit: '건',
-    group: (n: number) => `실거래 없는 건물 ${n}곳, 눌러서 확대`,
+    clusterTop: (n: number, top: string) => `${n}건 · 최고 ${top}`,
+    legendNoDeal: '글자만 있는 핀: 거래 없는 건물',
     lastKind: '종류는 하나 이상 켜 두어야 해요',
   },
   unit: { total: '총액', ppy: '단가' },
@@ -154,9 +155,10 @@ export const UI = {
     roadMain: '대로변', roadBack: '이면도로',
     tenants: '층별 업종', colFloor: '층', colCategory: '업종', colName: '상호',
     tenantsNote: '소상공인 상가정보 기준이라 실제와 다를 수 있어요',
-    source: '출처: 건축물대장',
+    // 용도지역·도로는 브이월드 토지특성정보 일괄 파일(AL_D195, 기준일 2026-11-20)로 채웠다. 파일을 새로 받으면 날짜도 같이 바꾼다
+    source: '출처: 건축물대장, 브이월드 토지특성정보(2026-11-20)',
     sourceLand: '출처: 토지특성정보',
-    sourceTenants: '출처: 건축물대장, 소상공인시장진흥공단 상가정보',
+    sourceTenants: '출처: 건축물대장, 브이월드 토지특성정보(2026-11-20), 소상공인시장진흥공단 상가정보',
   },
   report: {
     title: (jibun: string) => `${jibun} 임대료 알려주기`,

@@ -29,8 +29,11 @@ test('임대료: 평당 18만, 월 9,200만', () => {
   assert.equal(rentPpy(197_000), '19.7만');
   assert.equal(monthly(92_000_000), '9,200만');
   assert.equal(monthly(26_800_000), '2,680만');
-  assert.equal(monthly(1_250_000_000), '12.5억');
-  assert.equal(monthly(133_215_100_650), '1,332억');
+  assert.equal(monthly(356_670_000), '3억 5,667만');
+  assert.equal(monthly(300_000_000), '3억');
+  assert.equal(monthly(99_996_000), '1억');
+  assert.equal(monthly(1_250_000_000), '12억 5,000만');
+  assert.equal(monthly(133_215_100_650), '1,332억 1,510만');
 });
 test('수익률은 소수 1자리, 음수 0 을 만들지 않는다', () => {
   assert.equal(pct(5.61), '5.6%');

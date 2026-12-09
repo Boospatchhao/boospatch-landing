@@ -12,7 +12,7 @@ import { MAP, POLYGON_TOKENS, ZOOM, levelOf, type Kind, type Level } from '../_l
 import type { MapView } from '../_lib/filters';
 import { ppy, rentPpy, won, ymPin, ymText } from '../_lib/format';
 import { KIND_LABEL, KIND_SHORT, UI } from '../_lib/labels.ui';
-import type { AreaItem, Pin, PinGroup, PopulationGrid, PopulationTrades } from '../_lib/types';
+import type { AreaItem, Pin, PopulationGrid, PopulationTrades } from '../_lib/types';
 import { multipleOf, popLevel } from '../_lib/population';
 import type { Branch } from '../_lib/finance';
 import type { Bbox } from '../_lib/api';
@@ -31,7 +31,6 @@ interface Props {
   initial: MapView;
   areas: AreaItem[];
   pins: Pin[];
-  groups: PinGroup[];            // 실거래 없는 건물 묶음 (가까운 확대 단계 전)
   level: Level;
   unit: 'total' | 'ppy';
   showRent: boolean;
@@ -113,11 +112,15 @@ function pinHtml(p: Pin, o: { unit: 'total' | 'ppy'; sel: boolean; fav: boolean;
       o.rent ? '<span class="rent"></span>' : ''}${o.fav ? `<span class="fav">${HEART_SVG}</span>` : ''}</span></button>`;
 }
 
-/** 실거래 없는 건물 묶음: 회색 파스텔 원에 개수만. 누르면 확대한다 (기존 묶음 핀과 같은 동작) */
-function groupHtml(g: PinGroup): string {
-  const key = `${g.lat.toFixed(6)},${g.lng.toFixed(6)}`;
-  return `<button type="button" class="o-cluster-btn nd" data-cluster="${key}" aria-label="${esc(UI.quick.group(g.n))}"><span class="o-cluster nd${g.n >= 100 ? ' big' : ''}"><span class="n">${g.n}</span></span></button>`;
+/** 실거래 없는 건물의 작은 핀: 흰 바탕에 용도 줄임말만 (금액 없음). 금액 핀이나 다른 작은 핀과 겹치면 그리지 않는다 */
+function ndHtml(p: Pin): string {
+  return `<button type="button" class="o-pin-btn small" data-pin="${p.id}" aria-label="${esc(UI.area.finance.pinLabelNoDeal(p.jibun, KIND_LABEL[p.kind]))}" aria-pressed="false">
+      <span class="o-pin-s nd ${p.kind}"><span class="k">${ndText(p)}</span><span class="tail" aria-hidden="true"></span></span></button>`;
 }
+/** 작은 핀 글자: 근생, 업무, 상가주택, 토지, 기타 (금액 핀의 줄임말과 같되 상가주택만 풀어 쓴다) */
+const ndText = (p: Pin) => (p.kind === 'mixed' ? KIND_LABEL.mixed : KIND_SHORT[p.kind]);
+const ND_H = 18, ND_TAIL = 4;
+const ndWidth = (p: Pin) => ndText(p).length * 11 + 10;
 
 /** 핀 상자 크기 추정 (아직 그려 본 적 없는 핀). 위 띠와 아래 칸 중 넓은 쪽 */
 function estimateBox(p: Pin, unit: 'total' | 'ppy', mode: 'full' | 'small', sel: boolean): { w: number; h: number } {
@@ -128,9 +131,11 @@ function estimateBox(p: Pin, unit: 'total' | 'ppy', mode: 'full' | 'small', sel:
   const band = `${KIND_SHORT[p.kind]} · ${ymPin(p.ym) ?? ''}`;
   return { w: Math.max(band.length * 7.5 + 16, amount.length * (sel ? 11 : 10) + 20), h: (sel ? 26 : 22) + 16 + 2 };
 }
-function clusterHtml(n: number, key: string, big: boolean): string {
-  return `<button type="button" class="o-cluster-btn" data-cluster="${key}" aria-label="${esc(UI.quick.cluster(n))}"><span class="o-cluster${big ? ' big' : ''}"><span class="n">${n}</span><span class="u">${UI.quick.clusterUnit}</span></span></button>`;
+/** 겹친 금액 핀 묶음: "2건 · 최고 1,850억" (2026-12-09 오후 대표 지시). 누르면 확대한다 */
+function clusterHtml(n: number, key: string, top: string): string {
+  return `<button type="button" class="o-cluster-btn" data-cluster="${key}" aria-label="${esc(UI.quick.cluster(n))}"><span class="o-cluster"><span class="n">${esc(UI.quick.clusterTop(n, top))}</span></span></button>`;
 }
+const clusterHalf = (n: number, top: string) => ({ w: (UI.quick.clusterTop(n, top).length * 8.5 + 22) / 2, h: 14 });
 
 /** 지하철역: 호선 색 원 + 역 이름. 건물 핀과 겹치면 이름을 숨기고 원만 (기획서 13-7) */
 function stationHtml(s: StationMarker, iconOnly: boolean): string {
@@ -150,7 +155,7 @@ function finHtml(b: Branch, o: { hl: boolean; small: boolean; group: number; at:
 }
 
 const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
-  const { initial, areas, pins, groups, level, unit, showRent, selectedId, selectedPin, favs } = props;
+  const { initial, areas, pins, level, unit, showRent, selectedId, selectedPin, favs } = props;
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<any>(null);
   const cad = useRef<any>(null);
@@ -159,7 +164,8 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
   const areaMarkers = useRef(new Map<string, { marker: any; sig: string }>());
   const pinObjs = useRef(new Map<number, PinObj>());
   const clusterObjs = useRef<any[]>([]);
-  const groupObjs = useRef<any[]>([]);
+  const ndPins = useRef<Pin[]>([]);
+  const ndObjs = useRef(new Map<number, { marker: any; sig: string }>());
   const cellObjs = useRef(new Map<string, { polygon: any; sig: string; poly: [number, number][] }>());
   const tradeObjs = useRef(new Map<string, { polygon: any; sig: string }>());
   const tradeLabels = useRef<any[]>([]);
@@ -418,7 +424,10 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
       if (near) { near.q.items.push(g.items[0]); g.items = []; }
     }
     const DIRS = [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
-    const made: { r: Box; n: number; marker: any; key: string }[] = [];
+    const made: { r: Box; n: number; marker: any; key: string; top: Pin }[] = [];
+    // 묶음에 적는 "최고" 금액: 지금 보는 단위(총액·단가) 기준
+    const val = (p: Pin) => (unit === 'ppy' ? p.ppy ?? 0 : p.amount ?? 0);
+    const topText = (p: Pin) => (unit === 'ppy' ? (ppy(p.ppy) ?? won(p.amount)) : won(p.amount)) ?? '';
     groups.sort((a, b) => Number(a.items.length === 1) - Number(b.items.length === 1));   // 혼자 남은 핀은 맨 뒤
     for (const g of groups) {
       if (!g.items.length) continue;
@@ -438,13 +447,15 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
           const c = made.find((q) => overlap(mine, q.r)) ?? made.sort((a, b) => Math.hypot((a.r.x0 + a.r.x1) / 2 - me.x, a.r.y1 - me.y) - Math.hypot((b.r.x0 + b.r.x1) / 2 - me.x, b.r.y1 - me.y))[0];
           if (c) {
             c.n += 1; me.o.mode = 'hidden'; draw(me.o, false);
-            c.marker.setIcon({ content: clusterHtml(c.n, c.key, c.n >= 100), anchor: new nm.Point(0, 0) });
+            if (val(me.o.pin) > val(c.top)) c.top = me.o.pin;
+            c.marker.setIcon({ content: clusterHtml(c.n, c.key, topText(c.top)), anchor: new nm.Point(0, 0) });
           } else { me.o.mode = 'small'; draw(me.o, false); }
           continue;
         }
       }
-      const half = g.items.length >= 100 ? 21 : 17;
-      const box = (x: number, y: number): Box => ({ x0: x - half - 2, x1: x + half + 2, y0: y - half - 2, y1: y + half + 2 });
+      const topOf = () => g.items.reduce((a, it) => (val(it.o.pin) > val(a) ? it.o.pin : a), g.items[0].o.pin);
+      const half = clusterHalf(g.items.length, topText(topOf()));
+      const box = (x: number, y: number): Box => ({ x0: x - half.w - 2, x1: x + half.w + 2, y0: y - half.h - 2, y1: y + half.h + 2 });
       // 가까운 빈자리(최대 90px)로 옮긴다. 빈자리가 없으면 가리는 핀을 묶음에 넣는다 (겹친 핀 0개)
       let spot: { x: number; y: number } | null = hits(box(g.x, g.y)) ? null : { x: g.x, y: g.y };
       for (const r of [24, 40, 60, 90]) {
@@ -467,11 +478,29 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
       const key = `${c.lat().toFixed(6)},${c.lng().toFixed(6)}`;
       const marker = new nm.Marker({
         map: m, position: c, clickable: false, zIndex: 2_000_000,   // 묶음 핀은 기본 핀 위 (선택한 핀 아래)
-        icon: { content: clusterHtml(g.items.length, key, g.items.length >= 100), anchor: new nm.Point(0, 0) },
+        icon: { content: clusterHtml(g.items.length, key, topText(topOf())), anchor: new nm.Point(0, 0) },
       });
       clusterObjs.current.push(marker);
-      made.push({ r: box(spot.x, spot.y), n: g.items.length, marker, key });
+      made.push({ r: box(spot.x, spot.y), n: g.items.length, marker, key, top: topOf() });
     }
+
+    // ── 실거래 없는 건물의 작은 핀: 금액 핀·묶음이 자리를 잡은 뒤, 빈자리에만 그린다. 겹치면 그리지 않는다 (확대하면 자리가 나서 보인다).
+    //    번호 순서로 자리를 잡아, 지도를 끌어도 같은 건물이 남는다. 그리지 않는 건물은 마커도 만들지 않는다 ──
+    const nds = ndObjs.current, ndKeep = new Set<number>();
+    for (const p of ndPins.current) {
+      if (p.id === selectedId) continue;
+      const pt = proj.fromCoordToOffset(new nm.LatLng(p.lat, p.lng));
+      const w = ndWidth(p);
+      const r: Box = { x0: pt.x - w / 2 - 2, x1: pt.x + w / 2 + 2, y0: pt.y - ND_H - ND_TAIL - 2, y1: pt.y + 1 };
+      if (hits(r)) continue;
+      place({ r, o: null });
+      ndKeep.add(p.id);
+      if (!nds.has(p.id)) {
+        nds.set(p.id, { sig: '', marker: new nm.Marker({ map: m, position: new nm.LatLng(p.lat, p.lng), clickable: false, zIndex: 500_000,
+          icon: { content: ndHtml(p), anchor: new nm.Point(0, 0) } }) });
+      }
+    }
+    for (const [id, o] of nds) if (!ndKeep.has(id)) { o.marker.setMap(null); nds.delete(id); }
 
     // ── 지하철역: 건물 핀과 겹치면 이름을 숨기고 아이콘 원만 ──
     for (const st of stationObjs.current.values()) {
@@ -525,7 +554,9 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
     const nm = window.naver.maps, have = pinObjs.current;
     const css = getComputedStyle(el.current!);
     const token = (name: string) => css.getPropertyValue(name).trim();
-    const list = level === 'parcel' ? [...pins] : [];
+    // 실거래 없는 건물(선택한 것 제외)은 작은 핀으로 따로 그린다 (layout). 유동인구를 켜면 그리지 않는다
+    ndPins.current = level === 'parcel' && !popOn ? pins.filter((p) => p.amount == null && p.id !== selectedId).sort((a, b) => a.id - b.id) : [];
+    const list = level === 'parcel' ? pins.filter((p) => p.amount != null || p.id === selectedId) : [];
     if (selectedPin && !list.some((p) => p.id === selectedPin.id)) list.push(selectedPin);
     const keep = new Set(list.map((p) => p.id));
     for (const [id, o] of have) if (!keep.has(id)) { o.marker.setMap(null); o.polygon?.setMap(null); have.delete(id); }
@@ -558,20 +589,6 @@ const OfficeMap = forwardRef<MapHandle, Props>(function OfficeMap(props, ref) {
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, pins, level, unit, showRent, selectedId, selectedPin, favs, popOn]);
-
-  // ── 실거래 없는 건물 묶음 (ZOOM.noDealPins 전 단계): 가격 핀 아래에 깔고 겹침 판정에는 넣지 않는다 ──
-  useEffect(() => {
-    for (const g of groupObjs.current) g.setMap(null);
-    groupObjs.current = [];
-    if (!ready || !map.current || level !== 'parcel' || popOn) return;
-    const nm = window.naver.maps;
-    for (const g of groups) {
-      groupObjs.current.push(new nm.Marker({
-        map: map.current, position: new nm.LatLng(g.lat, g.lng), clickable: false, zIndex: 400_000,
-        icon: { content: groupHtml(g), anchor: new nm.Point(0, 0) },
-      }));
-    }
-  }, [ready, groups, level, popOn]);
 
   // ── 유동인구 (캔버스 C-21) ──
   // 동 단계: 상권 영역을 5단계 색(투명도 0.6, 테두리 orange-600 1.5px)으로 칠하고 가운데에 이름과 배수 라벨

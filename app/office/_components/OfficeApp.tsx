@@ -16,7 +16,7 @@ import { api, clearApiCache, type Bbox } from '../_lib/api';
 import { useFavorites, useLocation, useWide } from '../_lib/hooks';
 import { UI } from '../_lib/labels.ui';
 import type { Branch } from '../_lib/finance';
-import type { AreaItem, AreaSummary as Summary, BuildingDetail as Detail, ListRow, Pin, PinGroup, PopulationGrid, PopulationTrades, SearchItem } from '../_lib/types';
+import type { AreaItem, AreaSummary as Summary, BuildingDetail as Detail, ListRow, Pin, PopulationGrid, PopulationTrades, SearchItem } from '../_lib/types';
 import type { DayType } from '../_lib/population';
 import { CountPill, PopLegend, PopSelectCard, PopTimeCard, QuickFilter } from './mapbits';
 import { Chip, TypeLegend } from './bits';
@@ -44,7 +44,6 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
   const [ms, setMs] = useState<MapState | null>(null);
   const [areas, setAreas] = useState<AreaItem[]>([]);
   const [pins, setPins] = useState<Pin[]>([]);
-  const [groups, setGroups] = useState<PinGroup[]>([]);
   const [pinsTotal, setPinsTotal] = useState<number | null>(null);
   const [surveyInView, setSurveyInView] = useState(false);
   // 유동인구 레이어 (기획서 12-13): 요일 구분과 시각은 건물 상세 유동인구 블록도 따라간다
@@ -137,9 +136,9 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
 
   // ── 핀 ──
   useEffect(() => {
-    if (!ms || ms.level !== 'parcel' || !display.deals) { setPins([]); setGroups([]); setPinsTotal(null); return; }
+    if (!ms || ms.level !== 'parcel' || !display.deals) { setPins([]); setPinsTotal(null); return; }
     const ac = new AbortController();
-    api.pins(ms.bbox, filter, ms.view.zoom, ac.signal).then((r) => { setPins(r.pins); setGroups(r.groups ?? []); setPinsTotal(r.outOfService ? null : r.total); setSurveyInView(!!r.surveyInView); }).catch(() => {});
+    api.pins(ms.bbox, filter, ms.view.zoom, ac.signal).then((r) => { setPins(r.pins); setPinsTotal(r.outOfService ? null : r.total); setSurveyInView(!!r.surveyInView); }).catch(() => {});
     return () => ac.abort();
   }, [ms, filter, display.deals, retry]);
 
@@ -342,7 +341,7 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
       </>
     );
   const map = (
-    <OfficeMap ref={mapRef} initial={initialView} areas={areas} pins={pins} groups={groups} level={level} unit={display.unit} showRent={display.rent}
+    <OfficeMap ref={mapRef} initial={initialView} areas={areas} pins={pins} level={level} unit={display.unit} showRent={display.rent}
       selectedId={buildingId} selectedPin={selectedPin} favs={favs} stations={stations}
       onState={onMapState} onPickArea={onPickArea} onPickPin={openBuilding}
       onUserMove={() => { setLayerMenu(false); if (!wide && buildingId == null) setSnap('collapsed'); }}
@@ -425,7 +424,7 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
             </div>
           </div>
           {popOn && !outside ? <div className="o-map-bl"><PopLegend /></div>
-            : level === 'parcel' && !outside && <div className="o-map-bl"><TypeLegend finance={display.fin} hidden={finOff} onToggle={toggleFinKind} /></div>}
+            : level === 'parcel' && !outside && <div className="o-map-bl"><TypeLegend noDeal={(ms?.view.zoom ?? initialView.zoom) >= ZOOM.noDealPins} finance={display.fin} hidden={finOff} onToggle={toggleFinKind} /></div>}
           {timeCard && <div className="o-map-bc" style={{ marginLeft: 120 }}>{timeCard}</div>}
           {popCard && <div className="o-map-card">{popCard}</div>}
           {popOn && level === 'dong' && !outside && <div className="o-map-tc"><span className="o-count-pill">{UI.area.pop.zoomHint}</span></div>}
@@ -502,7 +501,7 @@ export default function OfficeApp({ initialPath }: { initialPath: string }) {
             <div className="o-col" style={{ position: 'absolute', left: 'var(--space-3)', right: 'var(--space-3)', bottom: sheetH + 12, zIndex: 15, gap: 'var(--space-2)', alignItems: 'center' }}>
               <PopLegend />{timeCard}
             </div>
-          ) : level === 'parcel' && !outside && <div style={{ position: 'absolute', left: 'var(--space-3)', bottom: sheetH + 12, zIndex: 15 }}><TypeLegend finance={display.fin} hidden={finOff} onToggle={toggleFinKind} /></div>}
+          ) : level === 'parcel' && !outside && <div style={{ position: 'absolute', left: 'var(--space-3)', bottom: sheetH + 12, zIndex: 15 }}><TypeLegend noDeal={(ms?.view.zoom ?? initialView.zoom) >= ZOOM.noDealPins} finance={display.fin} hidden={finOff} onToggle={toggleFinKind} /></div>}
           {countPill && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: outside ? 172 : 132, zIndex: 14, pointerEvents: 'none' }}>{countPill}</div>}
           {popOn && level === 'dong' && !outside && !popSel && <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: 132, zIndex: 14, pointerEvents: 'none', maxWidth: 'calc(100vw - 24px)' }}><span className="o-count-pill" style={{ whiteSpace: 'normal', height: 'auto', minHeight: 30, padding: '4px 12px', wordBreak: 'keep-all', textAlign: 'center' }}>{UI.area.pop.zoomHint}</span></div>}
         </>

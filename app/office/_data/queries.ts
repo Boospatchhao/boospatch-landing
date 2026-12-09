@@ -7,7 +7,7 @@ import { BCR_LIMIT, FILTER_RANGE, KINDS, M2_PER_PY, MAP, RENT, ZONING_OPTIONS, Z
 import type { OfficeFilter } from '../_lib/filters.ts';
 import { buildRentBlock, type FloorRow, type PublicRentRow, type SurveyRow } from '../_lib/rent.ts';
 import type {
-  AreaItem, AreaSummary, BuildingDetail, Comp, DealRow, ListResponse, ListRow, Pin, PinGroup, PinsResponse, SearchItem,
+  AreaItem, AreaSummary, BuildingDetail, Comp, DealRow, ListResponse, ListRow, Pin, PinsResponse, SearchItem,
 } from '../_lib/types.ts';
 
 export type { Db } from './dbx';
@@ -91,15 +91,16 @@ const inBounds = (b: Bounds) => ({ sql: BBOX_SQL, params: [b.swLng, b.swLat, b.n
 
 /** 실거래가 없는 건물은 필지 도형을 내려주지 않는다 (한 화면에 수백 곳이라 지도가 도형으로 덮이고 느려진다). 선택하면 상세 응답의 도형을 그린다 */
 /** GET /buildings/pins — 한 번에 MAP.maxPins 개까지. 넘으면 실거래가 있는 건물 먼저, 그다음 지도 중심에서 가까운 순 */
-/** zoom 이 ZOOM.noDealPins 보다 작으면 실거래 없는 건물은 핀으로 내려주지 않고, 화면 약 96px 칸마다 모은 묶음(groups)으로 내려준다.
-    zoom 을 안 주면 전부 핀으로 내려준다 */
-const GROUP_PX = 96;
+/** 실거래 없는 건물은 zoom 이 ZOOM.noDealPins 이상일 때만 내려준다 (2026-12-09 오후 대표 지시: 회색 묶음을 없애고 건물마다 작은 핀).
+    작은 핀은 서로 겹치면 하나만 보이므로, 화면 약 ND_CELL px 칸마다 한 곳(번호가 가장 작은 건물)만 내려준다. 칸은 화면이 아니라 좌표에 붙어 있어 지도를 끌어도 같은 건물이 남는다.
+    zoom 을 안 주면 예전처럼 전부 핀으로 내려준다 */
+const ND_CELL = { w: 30, h: 18 };
 export async function queryPins(db: Db, b: Bounds, f: OfficeFilter, withPolygon = true, zoom: number | null = null): Promise<PinsResponse> {
   const c = centerOf(b);
   if (!(await inSeoul(db, c.lat, c.lng))) return { outOfService: true, pins: [], truncated: false, total: 0, surveyInView: false };
-  const grouped = zoom != null && zoom < ZOOM.noDealPins;
+  const split = zoom != null;
   const fwAll = filterWhere(f), bw = inBounds(b);
-  const fw = grouped ? { sql: `${fwAll.sql} AND b.last_deal_amount IS NOT NULL`, params: fwAll.params } : fwAll;
+  const fw = split ? { sql: `${fwAll.sql} AND b.last_deal_amount IS NOT NULL`, params: fwAll.params } : fwAll;
   const k = Math.cos((c.lat * Math.PI) / 180) ** 2;
   const rows = (await db.prepare(
     `SELECT b.id, b.jibun, b.lat, b.lng, b.kind, b.last_deal_amount amount, b.last_deal_ppy ppy, b.last_deal_ym ym, b.has_rent,
@@ -115,18 +116,25 @@ export async function queryPins(db: Db, b: Bounds, f: OfficeFilter, withPolygon 
   let total = truncated
     ? (await db.prepare(`SELECT COUNT(*) n FROM building b ${RTREE} WHERE ${bw.sql} AND ${fw.sql}`).get(...bw.params, ...fw.params)).n
     : pins.length;
-  let groups: PinGroup[] | undefined;
-  if (grouped) {
-    const gLng = (GROUP_PX * 360) / (256 * 2 ** zoom!), gLat = gLng * Math.cos((c.lat * Math.PI) / 180);
-    groups = (await db.prepare(
-      `SELECT CAST(b.lat / ? AS INTEGER) gy, CAST(b.lng / ? AS INTEGER) gx, COUNT(*) n, AVG(b.lat) lat, AVG(b.lng) lng
-         FROM building b ${RTREE} WHERE ${bw.sql} AND ${fwAll.sql} AND b.last_deal_amount IS NULL GROUP BY 1, 2`,
-    ).all(gLat, gLng, ...bw.params, ...fwAll.params)).map((r: any): PinGroup => ({ lat: Number(r.lat), lng: Number(r.lng), n: Number(r.n) }));
-    total += groups.reduce((s, g) => s + g.n, 0);
+  if (split && zoom! >= ZOOM.noDealPins) {
+    const perPx = 360 / (256 * 2 ** zoom!);
+    const gLng = ND_CELL.w * perPx, gLat = ND_CELL.h * perPx * Math.cos((c.lat * Math.PI) / 180);
+    const nd = await db.prepare(
+      `SELECT b.id, b.jibun, b.lat, b.lng, b.kind, t.n
+         FROM (SELECT MIN(s.id) id, COUNT(*) n
+                 FROM (SELECT b.id, CAST(b.lat / ? AS INTEGER) gy, CAST(b.lng / ? AS INTEGER) gx
+                         FROM building b ${RTREE} WHERE ${bw.sql} AND ${fwAll.sql} AND b.last_deal_amount IS NULL) s
+                GROUP BY s.gy, s.gx) t
+         JOIN building b ON b.id = t.id`,
+    ).all(gLat, gLng, ...bw.params, ...fwAll.params);
+    for (const r of nd as any[]) {
+      pins.push({ id: r.id, jibun: r.jibun, lat: r.lat, lng: r.lng, kind: r.kind, amount: null, ppy: null, ym: null, hasRent: false, polygon: null });
+      total += Number(r.n);
+    }
   }
   // 임대 조사 레이어 칩은 현장조사가 있는 건물이 범위에 있을 때만 보여준다 (13-6)
   const surveyInView = !!(await db.prepare(`SELECT 1 FROM building b ${RTREE} WHERE ${bw.sql} AND b.has_rent=1 LIMIT 1`).get(...bw.params));
-  return { outOfService: false, pins, truncated, total, surveyInView, ...(groups ? { groups } : {}) };
+  return { outOfService: false, pins, truncated, total, surveyInView };
 }
 
 /** GET /buildings — 지도 범위 안 건물을 최근 거래순, 20개씩 */

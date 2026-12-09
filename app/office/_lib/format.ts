@@ -1,7 +1,7 @@
 /* ==========================================================================
    숫자 표기 (기획서 3-6). 금액은 원 단위 정수로 받고, 억과 만 표기는 여기서 바꾼다.
      · 대지 평당가: 1억 이상이면 억 소수 2자리(1.19억), 미만이면 만(8,620만)
-     · 임대료: 평당 18만, 월 9,200만
+     · 임대료: 평당 18만, 월 9,200만, 월 3억 5,667만
      · 수익률: 소수 1자리
      · 범위: 180억 ~ 212억
      · 날짜: 11월 28일, 25년 10월, 핀은 25.10
@@ -37,12 +37,14 @@ export function rentPpy(v: number | null | undefined, digits = 1): string | null
   return `${trim((v / MAN).toFixed(digits))}만`;
 }
 
-/** 월 금액: 9,200만, 1.2억 */
+/** 월 금액: 9,200만, 3억 5,667만, 12억 (1억 이상은 억과 만으로 나눠 적는다. 2026-12-09 대표 지시) */
 export function monthly(v: number | null | undefined): string | null {
   if (v == null || !Number.isFinite(v)) return null;
-  if (Math.abs(v) >= 100 * EOK) return `${comma(v / EOK)}억`;
-  if (Math.abs(v) >= 10 * EOK) return `${trim((v / EOK).toFixed(1))}억`;
-  return `${comma(v / MAN)}만`;
+  const sign = v < 0 ? '-' : '';
+  const man = Math.round(Math.abs(v) / MAN);
+  if (man < 10_000) return `${sign}${comma(man)}만`;
+  const eok = Math.floor(man / 10_000), rest = man % 10_000;
+  return `${sign}${comma(eok)}억${rest ? ` ${comma(rest)}만` : ''}`;
 }
 
 export const range = (lo: string | null, hi: string | null) => (lo && hi ? `${lo} ~ ${hi}` : null);

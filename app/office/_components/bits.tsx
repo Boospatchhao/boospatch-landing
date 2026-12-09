@@ -2,7 +2,7 @@
 /* 작은 공통 컴포넌트 — Chip, StatTriple, EvidenceBadge, RangeSlider, Thumb, SourceLine, Skeleton */
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import type { Kind } from '../_lib/constants';
-import { KIND_LABEL, UI } from '../_lib/labels.ui';
+import { KIND_LABEL, KIND_SHORT, UI } from '../_lib/labels.ui';
 import type { RentBasis } from '../_lib/types';
 import { Icon } from './icons';
 
@@ -39,7 +39,7 @@ export function KindDot({ kind }: { kind: Kind }) {
   return <span aria-hidden="true" className={`o-dot ${kind}`} />;
 }
 /** 범례 (기획서 8-4). 기본은 건물 종류 4가지. 금융 지점 레이어를 켜면 은행, 증권사, 저축은행, 상호금융(누르면 켜고 끄기, 13-5)과 지하철역 */
-export function TypeLegend({ finance = false, hidden = [], onToggle }: { finance?: boolean; hidden?: string[]; onToggle?: (k: string) => void }) {
+export function TypeLegend({ finance = false, noDeal = false, hidden = [], onToggle }: { finance?: boolean; noDeal?: boolean; hidden?: string[]; onToggle?: (k: string) => void }) {
   if (finance) {
     const F = UI.area.finance;
     return (
@@ -56,6 +56,7 @@ export function TypeLegend({ finance = false, hidden = [], onToggle }: { finance
   return (
     <div className="o-legend">
       {(Object.keys(KIND_LABEL) as Kind[]).map((k) => <span key={k}><KindDot kind={k} />{KIND_LABEL[k]}</span>)}
+      {noDeal && <span className="o-legend-nd"><span aria-hidden="true" className="o-pin-s nd nls"><span className="k">{KIND_SHORT.nls}</span></span>{UI.quick.legendNoDeal}</span>}
     </div>
   );
 }

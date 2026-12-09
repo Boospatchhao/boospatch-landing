@@ -236,22 +236,23 @@
 .o-pin-s.mixed { border-color: var(--amber-600); } .o-pin-s.mixed .k { background: var(--amber-100); color: var(--amber-900); }
 .o-pin-s.land { border-color: var(--rose-600); } .o-pin-s.land .k { background: var(--rose-100); color: var(--rose-900); }
 .o-pin-s.other { border-color: var(--slate-600); } .o-pin-s.other .k { background: var(--slate-100); color: var(--slate-700); }
-/* 실거래가 없는 건물: 종류만 적는다. 가격 칸이 없어 오른쪽도 둥글게, 테두리는 한 단계 옅게 */
-.o-pin-s.nd .k { border-radius: 5px; }
-.o-pin-s.nd.nls { border-color: var(--emerald-300); } .o-pin-s.nd.office { border-color: var(--blue-300); }
-.o-pin-s.nd.mixed { border-color: var(--amber-300); } .o-pin-s.nd.other { border-color: var(--slate-300); }
-/* 3단계, 묶음 핀: 지름 34 원. 누르면 두 단계 확대 */
+/* 실거래가 없는 건물의 작은 핀: 흰 바탕, 글자와 테두리만 용도 색, 금액 없음. 글자 11, 높이 18 (금액 핀 22보다 작게) */
+.o-pin-s.nd { height: 18px; border-radius: 5px; box-shadow: none; }
+.o-pin-s.nd .k { padding: 0 4px; border-radius: 4px; font-size: 11px; line-height: 16px; font-weight: 600; background: var(--background); }
+.o-pin-s.nd .tail { bottom: -3px; width: 5px; height: 5px; }
+.o-pin-s.nd.nls { border-color: var(--emerald-600); } .o-pin-s.nd.nls .k { color: var(--emerald-700); background: var(--background); }
+.o-pin-s.nd.office { border-color: var(--blue-600); } .o-pin-s.nd.office .k { color: var(--blue-700); background: var(--background); }
+.o-pin-s.nd.mixed { border-color: var(--amber-600); } .o-pin-s.nd.mixed .k { color: var(--amber-700); background: var(--background); }
+.o-pin-s.nd.land { border-color: var(--rose-600); } .o-pin-s.nd.land .k { color: var(--rose-700); background: var(--background); }
+.o-pin-s.nd.other { border-color: var(--slate-600); } .o-pin-s.nd.other .k { color: var(--slate-700); background: var(--background); }
+.o-pin-btn.small:has(.nd) { padding-bottom: 3px; }
+.o-legend-nd { flex-basis: 100%; gap: 6px; }
+/* 3단계, 묶음 핀: "2건 · 최고 1,850억" 알약. 누르면 두 단계 확대 */
 .o-cluster-btn { min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; display: flex; align-items: center; justify-content: center;
   transform: translate(-50%, -50%); }
-.o-cluster { width: 32px; height: 32px; box-sizing: border-box; border-radius: var(--radius-full); background: var(--slate-200); color: var(--slate-700);
-  border: 2px solid var(--background); box-shadow: var(--shadow-sm); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
-.o-cluster .n { font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: 700; font-variant-numeric: tabular-nums; }
-.o-cluster .u { font-size: 10px; }
-.o-cluster.big { width: 40px; height: 40px; }
-/* 실거래 없는 건물 묶음: 더 옅은 회색, 그림자 없이 (가격 핀이 먼저 보이게) */
-.o-cluster.nd { width: 28px; height: 28px; background: var(--slate-100); color: var(--slate-600); border: 1px solid var(--slate-300); box-shadow: none; }
-.o-cluster.nd .n { font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: 600; }
-.o-cluster.nd.big { width: 34px; height: 34px; }
+.o-cluster { height: 26px; padding: 0 9px; box-sizing: border-box; border-radius: var(--radius-full); background: var(--slate-200); color: var(--slate-700);
+  border: 2px solid var(--background); box-shadow: var(--shadow-sm); display: flex; align-items: center; justify-content: center; line-height: 1; }
+.o-cluster .n { font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: 700; font-variant-numeric: tabular-nums; }
 /* 지하철역 마커 */
 .o-station { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 var(--space-2) 0 3px; border-radius: var(--radius-full); background: var(--background);
   border: 1px solid var(--foreground); color: var(--foreground); font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: 700; white-space: nowrap;

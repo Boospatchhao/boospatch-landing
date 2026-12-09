@@ -209,13 +209,20 @@ test('지도 범위 조건은 Postgres 에서 상자 겹침으로 바뀐다 (물
   assert.ok(out.includes('box(point(r.min_lng,r.min_lat),point(r.max_lng,r.max_lat)) && box(point($1,$2),point($3,$4))'), out);
   assert.ok(out.endsWith('b.id<>$5'));
 });
-test('핀: 가까운 확대 단계 전에는 실거래 없는 건물을 묶음으로만 내려준다', async () => {
-  const far = (await queryPins(db, GANGNAM, DEFAULT_FILTER, true, 17));
+test('핀: 확대 16 이하는 금액 핀만, 17부터 실거래 없는 건물도 작은 핀으로 내려준다 (묶음 없음)', async () => {
+  const far = (await queryPins(db, GANGNAM, DEFAULT_FILTER, true, 16));
   assert.deepEqual(far.pins.map((p) => p.id).sort(), [1, 2, 3, 4, 5]);
-  assert.equal(far.groups.reduce((s, g) => s + g.n, 0), 2);
-  assert.equal(far.total, 7);   // 지금 지도에 N개 건물: 묶음에 든 건물까지 센다
-  const near = (await queryPins(db, GANGNAM, DEFAULT_FILTER, true, 19));
-  assert.equal(near.pins.length, 7); assert.equal(near.groups, undefined);
+  assert.equal(far.total, 5);
+  assert.equal(far.groups, undefined);
+  const near = (await queryPins(db, GANGNAM, DEFAULT_FILTER, true, 20));
+  assert.equal(near.pins.length, 7); assert.equal(near.total, 7);
+  assert.equal(near.pins.filter((p) => p.amount == null).length, 2);
+  // 용도 필터는 작은 핀에도 똑같이 걸린다
+  const kinds = new Set(near.pins.filter((p) => p.amount == null).map((p) => p.kind));
+  for (const k of kinds) {
+    const only = await queryPins(db, GANGNAM, { ...DEFAULT_FILTER, kinds: [k] }, true, 20);
+    assert.ok(only.pins.every((p) => p.kind === k));
+  }
 });
 test('대장 기준 건물: 층 구간 면적 합계로 임대 시세 합계를 낸다', async () => {
   db.exec("UPDATE building SET fa_b=100, fa_1=200, fa_2=200, fa_3=600 WHERE id=7");

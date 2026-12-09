@@ -27,8 +27,7 @@ export interface Pin {
 }
 /** total: 지도 범위 안에서 조건에 맞는 건물 수 ('지금 지도에 79개 건물') */
 /** 실거래 없는 건물을 화면 칸마다 모은 묶음 (가까운 확대 단계 전에는 핀 대신 이것만 내려준다) */
-export interface PinGroup { lat: number; lng: number; n: number }
-export interface PinsResponse { outOfService: boolean; pins: Pin[]; truncated: boolean; total: number; surveyInView: boolean; groups?: PinGroup[] }
+export interface PinsResponse { outOfService: boolean; pins: Pin[]; truncated: boolean; total: number; surveyInView: boolean }
 export interface ListRow {
   id: number; jibun: string; kind: Kind; lat: number; lng: number;
   landArea: number | null; totalArea: number | null; builtYear: number | null;
