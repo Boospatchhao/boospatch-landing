@@ -148,5 +148,34 @@ def main() -> None:
     sys.exit(1 if failed else 0)
 
 
+def _alive(pid: int) -> bool:
+    out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True, errors="replace").stdout
+    return str(pid) in out and "python" in out.lower()
+
+
+def locked_main() -> None:
+    """같은 수집이 두 개 겹쳐 돌지 않게 한다 (2026-12-11: 절전에서 깨어나며 전날 실행과 예약 실행이 겹쳤다)"""
+    import os
+    lock = DATA / "logs" / "run_daily.lock"
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    if lock.exists():
+        try:
+            pid = int(lock.read_text().strip() or 0)
+        except ValueError:
+            pid = 0
+        if pid and _alive(pid):
+            log(f"다른 수집이 돌고 있어 건너뛰어요 (PID {pid})")
+            sys.exit(0)
+    lock.write_text(str(os.getpid()))
+    try:
+        main()
+    finally:
+        try:
+            if lock.read_text().strip() == str(os.getpid()):
+                lock.unlink()
+        except OSError:
+            pass
+
+
 if __name__ == "__main__":
-    main()
+    locked_main()
