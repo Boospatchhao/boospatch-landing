@@ -5,6 +5,16 @@
 > **네이버 클라우드 콘솔에 등록할 주소 (하나): `https://boospatch-office-preview.vercel.app`**
 > 미리보기 고정 주소예요. 배포할 때마다 이 주소가 새 배포를 가리키게 옮겨요. 화면은 https://boospatch-office-preview.vercel.app/office (Vercel 에 로그인한 브라우저로만 열려요)
 
+## 12/11 수집 멈춤 (대표 지시: "수집은 일단 스탑")
+
+- 돌고 있던 수집 두 개(12/10 13:20 에 손으로 돌린 것, 12/11 09:28 예약 실행)를 모두 멈췄다. 둘 다 재매칭 단계 도중이었다.
+- Windows 예약 작업 `Boospatch_Office_Daily` 를 **사용 안 함**으로 바꿨다. 다시 켜려면 `schtasks /Change /TN "Boospatch_Office_Daily" /ENABLE`.
+- Supabase 는 바뀌지 않았다: 두 실행 모두 올리기 단계까지 가지 못했다 (로그에 올리기 기록 0건). 미리보기 화면은 12/9 오후 상태 그대로다. `office` 285.8MB, DB 전체 342.8MB (12/11 09:28 잰 값).
+- 로컬 `office.db` 는 재매칭 도중 상태다 (무결성 검사 ok. 건물 148,154곳, 거래 66,083건 중 건물에 붙은 것 7,059건). 통계 단계가 안 돌아 건물의 최근 거래·추정가는 아직 다시 계산되지 않았다. **수집을 다시 시작할 때 `python -m scripts.office.run_daily` 를 한 번 끝까지 돌리면 맞춰진다.** 그 전에는 로컬 DB 로 화면을 띄워 숫자를 재지 않는다.
+- 하루 증가량: 못 잼 (수집이 한 번도 끝까지 돌지 않았다).
+- 수집이 겹쳐 돌지 않게 `run_daily.py` 에 잠금 파일을 넣었다 (`data/office/logs/run_daily.lock`).
+- PC 앱(.exe)은 쓰지 않기로 했다 (12/11 대표: PC 는 웹만, 폰에만 앱). 소스는 `C:\dev\boospatch-office-app\pc` 에 그대로 둔다.
+
 ## 12/10 앱 파일 (PC .exe, 안드로이드 .apk)
 
 대표 결정(12/10): PC 와 안드로이드 .apk 두 가지, 기존 부스패치 앱에 붙이지 않고 따로, 스토어 없이 파일만 돌린다.
