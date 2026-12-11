@@ -9,7 +9,7 @@
 
 대표가 Vercel 보호 우회 값을 `.env.local` 에 넣었다 (값은 어디에도 적지 않는다).
 
-- 앱 파일: `C:\devoospatch-office-app\outoospatch-office-0.1.1.apk` (15,292바이트, versionCode 2, apksigner v2 서명 확인). 0.1.0 apk 는 지웠다 (우회 값이 없어 로그인 화면만 뜨던 파일).
+- 앱 파일: `C:/dev/boospatch-office-app/out/boospatch-office-0.1.1.apk` (15,292바이트, versionCode 2, apksigner v2 서명 확인). 0.1.0 apk 는 지웠다 (우회 값이 없어 로그인 화면만 뜨던 파일).
 - 미리보기 주소를 우회 값 헤더로 연 결과 (크롬, 휴대폰 크기 화면, 12/11 11시대, 각 1회):
   - `/office` 200 (1.30초), 헤더 없이 열면 302 (보호 유지)
   - 핀 API 강남역 z17: 200, 4.25초, 87,916바이트 (첫 호출 1회 값)
