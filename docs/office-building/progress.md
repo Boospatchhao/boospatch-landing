@@ -32,12 +32,12 @@
 
 대표 결정(12/10): PC 와 안드로이드 .apk 두 가지, 기존 부스패치 앱에 붙이지 않고 따로, 스토어 없이 파일만 돌린다.
 
-- 소스와 도구 위치: `C:\devoospatch-office-app` (저장소 밖. 설명은 그 폴더 `README.md`). 웹 화면을 여는 껍데기 앱이라 화면·데이터는 그대로 웹 서버에 있다.
+- 소스와 도구 위치: `C:/dev/boospatch-office-app` (저장소 밖. 설명은 그 폴더 `README.md`). 웹 화면을 여는 껍데기 앱이라 화면·데이터는 그대로 웹 서버에 있다.
 - 결과물 (잰 값): `out/boospatch-office-0.1.0.exe` 74,117,343바이트, `out/boospatch-office-0.1.0.apk` 15,184바이트 (서명 확인: apksigner v2 통과).
 - 확인한 것: PC 앱을 띄우면 창이 열리고 미리보기 주소로 간다 (지금은 로그인 보호 때문에 로그인 화면). 안드로이드는 빌드와 서명까지만 확인. **기기에 설치해 본 적은 없다 (연결된 기기·에뮬레이터 없음).**
 - 여는 주소는 미리보기 고정 주소 `https://boospatch-office-preview.vercel.app/office`. 공개 주소가 정해지면 `OFFICE_APP_URL` 로 바꿔 다시 만든다.
 - 로그인 보호를 켠 채로 앱에서만 열리게 하는 길을 넣어 두었다: `.env.local` 에 `VERCEL_AUTOMATION_BYPASS_SECRET` 이 있으면 빌드할 때 앱에 넣는다. 값은 대표님이 Vercel 에서 만들어야 한다 (대표 결정 대기).
-- 이 PC 에 새로 설치한 것 (모두 `C:\devoospatch-office-app	ools` 안): JDK 17, Android SDK(라이선스 동의 포함), Gradle 8.7.
+- 이 PC 에 새로 설치한 것 (모두 `C:/dev/boospatch-office-app/tools` 안): JDK 17, Android SDK(라이선스 동의 포함), Gradle 8.7.
 - 안드로이드 서명 키: `android/keystore/office.jks` (비밀번호는 같은 폴더 `keystore.properties`). 저장소에 없다. 백업 필요.
 
 ### 12/10 04:00 수집
